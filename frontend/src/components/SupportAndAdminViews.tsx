@@ -1,0 +1,2172 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  assignTechnicianToBooking,
+  createAdminProvider,
+  createAdminService,
+  createProduct,
+  createSupportAccount,
+  createSupportCallerBooking,
+  deleteProduct,
+  fetchAllTickets,
+  fetchSupportCustomerProfile,
+  resolveMediaUrl,
+  searchSupportCustomers,
+  toggleAdminService,
+  updateAdminBookingStatus,
+  updateAdminService,
+  updateProduct,
+  updateProviderApproval,
+  updateTicketStatus,
+  updateUserBlockStatus,
+  uploadServiceImage,
+} from "../services/api";
+import type {
+  AdminAnalytics,
+  AuthUser,
+  BookingItem,
+  ProductItem,
+  Role,
+  ServiceItem,
+  TicketItem,
+  TicketStatus,
+} from "../types";
+import {
+  formatBookingStatus,
+  getInitials,
+  statusToTone,
+} from "../utils/catalog";
+import { Icon, StatusPill } from "./Icons";
+
+function Metric({
+  value,
+  label,
+  change,
+  icon,
+}: {
+  value: string;
+  label: string;
+  change: string;
+  icon: "wallet" | "tools" | "check" | "star" | "calendar" | "ticket" | "clock";
+}) {
+  return (
+    <div className="metric">
+      <span>
+        <Icon name={icon} />
+      </span>
+      <b>{value}</b>
+      <small>{label}</small>
+      <em>{change}</em>
+    </div>
+  );
+}
+
+export function AdminPortal({
+  analytics,
+  bookings,
+  tickets,
+  onNavigateModule,
+}: {
+  analytics: AdminAnalytics | null;
+  bookings: BookingItem[];
+  tickets: TicketItem[];
+  onNavigateModule: (moduleKey: string) => void;
+}) {
+  const categoryStats = useMemo(() => {
+    const map = new Map<string, number>();
+    bookings.forEach((b) => {
+      if (b.status === "cancelled") return;
+      const key = (b.category || "other").toUpperCase();
+      map.set(key, (map.get(key) || 0) + (b.price || 0));
+    });
+    const entries = Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+    const max = entries[0]?.[1] || 1;
+    return entries.slice(0, 4).map(([name, rev]) => ({
+      name,
+      rev,
+      pct: Math.max(12, Math.round((rev / max) * 100)),
+    }));
+  }, [bookings]);
+
+  const openTicketsCount = tickets.filter(
+    (t) => t.status === "open" || t.status === "in_progress"
+  ).length;
+
+  return (
+    <>
+      <section className="admin-overview">
+        <div className="admin-title">
+          <span className="kicker">BUSINESS OVERVIEW</span>
+          <h2>
+            ₹{(analytics?.totalRevenue || 0).toLocaleString("en-IN")}{" "}
+            <small>paid revenue</small>
+          </h2>
+          <p>
+            <b>{analytics?.completedBookings || 0} completed</b> ·{" "}
+            {analytics?.pendingBookings || 0} pending ·{" "}
+            {analytics?.assignedBookings || 0} assigned
+          </p>
+        </div>
+        <div className="chart">
+          {[36, 52, 42, 68, 58, 80, 94].map((height, index) => (
+            <div key={index}>
+              <span style={{ height: `${height}%` }} />
+              <small>{["M", "T", "W", "T", "F", "S", "S"][index]}</small>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="metric-grid admin-metrics">
+        <Metric
+          value={String(analytics?.totalBookings ?? bookings.length)}
+          label="Total bookings"
+          change={`${analytics?.pendingBookings || 0} pending`}
+          icon="calendar"
+        />
+        <Metric
+          value={String(analytics?.completedBookings ?? 0)}
+          label="Completed"
+          change="Services"
+          icon="check"
+        />
+        <Metric
+          value={String(analytics?.totalTechnicians ?? 0)}
+          label="Technicians"
+          change={`${analytics?.pendingProviders || 0} pending`}
+          icon="tools"
+        />
+        <Metric
+          value={String(analytics?.totalCustomers ?? 0)}
+          label="Customers"
+          change={`${analytics?.blockedUsers || 0} blocked`}
+          icon="star"
+        />
+      </section>
+
+      <section className="section">
+        <div className="section-title">
+          <div>
+            <span className="kicker">OPERATIONS</span>
+            <h3>Needs your attention</h3>
+          </div>
+          <button type="button" onClick={() => onNavigateModule("Bookings")}>
+            View all
+          </button>
+        </div>
+        <div className="attention-list">
+          <button type="button" onClick={() => onNavigateModule("Bookings")}>
+            <span className="attention-icon red">
+              <Icon name="clock" />
+            </span>
+            <div>
+              <b>{analytics?.pendingBookings || 0} pending bookings</b>
+              <small>Assign technicians from booking control</small>
+            </div>
+            <Icon name="chevron" />
+          </button>
+          <button type="button" onClick={() => onNavigateModule("Providers")}>
+            <span className="attention-icon amber">
+              <Icon name="user" />
+            </span>
+            <div>
+              <b>{analytics?.pendingProviders || 0} pending providers</b>
+              <small>Technicians waiting for approval</small>
+            </div>
+            <Icon name="chevron" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateModule("Support tickets")}
+          >
+            <span className="attention-icon blue">
+              <Icon name="ticket" />
+            </span>
+            <div>
+              <b>{openTicketsCount} active tickets</b>
+              <small>Open & in-progress customer requests</small>
+            </div>
+            <Icon name="chevron" />
+          </button>
+        </div>
+      </section>
+
+      {categoryStats.length > 0 && (
+        <section className="section">
+          <div className="section-title">
+            <div>
+              <span className="kicker">TOP CATEGORIES</span>
+              <h3>Booking volume</h3>
+            </div>
+          </div>
+          {categoryStats.map((cat) => (
+            <div className="performance-row" key={cat.name}>
+              <div>
+                <b>{cat.name}</b>
+                <span>₹{cat.rev.toLocaleString("en-IN")}</span>
+              </div>
+              <div>
+                <i style={{ width: `${cat.pct}%` }} />
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <section className="section">
+        <div className="section-title">
+          <div>
+            <span className="kicker">MANAGE</span>
+            <h3>Portal controls</h3>
+          </div>
+        </div>
+        <div className="quick-actions admin-actions">
+          <button type="button" onClick={() => onNavigateModule("Services")}>
+            <Icon name="tools" />
+            <span>
+              <b>Services</b>
+              <small>{analytics?.totalServices || 0} listed</small>
+            </span>
+          </button>
+          <button type="button" onClick={() => onNavigateModule("Users")}>
+            <Icon name="user" />
+            <span>
+              <b>Users</b>
+              <small>Roles & access</small>
+            </span>
+          </button>
+          <button type="button" onClick={() => onNavigateModule("Products")}>
+            <Icon name="grid" />
+            <span>
+              <b>Products</b>
+              <small>Parts inventory</small>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateModule("Support tickets")}
+          >
+            <Icon name="ticket" />
+            <span>
+              <b>Tickets</b>
+              <small>{tickets.length} total</small>
+            </span>
+          </button>
+        </div>
+      </section>
+    </>
+  );
+}
+
+export function SupportPortal({
+  bookings,
+  providers,
+  onNavigateModule,
+  onAssignBooking,
+  onNotify,
+}: {
+  bookings: BookingItem[];
+  providers: AuthUser[];
+  onNavigateModule: (moduleKey: string) => void;
+  onAssignBooking: () => Promise<void> | void;
+  onNotify: (msg: string, isError?: boolean) => void;
+}) {
+  const [filter, setFilter] = useState("all");
+  const [assigningId, setAssigningId] = useState<string | null>(null);
+  const approvedTechs = providers.filter((p) => p.isApproved && !p.isBlocked);
+
+  const visibleBookings = useMemo(() => {
+    if (filter === "all") return bookings;
+    return bookings.filter((b) => b.status === filter);
+  }, [bookings, filter]);
+
+  const pendingCount = bookings.filter((b) => b.status === "pending").length;
+  const assignedCount = bookings.filter((b) => b.status === "assigned").length;
+  const completedCount = bookings.filter((b) => b.status === "completed").length;
+
+  const handleQuickAssign = async (bookingId: string, techId: string) => {
+    if (!techId) return;
+    try {
+      setAssigningId(bookingId);
+      await assignTechnicianToBooking(bookingId, techId);
+      await onAssignBooking();
+      onNotify("Technician assigned successfully!");
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Could not assign technician",
+        true
+      );
+    } finally {
+      setAssigningId(null);
+    }
+  };
+
+  return (
+    <>
+      <section className="role-hero support-hero">
+        <div>
+          <span>SERVICE DESK</span>
+          <h2>{pendingCount} pending bookings</h2>
+          <p>{approvedTechs.length} approved technicians ready to assign.</p>
+        </div>
+        <div className="pulse-orb">
+          <Icon name="headset" size={30} />
+        </div>
+      </section>
+
+      <section className="metric-grid">
+        <Metric
+          value={String(bookings.length)}
+          label="Total bookings"
+          change="Live"
+          icon="calendar"
+        />
+        <Metric
+          value={String(pendingCount)}
+          label="Pending"
+          change="Needs dispatch"
+          icon="clock"
+        />
+        <Metric
+          value={String(assignedCount)}
+          label="Assigned"
+          change="In progress"
+          icon="tools"
+        />
+        <Metric
+          value={String(completedCount)}
+          label="Completed"
+          change="Done"
+          icon="check"
+        />
+      </section>
+
+      <section className="section">
+        <div className="section-title">
+          <div>
+            <span className="kicker">LIVE QUEUE</span>
+            <h3>Bookings & dispatch</h3>
+          </div>
+          <button type="button" onClick={() => onNavigateModule("Bookings")}>
+            Manage
+          </button>
+        </div>
+        <div className="filter-chips">
+          {[
+            ["all", "All"],
+            ["pending", "Pending"],
+            ["assigned", "Assigned"],
+            ["completed", "Completed"],
+          ].map(([val, label]) => (
+            <button
+              type="button"
+              key={val}
+              className={filter === val ? "active" : ""}
+              onClick={() => setFilter(val)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="ticket-list">
+          {visibleBookings.length === 0 ? (
+            <div className="empty-mini">No bookings in this filter.</div>
+          ) : (
+            visibleBookings.slice(0, 12).map((bk) => {
+              const custName =
+                typeof bk.user === "object" ? bk.user?.name || "Customer" : "Customer";
+              return (
+                <div className="ticket-row" key={bk._id} style={{ flexDirection: "column" }}>
+                  <div style={{ display: "flex", width: "100%", alignItems: "center", gap: 9 }}>
+                    <div className="tech-avatar">{getInitials(custName)}</div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <b>
+                        {custName} · {bk.serviceName}
+                      </b>
+                      <p>{bk.location}</p>
+                      <small>
+                        {bk.date} {bk.time || ""} · ₹{bk.price}
+                      </small>
+                    </div>
+                    <StatusPill tone={statusToTone(bk.status)}>
+                      {formatBookingStatus(bk.status)}
+                    </StatusPill>
+                  </div>
+                  <div style={{ width: "100%", marginTop: 8, display: "flex", gap: 8 }}>
+                    <select
+                      aria-label={`Assign technician for ${bk.serviceName}`}
+                      value={bk.technician?._id || ""}
+                      disabled={assigningId === bk._id}
+                      onChange={(e) => handleQuickAssign(bk._id, e.target.value)}
+                      style={{
+                        flex: 1,
+                        height: 36,
+                        borderRadius: 9,
+                        border: "1px solid var(--line)",
+                        padding: "0 10px",
+                        fontSize: 12,
+                      }}
+                    >
+                      <option value="">
+                        {bk.technician?.name
+                          ? `Assigned: ${bk.technician.name}`
+                          : "Assign technician..."}
+                      </option>
+                      {approvedTechs.map((t) => (
+                        <option key={t._id} value={t._id}>
+                          {t.name} ({t.technicianProfile?.city || "Local"})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-title">
+          <div>
+            <span className="kicker">QUICK ACTIONS</span>
+            <h3>Service desk tools</h3>
+          </div>
+        </div>
+        <div className="quick-actions">
+          <button
+            type="button"
+            onClick={() => onNavigateModule("Caller booking")}
+          >
+            <Icon name="phone" />
+            <span>
+              <b>Caller booking</b>
+              <small>Phone-only order</small>
+            </span>
+          </button>
+          <button type="button" onClick={() => onNavigateModule("Customer 360")}>
+            <Icon name="user" />
+            <span>
+              <b>Customer 360</b>
+              <small>History & profile</small>
+            </span>
+          </button>
+          <button type="button" onClick={() => onNavigateModule("Providers")}>
+            <Icon name="tools" />
+            <span>
+              <b>Providers</b>
+              <small>{providers.length} technicians</small>
+            </span>
+          </button>
+          <button type="button" onClick={() => onNavigateModule("Services")}>
+            <Icon name="grid" />
+            <span>
+              <b>Services</b>
+              <small>Catalog & prices</small>
+            </span>
+          </button>
+        </div>
+      </section>
+    </>
+  );
+}
+
+export function WorkspaceModules({
+  role,
+  initialModule,
+  bookings,
+  services,
+  providers,
+  users,
+  products,
+  tickets,
+  onRefreshAll,
+  onNotify,
+}: {
+  role: Role;
+  initialModule?: string;
+  bookings: BookingItem[];
+  services: ServiceItem[];
+  providers: AuthUser[];
+  users: AuthUser[];
+  products: ProductItem[];
+  tickets: TicketItem[];
+  onRefreshAll: () => Promise<void> | void;
+  onNotify: (msg: string, isError?: boolean) => void;
+}) {
+  const modulesList = useMemo(() => {
+    if (role === "support") {
+      return [
+        {
+          name: "Bookings",
+          detail: "Assign technicians & update status",
+          icon: "calendar" as const,
+          count: String(bookings.length),
+        },
+        {
+          name: "Caller booking",
+          detail: "Book by customer mobile number",
+          icon: "phone" as const,
+        },
+        {
+          name: "Customer 360",
+          detail: "Lookup customer & booking history",
+          icon: "user" as const,
+        },
+        {
+          name: "Providers",
+          detail: "Approve & onboard technicians",
+          icon: "tools" as const,
+          count: String(providers.length),
+        },
+        {
+          name: "Services",
+          detail: "Catalog, prices & toggles",
+          icon: "grid" as const,
+          count: String(services.length),
+        },
+        {
+          name: "Users",
+          detail: "View registered accounts",
+          icon: "shield" as const,
+          count: String(users.length),
+        },
+      ];
+    }
+    return [
+      {
+        name: "Bookings",
+        detail: "All orders & technician dispatch",
+        icon: "calendar" as const,
+        count: String(bookings.length),
+      },
+      {
+        name: "Services",
+        detail: "Catalog, pricing & availability",
+        icon: "grid" as const,
+        count: String(services.length),
+      },
+      {
+        name: "Providers",
+        detail: "Technicians, approval & support staff",
+        icon: "tools" as const,
+        count: String(providers.length),
+      },
+      {
+        name: "Users",
+        detail: "Customers, staff & block control",
+        icon: "user" as const,
+        count: String(users.length),
+      },
+      {
+        name: "Products",
+        detail: "Parts & spare inventory",
+        icon: "wallet" as const,
+        count: String(products.length),
+      },
+      {
+        name: "Support tickets",
+        detail: "Queues, priority & resolution",
+        icon: "headset" as const,
+        count: String(tickets.length),
+      },
+      {
+        name: "Caller booking",
+        detail: "Phone-only service desk booking",
+        icon: "phone" as const,
+      },
+      {
+        name: "Customer 360",
+        detail: "Search customer history",
+        icon: "search" as const,
+      },
+    ];
+  }, [role, bookings.length, providers.length, services.length, users.length, products.length, tickets.length]);
+
+  const [moduleName, setModuleName] = useState(
+    initialModule || modulesList[0].name
+  );
+  const [searchText, setSearchText] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (initialModule) setModuleName(initialModule);
+  }, [initialModule]);
+
+  // Services CRUD state
+  const [srvForm, setSrvForm] = useState({
+    id: "",
+    name: "",
+    category: "ac",
+    price: "",
+    etaMinutes: "60",
+    description: "",
+    image: "",
+  });
+  const [uploadingImg, setUploadingImg] = useState(false);
+
+  // Provider & Support creation state
+  const [provForm, setProvForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    password: "",
+    city: "Godda",
+    experienceYears: "2",
+    skills: "AC Repair, Fridge",
+  });
+  const [supForm, setSupForm] = useState({
+    name: "",
+    phone: "",
+    email: "",
+    password: "",
+  });
+
+  // Product CRUD state
+  const [prodForm, setProdForm] = useState({
+    id: "",
+    name: "",
+    price: "",
+    stock: "10",
+    category: "spare",
+    description: "",
+    image: "",
+    isFeatured: false,
+  });
+
+  // Caller booking & Customer 360 state
+  const [callerSearch, setCallerSearch] = useState("");
+  const [callerMatches, setCallerMatches] = useState<AuthUser[]>([]);
+  const [callerBooking, setCallerBooking] = useState({
+    customerPhone: "",
+    customerName: "",
+    customerEmail: "",
+    serviceId: "",
+    date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+    time: "10:00",
+    location: "",
+    paymentMethod: "cash" as "cash" | "upi" | "card",
+  });
+  const [c360Query, setC360Query] = useState("");
+  const [c360Result, setC360Result] = useState<{
+    customer: AuthUser;
+    bookings: BookingItem[];
+  } | null>(null);
+
+  // User role filter & Ticket admin state
+  const [userRoleFilter, setUserRoleFilter] = useState("all");
+  const [ticketFilter, setTicketFilter] = useState("");
+  const [adminTickets, setAdminTickets] = useState<TicketItem[]>(tickets);
+  const [resolvingTicket, setResolvingTicket] = useState<string | null>(null);
+  const [resolutionNote, setResolutionNote] = useState("");
+
+  useEffect(() => {
+    setAdminTickets(tickets);
+  }, [tickets]);
+
+  const approvedTechs = providers.filter((p) => p.isApproved && !p.isBlocked);
+
+  const visibleModules = modulesList.filter((m) =>
+    m.name.toLowerCase().includes(searchText.trim().toLowerCase())
+  );
+
+  // Handlers
+  const handleServiceImageUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setUploadingImg(true);
+      const res = await uploadServiceImage(file);
+      setSrvForm((prev) => ({ ...prev, image: res.imageUrl }));
+      onNotify("Image uploaded!");
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Image upload failed",
+        true
+      );
+    } finally {
+      setUploadingImg(false);
+    }
+  };
+
+  const handleSaveService = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setBusy(true);
+      const payload = {
+        name: srvForm.name.trim(),
+        category: srvForm.category.trim().toLowerCase(),
+        price: Number(srvForm.price),
+        etaMinutes: Number(srvForm.etaMinutes) || 60,
+        description: srvForm.description.trim(),
+        image: srvForm.image.trim(),
+      };
+      if (srvForm.id) {
+        await updateAdminService(srvForm.id, payload);
+        onNotify("Service updated!");
+      } else {
+        await createAdminService(payload);
+        onNotify("Service created!");
+      }
+      setSrvForm({
+        id: "",
+        name: "",
+        category: "ac",
+        price: "",
+        etaMinutes: "60",
+        description: "",
+        image: "",
+      });
+      await onRefreshAll();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Could not save service",
+        true
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateProvider = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const digits = provForm.phone.replace(/\D/g, "").slice(-10);
+    if (digits.length !== 10) {
+      onNotify("Phone must be 10 digits", true);
+      return;
+    }
+    try {
+      setBusy(true);
+      await createAdminProvider({
+        name: provForm.name.trim(),
+        email: provForm.email.trim(),
+        phone: `+91${digits}`,
+        password: provForm.password,
+        city: provForm.city.trim(),
+        experienceYears: Number(provForm.experienceYears) || 0,
+        skills: provForm.skills
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      });
+      setProvForm({
+        name: "",
+        email: "",
+        phone: "",
+        password: "",
+        city: "Godda",
+        experienceYears: "2",
+        skills: "AC Repair, Fridge",
+      });
+      await onRefreshAll();
+      onNotify("Technician account created!");
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Failed to create technician",
+        true
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateSupport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const digits = supForm.phone.replace(/\D/g, "").slice(-10);
+    if (digits.length !== 10) {
+      onNotify("Support phone must be 10 digits", true);
+      return;
+    }
+    try {
+      setBusy(true);
+      await createSupportAccount({
+        name: supForm.name.trim(),
+        phone: `+91${digits}`,
+        email: supForm.email.trim() || undefined,
+        password: supForm.password,
+      });
+      setSupForm({ name: "", phone: "", email: "", password: "" });
+      await onRefreshAll();
+      onNotify("Support staff account created!");
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Failed to create support user",
+        true
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setBusy(true);
+      const payload = {
+        name: prodForm.name.trim(),
+        price: Number(prodForm.price),
+        stock: Number(prodForm.stock) || 0,
+        category: prodForm.category.trim(),
+        description: prodForm.description.trim(),
+        images: prodForm.image.trim() ? [prodForm.image.trim()] : [],
+        isFeatured: prodForm.isFeatured,
+      };
+      if (prodForm.id) {
+        await updateProduct(prodForm.id, payload);
+        onNotify("Product updated!");
+      } else {
+        await createProduct(payload);
+        onNotify("Product added!");
+      }
+      setProdForm({
+        id: "",
+        name: "",
+        price: "",
+        stock: "10",
+        category: "spare",
+        description: "",
+        image: "",
+        isFeatured: false,
+      });
+      await onRefreshAll();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Failed to save product",
+        true
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSearchCaller = async () => {
+    if (!callerSearch.trim()) return;
+    try {
+      const res = await searchSupportCustomers(callerSearch.trim());
+      setCallerMatches(res || []);
+      if (!res?.length) onNotify("No matching customer found.");
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Search failed", true);
+    }
+  };
+
+  const handleCreateCallerBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const digits = callerBooking.customerPhone.replace(/\D/g, "").slice(-10);
+    if (digits.length !== 10 || !callerBooking.serviceId || !callerBooking.location.trim()) {
+      onNotify("10-digit phone, service, and location are required.", true);
+      return;
+    }
+    try {
+      setBusy(true);
+      await createSupportCallerBooking({
+        customerPhone: `+91${digits}`,
+        customerName: callerBooking.customerName.trim(),
+        customerEmail: callerBooking.customerEmail.trim(),
+        serviceId: callerBooking.serviceId,
+        date: callerBooking.date,
+        time: callerBooking.time,
+        location: callerBooking.location.trim(),
+        paymentMethod: callerBooking.paymentMethod,
+      });
+      setCallerBooking((prev) => ({
+        ...prev,
+        customerPhone: "",
+        customerName: "",
+        customerEmail: "",
+        location: "",
+      }));
+      await onRefreshAll();
+      onNotify("Caller booking created!");
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Caller booking failed",
+        true
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLookup360 = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!c360Query.trim()) return;
+    try {
+      setBusy(true);
+      const data = await fetchSupportCustomerProfile(c360Query.trim());
+      setC360Result(data);
+    } catch (err) {
+      setC360Result(null);
+      onNotify(err instanceof Error ? err.message : "Customer not found", true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reloadAdminTickets = async (statusVal = ticketFilter) => {
+    try {
+      const res = await fetchAllTickets(statusVal ? { status: statusVal } : {});
+      setAdminTickets(res.tickets || []);
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Failed to load tickets",
+        true
+      );
+    }
+  };
+
+  return (
+    <section className="page-section workspace-page">
+      <div className="page-heading">
+        <span className="kicker">{role.toUpperCase()} WORKSPACE</span>
+        <h2>Operations center.</h2>
+        <p>Tap any module below to manage live data from the backend.</p>
+      </div>
+
+      <div className="workspace-search">
+        <Icon name="search" size={17} />
+        <input
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+          placeholder="Find a module..."
+        />
+      </div>
+
+      <div className="module-grid">
+        {visibleModules.map((item) => (
+          <button
+            type="button"
+            className={moduleName === item.name ? "active" : ""}
+            onClick={() => setModuleName(item.name)}
+            key={item.name}
+          >
+            <span>
+              <Icon name={item.icon} />
+            </span>
+            {item.count !== undefined && <em>{item.count}</em>}
+            <b>{item.name}</b>
+            <small>{item.detail}</small>
+          </button>
+        ))}
+      </div>
+
+      <div className="section-title workspace-title">
+        <div>
+          <span className="kicker">ACTIVE MODULE</span>
+          <h3>{moduleName}</h3>
+        </div>
+        <button type="button" onClick={() => onRefreshAll()}>
+          Refresh
+        </button>
+      </div>
+
+      {/* ==================== BOOKINGS MODULE ==================== */}
+      {moduleName === "Bookings" && (
+        <div>
+          {bookings.length === 0 ? (
+            <div className="empty-mini">No bookings found.</div>
+          ) : (
+            bookings.map((bk) => {
+              const custName =
+                typeof bk.user === "object" ? bk.user?.name || "Customer" : "Customer";
+              const custPhone =
+                typeof bk.user === "object" ? bk.user?.phone || "" : "";
+              return (
+                <article
+                  key={bk._id}
+                  className="booking-card"
+                  style={{ padding: 13 }}
+                >
+                  <div className="booking-top">
+                    <div className="appliance-icon">
+                      <Icon name="tools" />
+                    </div>
+                    <div>
+                      <b>
+                        {bk.serviceName} · ₹{bk.price}
+                      </b>
+                      <small>
+                        {custName} {custPhone ? `(${custPhone})` : ""} · {bk.date}{" "}
+                        {bk.time || ""}
+                      </small>
+                      <small>{bk.location}</small>
+                    </div>
+                    <StatusPill tone={statusToTone(bk.status)}>
+                      {formatBookingStatus(bk.status)}
+                    </StatusPill>
+                  </div>
+
+                  <div className="inline-form-grid" style={{ marginTop: 10 }}>
+                    <select
+                      aria-label="Booking status"
+                      value={bk.status}
+                      onChange={async (e) => {
+                        try {
+                          await updateAdminBookingStatus(
+                            bk._id,
+                            e.target.value as BookingItem["status"]
+                          );
+                          await onRefreshAll();
+                          onNotify("Booking status updated.");
+                        } catch (err) {
+                          onNotify(
+                            err instanceof Error ? err.message : "Update failed",
+                            true
+                          );
+                        }
+                      }}
+                      style={{
+                        height: 36,
+                        borderRadius: 9,
+                        border: "1px solid var(--line)",
+                        padding: "0 8px",
+                        fontSize: 12,
+                      }}
+                    >
+                      <option value="pending">Pending</option>
+                      <option value="assigned">Assigned</option>
+                      <option value="completed">Completed</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+
+                    <select
+                      aria-label="Assign technician"
+                      value={bk.technician?._id || ""}
+                      onChange={async (e) => {
+                        if (!e.target.value) return;
+                        try {
+                          await assignTechnicianToBooking(bk._id, e.target.value);
+                          await onRefreshAll();
+                          onNotify("Technician assigned.");
+                        } catch (err) {
+                          onNotify(
+                            err instanceof Error ? err.message : "Assign failed",
+                            true
+                          );
+                        }
+                      }}
+                      style={{
+                        height: 36,
+                        borderRadius: 9,
+                        border: "1px solid var(--line)",
+                        padding: "0 8px",
+                        fontSize: 12,
+                      }}
+                    >
+                      <option value="">
+                        {bk.technician?.name
+                          ? `Tech: ${bk.technician.name}`
+                          : "Assign technician..."}
+                      </option>
+                      {approvedTechs.map((t) => (
+                        <option key={t._id} value={t._id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* ==================== CALLER BOOKING MODULE ==================== */}
+      {moduleName === "Caller booking" && (
+        <>
+          <div className="inline-form-card">
+            <h4>Find existing caller</h4>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                value={callerSearch}
+                onChange={(e) => setCallerSearch(e.target.value)}
+                placeholder="Mobile or email"
+              />
+              <button
+                type="button"
+                className="secondary-pill-btn"
+                onClick={handleSearchCaller}
+              >
+                Search
+              </button>
+            </div>
+            {callerMatches.map((m) => (
+              <button
+                type="button"
+                key={m._id || m.email}
+                className="secondary-pill-btn"
+                style={{ justifyContent: "space-between" }}
+                onClick={() =>
+                  setCallerBooking((prev) => ({
+                    ...prev,
+                    customerPhone: String(m.phone || "").replace(/^\+91/, ""),
+                    customerName: m.name || "",
+                    customerEmail: m.email || "",
+                  }))
+                }
+              >
+                <span>
+                  {m.name} · {m.phone}
+                </span>
+                <span>Use</span>
+              </button>
+            ))}
+          </div>
+
+          <form className="inline-form-card" onSubmit={handleCreateCallerBooking}>
+            <h4>Create phone booking</h4>
+            <div className="inline-form-grid">
+              <label>
+                Customer phone *
+                <input
+                  value={callerBooking.customerPhone}
+                  onChange={(e) =>
+                    setCallerBooking((p) => ({
+                      ...p,
+                      customerPhone: e.target.value.replace(/\D/g, "").slice(0, 10),
+                    }))
+                  }
+                  placeholder="10-digit phone"
+                  required
+                />
+              </label>
+              <label>
+                Customer name
+                <input
+                  value={callerBooking.customerName}
+                  onChange={(e) =>
+                    setCallerBooking((p) => ({ ...p, customerName: e.target.value }))
+                  }
+                  placeholder="Caller name"
+                />
+              </label>
+            </div>
+            <label>
+              Service *
+              <select
+                value={callerBooking.serviceId}
+                onChange={(e) =>
+                  setCallerBooking((p) => ({ ...p, serviceId: e.target.value }))
+                }
+                required
+              >
+                <option value="">Select active service...</option>
+                {services
+                  .filter((s) => s.isActive)
+                  .map((s) => (
+                    <option key={s._id} value={s._id}>
+                      {s.name} (₹{s.price})
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <div className="inline-form-grid">
+              <label>
+                Date *
+                <input
+                  type="date"
+                  value={callerBooking.date}
+                  onChange={(e) =>
+                    setCallerBooking((p) => ({ ...p, date: e.target.value }))
+                  }
+                  required
+                />
+              </label>
+              <label>
+                Time *
+                <input
+                  type="time"
+                  value={callerBooking.time}
+                  onChange={(e) =>
+                    setCallerBooking((p) => ({ ...p, time: e.target.value }))
+                  }
+                  required
+                />
+              </label>
+            </div>
+            <label>
+              Full address / location *
+              <input
+                value={callerBooking.location}
+                onChange={(e) =>
+                  setCallerBooking((p) => ({ ...p, location: e.target.value }))
+                }
+                placeholder="Street, colony, city"
+                required
+              />
+            </label>
+            <label>
+              Payment mode
+              <select
+                value={callerBooking.paymentMethod}
+                onChange={(e) =>
+                  setCallerBooking((p) => ({
+                    ...p,
+                    paymentMethod: e.target.value as "cash" | "upi" | "card",
+                  }))
+                }
+              >
+                <option value="cash">Cash</option>
+                <option value="upi">UPI</option>
+                <option value="card">Card</option>
+              </select>
+            </label>
+            <button type="submit" className="primary-pill-btn" disabled={busy}>
+              {busy ? "Creating..." : "Create caller booking"}
+            </button>
+          </form>
+        </>
+      )}
+
+      {/* ==================== CUSTOMER 360 MODULE ==================== */}
+      {moduleName === "Customer 360" && (
+        <>
+          <form className="inline-form-card" onSubmit={handleLookup360}>
+            <h4>Customer 360 lookup</h4>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                value={c360Query}
+                onChange={(e) => setC360Query(e.target.value)}
+                placeholder="Enter customer mobile or email"
+                required
+              />
+              <button
+                type="submit"
+                className="primary-pill-btn"
+                disabled={busy}
+              >
+                Lookup
+              </button>
+            </div>
+          </form>
+
+          {c360Result && (
+            <div className="inline-form-card">
+              <b>{c360Result.customer.name}</b>
+              <small>
+                {c360Result.customer.phone} · {c360Result.customer.email}
+              </small>
+              <small>
+                Total bookings: {c360Result.bookings.length}
+              </small>
+              <div className="data-list" style={{ marginTop: 8 }}>
+                {c360Result.bookings.map((b) => (
+                  <div className="data-row" key={b._id}>
+                    <div>
+                      <small>
+                        {b.date} {b.time || ""}
+                      </small>
+                      <b>{b.serviceName}</b>
+                      <span>₹{b.price} · {b.location}</span>
+                    </div>
+                    <StatusPill tone={statusToTone(b.status)}>
+                      {formatBookingStatus(b.status)}
+                    </StatusPill>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ==================== SERVICES MODULE ==================== */}
+      {moduleName === "Services" && (
+        <>
+          <form className="inline-form-card" onSubmit={handleSaveService}>
+            <h4>{srvForm.id ? "Edit service" : "Add new service"}</h4>
+            <label>
+              Service name *
+              <input
+                value={srvForm.name}
+                onChange={(e) =>
+                  setSrvForm((p) => ({ ...p, name: e.target.value }))
+                }
+                placeholder="AC Deep Cleaning"
+                required
+              />
+            </label>
+            <div className="inline-form-grid">
+              <label>
+                Category *
+                <input
+                  value={srvForm.category}
+                  onChange={(e) =>
+                    setSrvForm((p) => ({ ...p, category: e.target.value }))
+                  }
+                  placeholder="ac, fridge, geyser"
+                  required
+                />
+              </label>
+              <label>
+                Price (₹) *
+                <input
+                  type="number"
+                  value={srvForm.price}
+                  onChange={(e) =>
+                    setSrvForm((p) => ({ ...p, price: e.target.value }))
+                  }
+                  placeholder="499"
+                  required
+                />
+              </label>
+            </div>
+            <div className="inline-form-grid">
+              <label>
+                ETA (minutes)
+                <input
+                  type="number"
+                  value={srvForm.etaMinutes}
+                  onChange={(e) =>
+                    setSrvForm((p) => ({ ...p, etaMinutes: e.target.value }))
+                  }
+                />
+              </label>
+              <label>
+                Upload photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleServiceImageUpload}
+                />
+              </label>
+            </div>
+            {uploadingImg && <small>Uploading image...</small>}
+            <label>
+              Image URL
+              <input
+                value={srvForm.image}
+                onChange={(e) =>
+                  setSrvForm((p) => ({ ...p, image: e.target.value }))
+                }
+                placeholder="Optional image URL"
+              />
+            </label>
+            <label>
+              Description *
+              <textarea
+                value={srvForm.description}
+                onChange={(e) =>
+                  setSrvForm((p) => ({ ...p, description: e.target.value }))
+                }
+                placeholder="What is included in this service..."
+                required
+              />
+            </label>
+            <div className="action-row-inline">
+              <button
+                type="submit"
+                className="primary-pill-btn"
+                disabled={busy}
+              >
+                {srvForm.id ? "Update service" : "Create service"}
+              </button>
+              {srvForm.id && (
+                <button
+                  type="button"
+                  className="secondary-pill-btn"
+                  onClick={() =>
+                    setSrvForm({
+                      id: "",
+                      name: "",
+                      category: "ac",
+                      price: "",
+                      etaMinutes: "60",
+                      description: "",
+                      image: "",
+                    })
+                  }
+                >
+                  Cancel edit
+                </button>
+              )}
+            </div>
+          </form>
+
+          {services.map((srv) => (
+            <article className="service-catalog-card" key={srv._id}>
+              {srv.image && (
+                <div className="service-catalog-thumb">
+                  <img src={resolveMediaUrl(srv.image)} alt={srv.name} />
+                </div>
+              )}
+              <div className="service-catalog-info">
+                <b>{srv.name}</b>
+                <p>{srv.description}</p>
+                <div className="service-catalog-meta">
+                  <span>₹{srv.price}</span>
+                  <span>{srv.category.toUpperCase()}</span>
+                  <StatusPill tone={srv.isActive ? "green" : "red"}>
+                    {srv.isActive ? "Active" : "Hidden"}
+                  </StatusPill>
+                </div>
+                <div className="action-row-inline">
+                  <button
+                    type="button"
+                    className="secondary-pill-btn"
+                    onClick={() =>
+                      setSrvForm({
+                        id: srv._id,
+                        name: srv.name,
+                        category: srv.category,
+                        price: String(srv.price),
+                        etaMinutes: String(srv.etaMinutes || 60),
+                        description: srv.description,
+                        image: srv.image || "",
+                      })
+                    }
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-pill-btn"
+                    onClick={async () => {
+                      try {
+                        await toggleAdminService(srv._id);
+                        await onRefreshAll();
+                        onNotify("Service visibility updated.");
+                      } catch (err) {
+                        onNotify(
+                          err instanceof Error ? err.message : "Toggle failed",
+                          true
+                        );
+                      }
+                    }}
+                  >
+                    {srv.isActive ? "Disable" : "Enable"}
+                  </button>
+                </div>
+              </div>
+            </article>
+          ))}
+        </>
+      )}
+
+      {/* ==================== PROVIDERS MODULE ==================== */}
+      {moduleName === "Providers" && (
+        <>
+          <form className="inline-form-card" onSubmit={handleCreateProvider}>
+            <h4>Create technician account</h4>
+            <div className="inline-form-grid">
+              <label>
+                Name *
+                <input
+                  value={provForm.name}
+                  onChange={(e) =>
+                    setProvForm((p) => ({ ...p, name: e.target.value }))
+                  }
+                  required
+                />
+              </label>
+              <label>
+                10-digit phone *
+                <input
+                  value={provForm.phone}
+                  onChange={(e) =>
+                    setProvForm((p) => ({
+                      ...p,
+                      phone: e.target.value.replace(/\D/g, "").slice(0, 10),
+                    }))
+                  }
+                  required
+                />
+              </label>
+            </div>
+            <div className="inline-form-grid">
+              <label>
+                Email *
+                <input
+                  type="email"
+                  value={provForm.email}
+                  onChange={(e) =>
+                    setProvForm((p) => ({ ...p, email: e.target.value }))
+                  }
+                  required
+                />
+              </label>
+              <label>
+                Password *
+                <input
+                  type="password"
+                  value={provForm.password}
+                  onChange={(e) =>
+                    setProvForm((p) => ({ ...p, password: e.target.value }))
+                  }
+                  required
+                />
+              </label>
+            </div>
+            <div className="inline-form-grid">
+              <label>
+                City
+                <input
+                  value={provForm.city}
+                  onChange={(e) =>
+                    setProvForm((p) => ({ ...p, city: e.target.value }))
+                  }
+                />
+              </label>
+              <label>
+                Skills
+                <input
+                  value={provForm.skills}
+                  onChange={(e) =>
+                    setProvForm((p) => ({ ...p, skills: e.target.value }))
+                  }
+                />
+              </label>
+            </div>
+            <button type="submit" className="primary-pill-btn" disabled={busy}>
+              Create technician
+            </button>
+          </form>
+
+          {role === "admin" && (
+            <form className="inline-form-card" onSubmit={handleCreateSupport}>
+              <h4>Create support desk account</h4>
+              <div className="inline-form-grid">
+                <label>
+                  Name *
+                  <input
+                    value={supForm.name}
+                    onChange={(e) =>
+                      setSupForm((p) => ({ ...p, name: e.target.value }))
+                    }
+                    required
+                  />
+                </label>
+                <label>
+                  10-digit phone *
+                  <input
+                    value={supForm.phone}
+                    onChange={(e) =>
+                      setSupForm((p) => ({
+                        ...p,
+                        phone: e.target.value.replace(/\D/g, "").slice(0, 10),
+                      }))
+                    }
+                    required
+                  />
+                </label>
+              </div>
+              <div className="inline-form-grid">
+                <label>
+                  Email (optional)
+                  <input
+                    type="email"
+                    value={supForm.email}
+                    onChange={(e) =>
+                      setSupForm((p) => ({ ...p, email: e.target.value }))
+                    }
+                  />
+                </label>
+                <label>
+                  Password *
+                  <input
+                    type="password"
+                    value={supForm.password}
+                    onChange={(e) =>
+                      setSupForm((p) => ({ ...p, password: e.target.value }))
+                    }
+                    required
+                  />
+                </label>
+              </div>
+              <button
+                type="submit"
+                className="primary-pill-btn"
+                disabled={busy}
+              >
+                Create support account
+              </button>
+            </form>
+          )}
+
+          {providers.map((prov) => (
+            <article
+              className="booking-card"
+              style={{ padding: 13 }}
+              key={prov._id || prov.email}
+            >
+              <div className="booking-top">
+                <div className="tech-avatar">{getInitials(prov.name)}</div>
+                <div>
+                  <b>{prov.name}</b>
+                  <small>
+                    {prov.phone} · {prov.technicianProfile?.city || "No city"}
+                  </small>
+                  <small>
+                    Skills:{" "}
+                    {(prov.technicianProfile?.skills || []).join(", ") || "None"}
+                  </small>
+                </div>
+                <StatusPill tone={prov.isApproved ? "green" : "amber"}>
+                  {prov.isApproved ? "Approved" : "Pending"}
+                </StatusPill>
+              </div>
+              <div className="action-row-inline">
+                <button
+                  type="button"
+                  className="secondary-pill-btn"
+                  onClick={async () => {
+                    if (!prov._id) return;
+                    try {
+                      await updateProviderApproval(prov._id, !prov.isApproved);
+                      await onRefreshAll();
+                      onNotify(
+                        prov.isApproved
+                          ? "Provider set to pending."
+                          : "Provider approved!"
+                      );
+                    } catch (err) {
+                      onNotify(
+                        err instanceof Error ? err.message : "Failed",
+                        true
+                      );
+                    }
+                  }}
+                >
+                  {prov.isApproved ? "Revoke approval" : "Approve technician"}
+                </button>
+                {role === "admin" && prov._id && (
+                  <button
+                    type="button"
+                    className="danger-pill-btn"
+                    onClick={async () => {
+                      try {
+                        await updateUserBlockStatus(
+                          prov._id!,
+                          !prov.isBlocked
+                        );
+                        await onRefreshAll();
+                        onNotify(
+                          prov.isBlocked ? "Unblocked." : "Blocked."
+                        );
+                      } catch (err) {
+                        onNotify(
+                          err instanceof Error ? err.message : "Failed",
+                          true
+                        );
+                      }
+                    }}
+                  >
+                    {prov.isBlocked ? "Unblock" : "Block"}
+                  </button>
+                )}
+              </div>
+            </article>
+          ))}
+        </>
+      )}
+
+      {/* ==================== USERS MODULE ==================== */}
+      {moduleName === "Users" && (
+        <>
+          <div className="filter-chips">
+            {["all", "customer", "technician", "support", "user"].map((r) => (
+              <button
+                type="button"
+                key={r}
+                className={userRoleFilter === r ? "active" : ""}
+                onClick={() => setUserRoleFilter(r)}
+              >
+                {r.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <div className="data-list">
+            {users
+              .filter(
+                (u) => userRoleFilter === "all" || u.role === userRoleFilter
+              )
+              .map((u) => (
+                <div className="data-row" key={u._id || u.email}>
+                  <div>
+                    <small>{u.role.toUpperCase()}</small>
+                    <b>{u.name}</b>
+                    <span>
+                      {u.phone} · {u.email}
+                    </span>
+                  </div>
+                  <StatusPill tone={u.isBlocked ? "red" : "green"}>
+                    {u.isBlocked ? "Blocked" : "Active"}
+                  </StatusPill>
+                  {role === "admin" && u._id && (
+                    <button
+                      type="button"
+                      className="danger-pill-btn"
+                      onClick={async () => {
+                        try {
+                          await updateUserBlockStatus(u._id!, !u.isBlocked);
+                          await onRefreshAll();
+                          onNotify(
+                            u.isBlocked ? "User unblocked." : "User blocked."
+                          );
+                        } catch (err) {
+                          onNotify(
+                            err instanceof Error ? err.message : "Failed",
+                            true
+                          );
+                        }
+                      }}
+                    >
+                      {u.isBlocked ? "Unblock" : "Block"}
+                    </button>
+                  )}
+                </div>
+              ))}
+          </div>
+        </>
+      )}
+
+      {/* ==================== PRODUCTS MODULE (ADMIN) ==================== */}
+      {moduleName === "Products" && (
+        <>
+          <form className="inline-form-card" onSubmit={handleSaveProduct}>
+            <h4>{prodForm.id ? "Edit part / product" : "Add product"}</h4>
+            <label>
+              Name *
+              <input
+                value={prodForm.name}
+                onChange={(e) =>
+                  setProdForm((p) => ({ ...p, name: e.target.value }))
+                }
+                required
+              />
+            </label>
+            <div className="inline-form-grid">
+              <label>
+                Price (₹) *
+                <input
+                  type="number"
+                  value={prodForm.price}
+                  onChange={(e) =>
+                    setProdForm((p) => ({ ...p, price: e.target.value }))
+                  }
+                  required
+                />
+              </label>
+              <label>
+                Stock
+                <input
+                  type="number"
+                  value={prodForm.stock}
+                  onChange={(e) =>
+                    setProdForm((p) => ({ ...p, stock: e.target.value }))
+                  }
+                />
+              </label>
+            </div>
+            <div className="inline-form-grid">
+              <label>
+                Category *
+                <input
+                  value={prodForm.category}
+                  onChange={(e) =>
+                    setProdForm((p) => ({ ...p, category: e.target.value }))
+                  }
+                  required
+                />
+              </label>
+              <label>
+                Image URL
+                <input
+                  value={prodForm.image}
+                  onChange={(e) =>
+                    setProdForm((p) => ({ ...p, image: e.target.value }))
+                  }
+                />
+              </label>
+            </div>
+            <label>
+              Description
+              <textarea
+                value={prodForm.description}
+                onChange={(e) =>
+                  setProdForm((p) => ({ ...p, description: e.target.value }))
+                }
+              />
+            </label>
+            <div className="action-row-inline">
+              <button
+                type="submit"
+                className="primary-pill-btn"
+                disabled={busy}
+              >
+                {prodForm.id ? "Update product" : "Add product"}
+              </button>
+              {prodForm.id && (
+                <button
+                  type="button"
+                  className="secondary-pill-btn"
+                  onClick={() =>
+                    setProdForm({
+                      id: "",
+                      name: "",
+                      price: "",
+                      stock: "10",
+                      category: "spare",
+                      description: "",
+                      image: "",
+                      isFeatured: false,
+                    })
+                  }
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          </form>
+
+          {products.map((prod) => (
+            <article
+              key={prod._id}
+              className="booking-card"
+              style={{ padding: 13 }}
+            >
+              <div className="booking-top">
+                <div className="appliance-icon">
+                  <Icon name="grid" />
+                </div>
+                <div>
+                  <b>{prod.name}</b>
+                  <small>
+                    ₹{prod.price} · Stock: {prod.stock} · {prod.category}
+                  </small>
+                </div>
+              </div>
+              <div className="action-row-inline">
+                <button
+                  type="button"
+                  className="secondary-pill-btn"
+                  onClick={() =>
+                    setProdForm({
+                      id: prod._id,
+                      name: prod.name,
+                      price: String(prod.price),
+                      stock: String(prod.stock),
+                      category: prod.category,
+                      description: prod.description || "",
+                      image: prod.images?.[0] || "",
+                      isFeatured: prod.isFeatured,
+                    })
+                  }
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="danger-pill-btn"
+                  onClick={async () => {
+                    try {
+                      await deleteProduct(prod._id);
+                      await onRefreshAll();
+                      onNotify("Product deleted.");
+                    } catch (err) {
+                      onNotify(
+                        err instanceof Error ? err.message : "Delete failed",
+                        true
+                      );
+                    }
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            </article>
+          ))}
+        </>
+      )}
+
+      {/* ==================== SUPPORT TICKETS MODULE (ADMIN) ==================== */}
+      {moduleName === "Support tickets" && (
+        <>
+          <div className="filter-chips">
+            {[
+              ["", "All"],
+              ["open", "Open"],
+              ["in_progress", "In progress"],
+              ["resolved", "Resolved"],
+              ["closed", "Closed"],
+            ].map(([val, label]) => (
+              <button
+                type="button"
+                key={label}
+                className={ticketFilter === val ? "active" : ""}
+                onClick={() => {
+                  setTicketFilter(val);
+                  reloadAdminTickets(val);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {adminTickets.length === 0 ? (
+            <div className="empty-mini">No support tickets found.</div>
+          ) : (
+            adminTickets.map((tk) => (
+              <article
+                className="support-ticket-card"
+                style={{ marginBottom: 10 }}
+                key={tk._id}
+              >
+                <div>
+                  <span className="priority-dot" />
+                  <small>
+                    #{tk._id.slice(-6).toUpperCase()} ·{" "}
+                    {tk.priority.toUpperCase()} ·{" "}
+                    {typeof tk.createdBy === "object"
+                      ? tk.createdBy?.name
+                      : "User"}
+                  </small>
+                  <StatusPill tone={statusToTone(tk.status)}>
+                    {formatBookingStatus(tk.status)}
+                  </StatusPill>
+                </div>
+                <h3>{tk.title}</h3>
+                <p>{tk.description}</p>
+                {tk.resolution && (
+                  <div className="message-preview">
+                    <div className="tech-avatar">AD</div>
+                    <p>
+                      <b>Resolution</b>
+                      <br />
+                      {tk.resolution}
+                    </p>
+                  </div>
+                )}
+
+                {resolvingTicket === tk._id ? (
+                  <div className="inline-form-card" style={{ marginTop: 10 }}>
+                    <textarea
+                      value={resolutionNote}
+                      onChange={(e) => setResolutionNote(e.target.value)}
+                      placeholder="Write resolution note..."
+                    />
+                    <div className="action-row-inline">
+                      {(
+                        [
+                          "in_progress",
+                          "resolved",
+                          "closed",
+                        ] as TicketStatus[]
+                      ).map((st) => (
+                        <button
+                          type="button"
+                          key={st}
+                          className="primary-pill-btn"
+                          onClick={async () => {
+                            try {
+                              await updateTicketStatus(tk._id, {
+                                status: st,
+                                resolution: resolutionNote.trim() || undefined,
+                              });
+                              setResolvingTicket(null);
+                              setResolutionNote("");
+                              await reloadAdminTickets();
+                              await onRefreshAll();
+                              onNotify("Ticket updated.");
+                            } catch (err) {
+                              onNotify(
+                                err instanceof Error
+                                  ? err.message
+                                  : "Update failed",
+                                true
+                              );
+                            }
+                          }}
+                        >
+                          Mark {formatBookingStatus(st)}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        className="secondary-pill-btn"
+                        onClick={() => setResolvingTicket(null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="reply-button"
+                    style={{ marginTop: 10 }}
+                    onClick={() => {
+                      setResolvingTicket(tk._id);
+                      setResolutionNote(tk.resolution || "");
+                    }}
+                  >
+                    Update status / resolve <Icon name="arrow" size={15} />
+                  </button>
+                )}
+              </article>
+            ))
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function ReportsPage({
+  analytics,
+  bookings,
+  onNotify,
+}: {
+  analytics: AdminAnalytics | null;
+  bookings: BookingItem[];
+  onNotify: (msg: string) => void;
+}) {
+  const [metric, setMetric] = useState("Revenue");
+
+  const avgOrder = useMemo(() => {
+    if (!bookings.length) return 0;
+    const sum = bookings.reduce((s, b) => s + (b.price || 0), 0);
+    return Math.round(sum / bookings.length);
+  }, [bookings]);
+
+  const completionRate = useMemo(() => {
+    if (!bookings.length) return "0%";
+    const done = bookings.filter((b) => b.status === "completed").length;
+    return `${Math.round((done / bookings.length) * 100)}%`;
+  }, [bookings]);
+
+  const downloadCsv = () => {
+    const header = "ID,Service,Category,Customer,Date,Time,Price,Payment,Status\n";
+    const rows = bookings
+      .map((b) => {
+        const cust =
+          typeof b.user === "object" ? b.user?.name || "" : "";
+        return [
+          b._id,
+          `"${b.serviceName}"`,
+          b.category,
+          `"${cust}"`,
+          b.date,
+          b.time || "",
+          b.price,
+          b.paymentMethod,
+          b.status,
+        ].join(",");
+      })
+      .join("\n");
+    const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `servigo-bookings-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onNotify("Bookings CSV downloaded!");
+  };
+
+  return (
+    <section className="page-section reports-page">
+      <div className="page-heading">
+        <span className="kicker">INTELLIGENCE</span>
+        <h2>Reports that explain.</h2>
+        <p>Live metrics generated from your ServiGo database.</p>
+      </div>
+
+      <div className="report-tabs">
+        {["Revenue", "Bookings", "Quality"].map((item) => (
+          <button
+            type="button"
+            className={metric === item ? "active" : ""}
+            onClick={() => setMetric(item)}
+            key={item}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+
+      <article className="report-chart">
+        <div>
+          <span>LIVE {metric.toUpperCase()}</span>
+          <h3>
+            {metric === "Revenue"
+              ? `₹${(analytics?.totalRevenue || 0).toLocaleString("en-IN")}`
+              : metric === "Bookings"
+              ? String(analytics?.totalBookings ?? bookings.length)
+              : completionRate}
+          </h3>
+          <p>
+            <b>{analytics?.completedBookings || 0} completed</b> ·{" "}
+            {analytics?.totalServices || 0} active services
+          </p>
+        </div>
+        <div className="line-visual">
+          <svg viewBox="0 0 320 120" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="#d9f14d" stopOpacity=".35" />
+                <stop offset="1" stopColor="#d9f14d" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M0 94 C38 84 45 63 78 70 S125 99 158 61 S211 54 239 36 S285 44 320 10 L320 120 L0 120Z"
+              fill="url(#chartFill)"
+            />
+            <path
+              d="M0 94 C38 84 45 63 78 70 S125 99 158 61 S211 54 239 36 S285 44 320 10"
+              fill="none"
+              stroke="#d9f14d"
+              strokeWidth="4"
+            />
+          </svg>
+        </div>
+      </article>
+
+      <div className="insight-grid">
+        <div>
+          <span>Avg. order</span>
+          <b>₹{avgOrder}</b>
+          <small>Across {bookings.length} orders</small>
+        </div>
+        <div>
+          <span>Completion</span>
+          <b>{completionRate}</b>
+          <small>{analytics?.completedBookings || 0} finished</small>
+        </div>
+        <div>
+          <span>Customers</span>
+          <b>{analytics?.totalCustomers || 0}</b>
+          <small>Registered users</small>
+        </div>
+        <div>
+          <span>Technicians</span>
+          <b>{analytics?.totalTechnicians || 0}</b>
+          <small>{analytics?.pendingProviders || 0} pending review</small>
+        </div>
+      </div>
+
+      <div className="section-title workspace-title">
+        <div>
+          <span className="kicker">EXPORT</span>
+          <h3>Download report</h3>
+        </div>
+      </div>
+      <div className="report-downloads">
+        <button type="button" onClick={downloadCsv}>
+          <span>
+            <Icon name="wallet" />
+          </span>
+          <div>
+            <b>Bookings & revenue export</b>
+            <small>Download live CSV spreadsheet</small>
+          </div>
+          <Icon name="arrow" size={17} />
+        </button>
+      </div>
+    </section>
+  );
+}

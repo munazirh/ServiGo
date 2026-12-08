@@ -1,0 +1,555 @@
+import type {
+  AdminAnalytics,
+  AuthUser,
+  BookingAddress,
+  BookingItem,
+  NotificationItem,
+  ProductItem,
+  ServiceItem,
+  TechnicianDashboardData,
+  TicketCategory,
+  TicketItem,
+  TicketPriority,
+  TicketStatus,
+} from "../types";
+import { clearAuthSession } from "../utils/session";
+
+const rawBase =
+  import.meta.env.VITE_API_URL ||
+  import.meta.env.REACT_APP_API_URL ||
+  "/api";
+
+export const API_BASE_URL = rawBase.replace(/\/+$/, "");
+
+let onUnauthorizedCallback: (() => void) | null = null;
+
+export function registerUnauthorizedHandler(handler: () => void) {
+  onUnauthorizedCallback = handler;
+}
+
+export function resolveMediaUrl(url?: string): string {
+  if (!url) return "";
+  if (url.startsWith("http://localhost:5000/uploads/")) {
+    return url.replace("http://localhost:5000", "");
+  }
+  return url;
+}
+
+interface RequestOptions {
+  method?: string;
+  body?: unknown;
+  auth?: boolean;
+}
+
+export async function apiRequest<T>(
+  endpoint: string,
+  { method = "GET", body, auth = false }: RequestOptions = {}
+): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+
+  if (auth) {
+    const token = localStorage.getItem("token");
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  }
+
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  const payload = await response.json().catch(() => ({}));
+
+  if (response.status === 401 && auth) {
+    clearAuthSession();
+    onUnauthorizedCallback?.();
+  }
+
+  if (!response.ok) {
+    const msg =
+      (payload as { message?: string; error?: string }).message ||
+      (payload as { error?: string }).error ||
+      `Request failed (${response.status})`;
+    throw new Error(msg);
+  }
+
+  return payload as T;
+}
+
+// ==================== AUTH ====================
+export function loginCustomer(identifier: string, password: string) {
+  return apiRequest<{ message: string; token: string; user: AuthUser }>(
+    "/customer/login",
+    {
+      method: "POST",
+      body: { identifier, password },
+    }
+  );
+}
+
+export function registerCustomer(input: {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+}) {
+  return apiRequest<{ message: string; token: string; user: AuthUser }>(
+    "/customer/register",
+    {
+      method: "POST",
+      body: input,
+    }
+  );
+}
+
+export function registerTechnician(input: {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+  skills: string[];
+  city: string;
+  experienceYears: number;
+}) {
+  return apiRequest<{ message: string }>("/technician/register", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export function resetCustomerPassword(phone: string, newPassword: string) {
+  return apiRequest<{ message: string }>("/customer/reset-password", {
+    method: "POST",
+    body: { phone, newPassword },
+  });
+}
+
+// ==================== SERVICES & PRODUCTS ====================
+export function fetchServices(category = "all") {
+  const query =
+    category && category !== "all"
+      ? `?category=${encodeURIComponent(category)}`
+      : "";
+  return apiRequest<ServiceItem[]>(`/services${query}`);
+}
+
+export function seedServices() {
+  return apiRequest<{ message: string }>("/services/seed", {
+    method: "POST",
+  });
+}
+
+export function fetchProducts() {
+  return apiRequest<ProductItem[]>("/products");
+}
+
+export function createProduct(input: {
+  name: string;
+  price: number;
+  category: string;
+  stock: number;
+  description?: string;
+  images?: string[];
+  isFeatured?: boolean;
+}) {
+  return apiRequest<{ message: string; product: ProductItem }>("/products/add", {
+    method: "POST",
+    body: input,
+    auth: true,
+  });
+}
+
+export function updateProduct(
+  id: string,
+  input: Partial<{
+    name: string;
+    price: number;
+    category: string;
+    stock: number;
+    description: string;
+    images: string[];
+    isFeatured: boolean;
+  }>
+) {
+  return apiRequest<{ message: string; product: ProductItem }>(
+    `/products/${id}`,
+    {
+      method: "PUT",
+      body: input,
+      auth: true,
+    }
+  );
+}
+
+export function deleteProduct(id: string) {
+  return apiRequest<{ message: string }>(`/products/${id}`, {
+    method: "DELETE",
+    auth: true,
+  });
+}
+
+// ==================== CUSTOMER BOOKINGS ====================
+export function createBooking(input: {
+  serviceId: string;
+  location: string;
+  address?: BookingAddress;
+  date: string;
+  time: string;
+  paymentMethod: "upi" | "card" | "cash";
+}) {
+  return apiRequest<BookingItem>("/bookings", {
+    method: "POST",
+    body: input,
+    auth: true,
+  });
+}
+
+export function fetchMyBookings() {
+  return apiRequest<BookingItem[]>("/bookings/me", { auth: true });
+}
+
+export function submitBookingReview(
+  bookingId: string,
+  payload: { rating: number; review: string }
+) {
+  return apiRequest<{ message: string; booking: BookingItem }>(
+    `/bookings/${bookingId}/review`,
+    {
+      method: "PATCH",
+      body: payload,
+      auth: true,
+    }
+  );
+}
+
+export function updateBookingStatus(
+  bookingId: string,
+  status: "pending" | "assigned" | "completed" | "cancelled"
+) {
+  return apiRequest<{ message: string; booking: BookingItem }>(
+    `/bookings/${bookingId}/status`,
+    {
+      method: "PATCH",
+      body: { status },
+      auth: true,
+    }
+  );
+}
+
+// ==================== NOTIFICATIONS ====================
+export function fetchMyNotifications() {
+  return apiRequest<NotificationItem[]>("/notifications/me", { auth: true });
+}
+
+export function markNotificationRead(id: string) {
+  return apiRequest<{ message: string; notification: NotificationItem }>(
+    `/notifications/${id}/read`,
+    {
+      method: "PATCH",
+      auth: true,
+    }
+  );
+}
+
+// ==================== TICKETS ====================
+export function createTicket(input: {
+  title: string;
+  description: string;
+  category: TicketCategory;
+  priority: TicketPriority;
+}) {
+  return apiRequest<{ message: string; ticket: TicketItem }>("/tickets", {
+    method: "POST",
+    body: input,
+    auth: true,
+  });
+}
+
+export function fetchMyTickets() {
+  return apiRequest<TicketItem[]>("/tickets/my-tickets", { auth: true });
+}
+
+export function fetchAllTickets(params: Record<string, string> = {}) {
+  const qs = new URLSearchParams(params).toString();
+  return apiRequest<{
+    tickets: TicketItem[];
+    totalPages: number;
+    currentPage: number;
+    totalTickets: number;
+  }>(`/tickets-admin/all${qs ? `?${qs}` : ""}`, { auth: true });
+}
+
+export function updateTicketStatus(
+  ticketId: string,
+  data: { status?: TicketStatus; resolution?: string }
+) {
+  return apiRequest<{ message: string; ticket: TicketItem }>(
+    `/tickets-admin/${ticketId}/status`,
+    {
+      method: "PATCH",
+      body: data,
+      auth: true,
+    }
+  );
+}
+
+export function assignTicket(ticketId: string, assignedTo: string) {
+  return apiRequest<{ message: string; ticket: TicketItem }>(
+    `/tickets-admin/${ticketId}/assign`,
+    {
+      method: "PATCH",
+      body: { assignedTo },
+      auth: true,
+    }
+  );
+}
+
+// ==================== TECHNICIAN ====================
+export function fetchTechnicianDashboard() {
+  return apiRequest<TechnicianDashboardData>("/technician/dashboard", {
+    auth: true,
+  });
+}
+
+export function updateTechnicianSkills(skills: string[]) {
+  return apiRequest<{ message: string; skills: string[] }>(
+    "/technician/services",
+    {
+      method: "PATCH",
+      body: { skills },
+      auth: true,
+    }
+  );
+}
+
+export function updateTechnicianAvailability(
+  availability: Record<string, boolean>
+) {
+  return apiRequest<{
+    message: string;
+    availability: Record<string, boolean>;
+  }>("/technician/availability", {
+    method: "PATCH",
+    body: { availability },
+    auth: true,
+  });
+}
+
+export function updateTechnicianBookingAction(
+  bookingId: string,
+  action: "accept" | "reject" | "complete"
+) {
+  return apiRequest<{ message: string; booking: BookingItem }>(
+    `/technician/bookings/${bookingId}/action`,
+    {
+      method: "PATCH",
+      body: { action },
+      auth: true,
+    }
+  );
+}
+
+// ==================== ADMIN & SUPPORT ====================
+export function fetchAdminAnalytics() {
+  return apiRequest<AdminAnalytics>("/admin/analytics", { auth: true });
+}
+
+export function fetchAdminServices() {
+  return apiRequest<ServiceItem[]>("/admin/services", { auth: true });
+}
+
+export function createAdminService(input: {
+  name: string;
+  description: string;
+  category: string;
+  price: number;
+  etaMinutes?: number;
+  image?: string;
+}) {
+  return apiRequest<ServiceItem>("/admin/services", {
+    method: "POST",
+    body: input,
+    auth: true,
+  });
+}
+
+export function updateAdminService(
+  serviceId: string,
+  input: Partial<{
+    name: string;
+    description: string;
+    category: string;
+    price: number;
+    etaMinutes: number;
+    image: string;
+  }>
+) {
+  return apiRequest<ServiceItem>(`/admin/services/${serviceId}`, {
+    method: "PUT",
+    body: input,
+    auth: true,
+  });
+}
+
+export function toggleAdminService(serviceId: string) {
+  return apiRequest<ServiceItem>(`/admin/services/${serviceId}/toggle`, {
+    method: "PATCH",
+    auth: true,
+  });
+}
+
+export async function uploadServiceImage(file: File) {
+  const token = localStorage.getItem("token");
+  const formData = new FormData();
+  formData.append("image", file);
+  const response = await fetch(`${API_BASE_URL}/admin/upload`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error((payload as { message?: string }).message || "Upload failed");
+  }
+  return payload as { message: string; imageUrl: string; filename: string };
+}
+
+export function fetchAdminBookings() {
+  return apiRequest<BookingItem[]>("/admin/bookings", { auth: true });
+}
+
+export function updateAdminBookingStatus(
+  bookingId: string,
+  status: "pending" | "assigned" | "completed" | "cancelled"
+) {
+  return apiRequest<BookingItem>(`/admin/bookings/${bookingId}/status`, {
+    method: "PATCH",
+    body: { status },
+    auth: true,
+  });
+}
+
+export function assignTechnicianToBooking(
+  bookingId: string,
+  technicianId: string
+) {
+  return apiRequest<{ message: string; booking: BookingItem }>(
+    `/admin/bookings/${bookingId}/assign`,
+    {
+      method: "PATCH",
+      body: { technicianId },
+      auth: true,
+    }
+  );
+}
+
+export function fetchAdminProviders(approved?: boolean) {
+  const qs =
+    approved === undefined ? "" : `?approved=${approved ? "true" : "false"}`;
+  return apiRequest<AuthUser[]>(`/admin/providers${qs}`, { auth: true });
+}
+
+export function createAdminProvider(input: {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+  skills: string[];
+  city: string;
+  experienceYears: number;
+}) {
+  return apiRequest<{ message: string; technician: AuthUser }>(
+    "/admin/providers",
+    {
+      method: "POST",
+      body: input,
+      auth: true,
+    }
+  );
+}
+
+export function updateProviderApproval(
+  providerId: string,
+  isApproved: boolean
+) {
+  return apiRequest<{ message: string; provider: AuthUser }>(
+    `/admin/providers/${providerId}/approval`,
+    {
+      method: "PATCH",
+      body: { isApproved },
+      auth: true,
+    }
+  );
+}
+
+export function createSupportAccount(input: {
+  name: string;
+  phone: string;
+  password: string;
+  email?: string;
+}) {
+  return apiRequest<{ message: string; user: AuthUser }>(
+    "/admin/staff/support",
+    {
+      method: "POST",
+      body: input,
+      auth: true,
+    }
+  );
+}
+
+export function fetchAdminUsers(role = "all") {
+  return apiRequest<AuthUser[]>(
+    `/admin/users?role=${encodeURIComponent(role)}`,
+    { auth: true }
+  );
+}
+
+export function updateUserBlockStatus(userId: string, isBlocked: boolean) {
+  return apiRequest<{ message: string; user: AuthUser }>(
+    `/admin/users/${userId}/block`,
+    {
+      method: "PATCH",
+      body: { isBlocked },
+      auth: true,
+    }
+  );
+}
+
+export function searchSupportCustomers(query: string) {
+  return apiRequest<AuthUser[]>(
+    `/admin/support/customers/search?query=${encodeURIComponent(query)}`,
+    { auth: true }
+  );
+}
+
+export function fetchSupportCustomerProfile(query: string) {
+  return apiRequest<{ customer: AuthUser; bookings: BookingItem[] }>(
+    `/admin/support/customers/profile?query=${encodeURIComponent(query)}`,
+    { auth: true }
+  );
+}
+
+export function createSupportCallerBooking(input: {
+  customerPhone: string;
+  customerEmail?: string;
+  customerName?: string;
+  serviceId: string;
+  date: string;
+  time?: string;
+  location: string;
+  paymentMethod?: "upi" | "card" | "cash";
+}) {
+  return apiRequest<{ message: string; booking: BookingItem }>(
+    "/admin/support/bookings/caller",
+    {
+      method: "POST",
+      body: input,
+      auth: true,
+    }
+  );
+}
