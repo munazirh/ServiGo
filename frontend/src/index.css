@@ -385,6 +385,25 @@ dialog.native-sheet-dialog textarea:focus-visible {
   outline-offset: 2px;
 }
 
+.search-wrap:focus-within,
+.workspace-search:focus-within,
+.phone-prefix-wrap:focus-within {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(10, 108, 91, 0.1);
+}
+
+.search-wrap input:focus,
+.search-wrap input:focus-visible,
+.workspace-search input:focus,
+.workspace-search input:focus-visible,
+.phone-prefix-wrap input:focus,
+.phone-prefix-wrap input:focus-visible,
+.auth-field input:focus,
+.auth-field input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
 .settings-form input,
 .settings-form select,
 .settings-form textarea,
@@ -1299,6 +1318,7 @@ dialog.native-sheet-dialog textarea:focus-visible {
     margin: 28px 40px 16px;
     padding: 28px;
     border-radius: 24px;
+    background: #17211f;
   }
   .admin-title h2 {
     font-size: 38px;
@@ -1309,13 +1329,18 @@ dialog.native-sheet-dialog textarea:focus-visible {
   .attention-list {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    border: 0;
+    background: transparent;
+    overflow: visible;
   }
   .attention-list button {
-    border-bottom: 0;
-    border-right: 1px solid var(--line);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 15px 16px;
   }
   .attention-list button:last-child {
-    border-right: 0;
+    border: 1px solid var(--line);
   }
   .module-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1372,12 +1397,22 @@ dialog.native-sheet-dialog textarea:focus-visible {
   .profile-menu {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    border: 0;
+    background: transparent;
+    overflow: visible;
   }
-  .profile-menu button:nth-child(odd) {
-    border-right: 1px solid var(--line);
+  .profile-menu button {
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    min-height: 70px;
+    padding: 14px 16px;
   }
-  .profile-menu button:nth-last-child(-n + 2) {
-    border-bottom: 0;
+  .profile-menu button:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .profile-menu button:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
   .availability-row {
     max-width: 720px;
@@ -1464,4 +1499,124 @@ dialog.native-sheet-dialog textarea:focus-visible {
     padding-left: 56px;
     padding-right: 56px;
   }
+}
+
+
+/* ==================== READABILITY, TYPOGRAPHY & PLACEHOLDER SCALE ==================== */
+.phone-canvas input::placeholder,
+.phone-canvas textarea::placeholder,
+dialog.native-sheet-dialog input::placeholder,
+dialog.native-sheet-dialog textarea::placeholder {
+  color: #7e8d88;
+  opacity: 1;
+}
+
+.phone-canvas .search-wrap input,
+.phone-canvas .workspace-search input {
+  font-size: 14px;
+}
+
+.phone-canvas .page-heading p {
+  font-size: 13.5px;
+}
+
+.phone-canvas .segmented button {
+  font-size: 12px;
+}
+
+.phone-canvas .attention-list b,
+.phone-canvas .quick-actions b,
+.phone-canvas .module-grid b,
+.phone-canvas .profile-menu b,
+.phone-canvas .data-row b,
+.phone-canvas .transaction-row b,
+.phone-canvas .schedule-row b,
+.phone-canvas .assigned-row b,
+.phone-canvas .booking-top b,
+.phone-canvas .booking-summary b,
+.phone-canvas .tech-row b,
+.phone-canvas .availability-row b,
+.phone-canvas .report-downloads b,
+.phone-canvas .ticket-row b {
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+
+.phone-canvas .attention-list small,
+.phone-canvas .quick-actions small,
+.phone-canvas .module-grid small,
+.phone-canvas .profile-menu small,
+.phone-canvas .data-row > div > span,
+.phone-canvas .transaction-row small,
+.phone-canvas .schedule-row small,
+.phone-canvas .assigned-row small,
+.phone-canvas .booking-top small,
+.phone-canvas .booking-summary small,
+.phone-canvas .tech-row span,
+.phone-canvas .availability-row small,
+.phone-canvas .report-downloads small,
+.phone-canvas .ticket-row p {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.phone-canvas .data-row small,
+.phone-canvas .ticket-row small,
+.phone-canvas .metric small,
+.phone-canvas .metric em,
+.phone-canvas .admin-title p,
+.phone-canvas .payout-stats small,
+.phone-canvas .insight-grid span,
+.phone-canvas .insight-grid small,
+.phone-canvas .chart small,
+.phone-canvas .detail-labels {
+  font-size: 11px;
+}
+
+.phone-canvas .performance-row > div:first-child {
+  font-size: 13px;
+}
+
+.phone-canvas .role-hero p {
+  font-size: 12.5px;
+}
+
+.phone-canvas .role-hero span {
+  font-size: 10px;
+}
+
+.phone-canvas .profile-identity p {
+  font-size: 13px;
+}
+
+.phone-canvas .profile-identity > button,
+.phone-canvas .logout-button,
+.phone-canvas .faq-list button,
+.phone-canvas .floating-action {
+  font-size: 13px;
+}
+
+.phone-canvas .version {
+  font-size: 11px;
+}
+
+.phone-canvas .support-ticket-card > p,
+.phone-canvas .message-preview p,
+.phone-canvas .note p {
+  font-size: 12.5px;
+}
+
+.phone-canvas .filter-chips button {
+  font-size: 11.5px;
+  padding: 7px 13px;
+}
+
+.phone-canvas .offer-card p,
+.phone-canvas .offer-card > span,
+.phone-canvas .offer-card button {
+  font-size: 11.5px;
+}
+
+.phone-canvas .status-pill {
+  font-size: 10.5px;
 }
