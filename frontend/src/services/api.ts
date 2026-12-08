@@ -14,12 +14,25 @@ import type {
 } from "../types";
 import { clearAuthSession } from "../utils/session";
 
+function normalizeApiBase(value: string): string {
+  const trimmed = value.trim().replace(/\/+$/, "");
+  if (!trimmed || trimmed === "/api") return "/api";
+  if (trimmed.startsWith("http") && !trimmed.endsWith("/api")) {
+    return `${trimmed}/api`;
+  }
+  return trimmed;
+}
+
 const rawBase =
   import.meta.env.VITE_API_URL ||
   import.meta.env.REACT_APP_API_URL ||
+  (typeof __SERVIGO_API_URL__ !== "undefined" ? __SERVIGO_API_URL__ : "") ||
   "/api";
 
-export const API_BASE_URL = rawBase.replace(/\/+$/, "");
+export const API_BASE_URL = normalizeApiBase(rawBase);
+const API_ORIGIN = API_BASE_URL.startsWith("http")
+  ? API_BASE_URL.replace(/\/api$/, "")
+  : "";
 
 let onUnauthorizedCallback: (() => void) | null = null;
 
@@ -30,7 +43,11 @@ export function registerUnauthorizedHandler(handler: () => void) {
 export function resolveMediaUrl(url?: string): string {
   if (!url) return "";
   if (url.startsWith("http://localhost:5000/uploads/")) {
-    return url.replace("http://localhost:5000", "");
+    const rel = url.replace("http://localhost:5000", "");
+    return API_ORIGIN ? `${API_ORIGIN}${rel}` : rel;
+  }
+  if (url.startsWith("/uploads/") && API_ORIGIN) {
+    return `${API_ORIGIN}${url}`;
   }
   return url;
 }
@@ -70,6 +87,11 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
+    if (response.status === 405 && API_BASE_URL === "/api") {
+      throw new Error(
+        "API URL not configured for production host (405). Set VITE_API_URL or REACT_APP_API_URL in Vercel Environment Variables and redeploy."
+      );
+    }
     const msg =
       (payload as { message?: string; error?: string }).message ||
       (payload as { error?: string }).error ||
