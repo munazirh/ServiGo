@@ -930,8 +930,8 @@ dialog.native-sheet-dialog textarea:focus-visible {
     display: grid;
     place-items: center;
     border-radius: 11px;
-    color: white;
-    background: #141c1a;
+    color: var(--lime);
+    background: var(--brand-dark);
     font: 800 18px "Bricolage Grotesque", sans-serif;
   }
   .desktop-nav-logo > div {
@@ -1022,7 +1022,7 @@ dialog.native-sheet-dialog textarea:focus-visible {
     border: 0;
     border-radius: 9px;
     color: white;
-    background: #141c1a;
+    background: var(--brand-dark);
     font-size: 12px;
     font-weight: 700;
   }
@@ -1087,9 +1087,9 @@ dialog.native-sheet-dialog textarea:focus-visible {
     color: #54635f;
   }
   .hero .primary-button {
-    background: #141c1a;
+    background: var(--brand-dark);
     color: white;
-    box-shadow: 0 10px 24px rgba(17, 29, 25, 0.14);
+    box-shadow: 0 10px 24px rgba(7, 61, 53, 0.18);
   }
   .rating-float {
     right: 22px;
@@ -1181,7 +1181,7 @@ dialog.native-sheet-dialog textarea:focus-visible {
     margin: 28px 40px 42px;
     padding: 48px;
     border-radius: 28px;
-    background: #171e1d;
+    background: var(--brand-dark);
   }
   .dark-cta h3 {
     font-size: 38px;
@@ -1192,14 +1192,14 @@ dialog.native-sheet-dialog textarea:focus-visible {
     display: grid;
     grid-template-columns: 2fr repeat(3, 1fr);
     gap: 40px;
-    color: #c1c9c7;
-    background: #141b1a;
+    color: #d6e4df;
+    background: var(--brand-dark);
   }
   .desktop-footer > div:first-child p {
     max-width: 320px;
     margin-top: 16px;
-    color: #8fa8a0;
-    font-size: 12px;
+    color: #a8c4bb;
+    font-size: 13px;
     line-height: 1.7;
   }
   .footer-brand-mark {
@@ -1226,8 +1226,8 @@ dialog.native-sheet-dialog textarea:focus-visible {
     font: 700 17px "Bricolage Grotesque", sans-serif;
   }
   .footer-brand-mark small {
-    color: #86a099;
-    font-size: 10px;
+    color: #9dbdb2;
+    font-size: 11px;
   }
   .desktop-footer > div:not(:first-child) {
     display: flex;
@@ -1238,23 +1238,29 @@ dialog.native-sheet-dialog textarea:focus-visible {
   .desktop-footer > div:not(:first-child) b {
     margin-bottom: 4px;
     color: white;
-    font-size: 12px;
+    font-size: 13px;
   }
-  .desktop-footer > div:not(:first-child) button {
+  .desktop-footer > div:not(:first-child) button,
+  .desktop-footer > div:not(:first-child) a {
     padding: 0;
     border: 0;
-    color: #91aaa3;
+    color: #b4cec5 !important;
     background: none;
-    font-size: 12px;
+    font-size: 13px !important;
+    text-decoration: none;
+  }
+  .desktop-footer > div:not(:first-child) button:hover,
+  .desktop-footer > div:not(:first-child) a:hover {
+    color: var(--lime) !important;
   }
   .desktop-footer > section {
     grid-column: 1 / -1;
     padding-top: 20px;
     display: flex;
     justify-content: space-between;
-    border-top: 1px solid rgba(255, 255, 255, 0.09);
-    color: #76928a;
-    font-size: 11px;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    color: #9bbcb1;
+    font-size: 12px;
   }
 
   .page-section {
@@ -1318,7 +1324,7 @@ dialog.native-sheet-dialog textarea:focus-visible {
     margin: 28px 40px 16px;
     padding: 28px;
     border-radius: 24px;
-    background: #17211f;
+    background: var(--brand-dark);
   }
   .admin-title h2 {
     font-size: 38px;
