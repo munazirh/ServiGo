@@ -828,12 +828,12 @@ dialog.native-sheet-dialog textarea:focus-visible {
 
 @media (min-width: 960px) {
   body {
-    background: #eef3f0;
+    background: #f3f5f4;
   }
   .app-shell {
     display: block;
     min-height: 100dvh;
-    background: #f4f7f5;
+    background: #f6f8f7;
   }
   .phone-canvas {
     width: 100%;
@@ -843,7 +843,7 @@ dialog.native-sheet-dialog textarea:focus-visible {
     padding: 0 0 0 248px;
     box-sizing: border-box;
     overflow-x: clip;
-    background: #f7faf8;
+    background: #f8faf9;
     box-shadow: none;
   }
   .content {
@@ -857,8 +857,8 @@ dialog.native-sheet-dialog textarea:focus-visible {
     position: sticky;
     top: 0;
     z-index: 45;
-    border-bottom: 1px solid #e1e8e5;
-    background: rgba(251, 253, 252, 0.94);
+    border-bottom: 1px solid #e5eae8;
+    background: rgba(255, 255, 255, 0.92);
     backdrop-filter: blur(18px);
   }
   .topbar h1 {
@@ -891,18 +891,19 @@ dialog.native-sheet-dialog textarea:focus-visible {
     flex-direction: column;
     gap: 6px;
     border: 0;
-    background: linear-gradient(180deg, #073f36, #052f29);
+    border-right: 1px solid #e5eae8;
+    background: #ffffff;
     backdrop-filter: none;
-    box-shadow: 12px 0 35px rgba(7, 48, 41, 0.08);
+    box-shadow: 4px 0 24px rgba(15, 23, 22, 0.04);
   }
   .desktop-nav-logo {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 5px 9px 24px;
-    margin-bottom: 9px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    color: white;
+    padding: 4px 8px 20px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid #eef2f0;
+    color: var(--ink);
   }
   .desktop-nav-logo > span {
     width: 38px;
@@ -910,8 +911,8 @@ dialog.native-sheet-dialog textarea:focus-visible {
     display: grid;
     place-items: center;
     border-radius: 11px;
-    color: var(--brand-dark);
-    background: var(--lime);
+    color: white;
+    background: #141c1a;
     font: 800 18px "Bricolage Grotesque", sans-serif;
   }
   .desktop-nav-logo > div {
@@ -920,23 +921,29 @@ dialog.native-sheet-dialog textarea:focus-visible {
   }
   .desktop-nav-logo b {
     font: 700 17px "Bricolage Grotesque", sans-serif;
+    color: var(--ink);
   }
   .desktop-nav-logo small {
     margin-top: 1px;
-    color: #91aaa3;
+    color: var(--muted);
     font-size: 10px;
   }
   .bottom-nav > button {
     width: 100%;
-    height: 50px;
+    height: 48px;
     padding: 0 13px;
     flex: none;
     flex-direction: row;
     justify-content: flex-start;
     gap: 12px;
-    border-radius: 12px;
-    color: #a8bdb7;
+    border-radius: 11px;
+    color: #5a6864;
     box-sizing: border-box;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .bottom-nav > button:hover {
+    background: #f4f7f5;
+    color: var(--ink);
   }
   .bottom-nav > button svg {
     width: 20px;
@@ -946,8 +953,9 @@ dialog.native-sheet-dialog textarea:focus-visible {
     font-weight: 600;
   }
   .bottom-nav > button.active {
-    color: var(--brand-dark);
-    background: var(--lime);
+    color: var(--brand);
+    background: #edf5f2;
+    border: 1px solid #d4e6df;
   }
   .bottom-nav > button.active::before {
     display: none;
@@ -955,7 +963,7 @@ dialog.native-sheet-dialog textarea:focus-visible {
   .bottom-nav > button i {
     top: 14px;
     right: 12px;
-    border-color: #073f36;
+    border-color: #ffffff;
   }
   .desktop-help {
     display: flex;
@@ -963,10 +971,10 @@ dialog.native-sheet-dialog textarea:focus-visible {
     padding: 15px;
     flex-direction: column;
     align-items: flex-start;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid #e5eae8;
     border-radius: 16px;
-    color: white;
-    background: rgba(255, 255, 255, 0.055);
+    color: var(--ink);
+    background: #f7faf8;
   }
   .desktop-help > span {
     width: 35px;
@@ -975,15 +983,16 @@ dialog.native-sheet-dialog textarea:focus-visible {
     place-items: center;
     margin-bottom: 11px;
     border-radius: 10px;
-    color: var(--lime);
-    background: rgba(217, 241, 77, 0.1);
+    color: var(--brand);
+    background: #e8f2ee;
   }
   .desktop-help b {
     font-size: 13px;
+    color: var(--ink);
   }
   .desktop-help small {
     margin-top: 4px;
-    color: #91aaa3;
+    color: var(--muted);
     font-size: 11px;
     line-height: 1.45;
   }
@@ -993,10 +1002,10 @@ dialog.native-sheet-dialog textarea:focus-visible {
     margin-top: 12px;
     border: 0;
     border-radius: 9px;
-    color: var(--brand-dark);
-    background: var(--lime);
+    color: white;
+    background: #141c1a;
     font-size: 12px;
-    font-weight: 800;
+    font-weight: 700;
   }
 
   .search-wrap {
@@ -1009,28 +1018,28 @@ dialog.native-sheet-dialog textarea:focus-visible {
     font-size: 14px;
   }
   .hero {
-    height: 480px;
+    height: 460px;
     margin: 0 40px;
-    border-radius: 30px;
-    background: #073b33;
+    border-radius: 28px;
+    background: #f1f4f3;
+    border: 1px solid #e3e9e6;
+    box-shadow: 0 12px 34px rgba(17, 29, 25, 0.05);
   }
   .hero > .hero-image {
     left: 44%;
     width: 56%;
   }
   .hero > .hero-image img {
-    object-position: center 31%;
+    object-position: center 22%;
   }
   .hero-shade {
-    background:
-      linear-gradient(
-        90deg,
-        #073b33 0%,
-        #073b33 35%,
-        rgba(7, 59, 51, 0.78) 50%,
-        rgba(7, 59, 51, 0.08) 78%
-      ),
-      linear-gradient(0deg, rgba(4, 31, 27, 0.5), transparent 55%);
+    background: linear-gradient(
+      90deg,
+      #f1f4f3 0%,
+      #f1f4f3 38%,
+      rgba(241, 244, 243, 0.78) 50%,
+      rgba(241, 244, 243, 0) 66%
+    );
   }
   .hero-copy {
     width: 46%;
@@ -1038,17 +1047,30 @@ dialog.native-sheet-dialog textarea:focus-visible {
     right: auto;
     bottom: 50%;
     transform: translateY(50%);
+    color: var(--ink);
+  }
+  .hero .eyebrow {
+    background: white;
+    color: var(--brand);
+    border-color: #dce5e1;
   }
   .hero h2 {
     margin: 18px 0 12px;
     font-size: 50px;
     line-height: 1.02;
     letter-spacing: -2px;
+    color: #13231f;
   }
   .phone-canvas .hero p {
     max-width: 440px;
     margin-bottom: 24px;
     font-size: 15px;
+    color: #54635f;
+  }
+  .hero .primary-button {
+    background: #141c1a;
+    color: white;
+    box-shadow: 0 10px 24px rgba(17, 29, 25, 0.14);
   }
   .rating-float {
     right: 22px;
@@ -1140,6 +1162,7 @@ dialog.native-sheet-dialog textarea:focus-visible {
     margin: 28px 40px 42px;
     padding: 48px;
     border-radius: 28px;
+    background: #171e1d;
   }
   .dark-cta h3 {
     font-size: 38px;
@@ -1150,8 +1173,8 @@ dialog.native-sheet-dialog textarea:focus-visible {
     display: grid;
     grid-template-columns: 2fr repeat(3, 1fr);
     gap: 40px;
-    color: #b5c5c0;
-    background: #062f29;
+    color: #c1c9c7;
+    background: #141b1a;
   }
   .desktop-footer > div:first-child p {
     max-width: 320px;
