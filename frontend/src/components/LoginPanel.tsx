@@ -647,7 +647,9 @@ export default function LoginPanel({
                     className={`terms-checkbox-btn ${accepted ? "checked" : ""}`}
                     onClick={() => setAccepted(!accepted)}
                   >
-                    {accepted && "✓"}
+                    <span className={accepted ? "terms-box checked" : "terms-box"}>
+                      {accepted ? "✓" : ""}
+                    </span>
                   </button>
                   <span>
                     I agree to the{" "}
@@ -732,17 +734,18 @@ export default function LoginPanel({
                 </div>
 
                 <div className="auth-options">
-                  <label>
-                    <button
-                      type="button"
-                      aria-pressed={remember}
-                      className={remember ? "checked" : ""}
-                      onClick={() => setRemember(!remember)}
-                    >
-                      {remember && "✓"}
-                    </button>{" "}
-                    Keep email remembered
-                  </label>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={remember}
+                    className="remember-toggle-btn"
+                    onClick={() => setRemember(!remember)}
+                  >
+                    <span className={remember ? "remember-box checked" : "remember-box"}>
+                      {remember ? "✓" : ""}
+                    </span>
+                    <span>Keep email remembered</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
