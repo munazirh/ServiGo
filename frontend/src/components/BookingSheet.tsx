@@ -359,7 +359,7 @@ export default function BookingSheet({
                     onClick={handleSeedDemo}
                     disabled={seeding}
                   >
-                    {seeding ? "Loading catalog..." : "Load starter services"}
+                    {seeding ? "Loading..." : "Load starter services"}
                   </button>
                 </div>
               ) : (

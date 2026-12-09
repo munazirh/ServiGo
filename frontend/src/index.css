@@ -2067,6 +2067,11 @@ dialog.native-sheet-dialog textarea::placeholder {
   font-weight: 700;
 }
 
+.brand-marquee-stack {
+  display: grid;
+  gap: 14px;
+}
+
 .brand-marquee {
   position: relative;
   width: 100%;
@@ -2086,7 +2091,13 @@ dialog.native-sheet-dialog textarea::placeholder {
 
 .brand-track {
   @media (prefers-reduced-motion: no-preference) {
-    animation: servigo-brand-scroll 28s linear infinite;
+    animation: servigo-brand-scroll 34s linear infinite;
+  }
+}
+
+.brand-track.is-reverse {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: servigo-brand-scroll-rev 38s linear infinite;
   }
 }
 
@@ -2113,6 +2124,15 @@ dialog.native-sheet-dialog textarea::placeholder {
   }
   to {
     transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes servigo-brand-scroll-rev {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -2275,7 +2295,7 @@ dialog.native-sheet-dialog textarea::placeholder {
 }
 
 
-/* ==================== SERVIGO THEME LOADERS & API OVERLAY ==================== */
+/* ==================== SERVIGO TRANSLUCENT 5-TOOTH GEAR LOADER & CATALOG GROUPS ==================== */
 .servigo-top-progress {
   position: fixed;
   top: 0;
@@ -2304,95 +2324,147 @@ dialog.native-sheet-dialog textarea::placeholder {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(7, 61, 53, 0.24);
-  backdrop-filter: blur(5px);
+  background: rgba(5, 29, 25, 0.42);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .servigo-screen-loader-card {
-  width: min(320px, 100%);
-  padding: 28px 24px;
-  border-radius: 24px;
-  background: #ffffff;
-  border: 1px solid #d5e4de;
-  box-shadow: 0 24px 60px rgba(7, 61, 53, 0.24);
+  padding: 26px 34px;
+  border-radius: 26px;
+  background: rgba(7, 47, 39, 0.56);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(217, 241, 77, 0.28);
+  box-shadow: 0 24px 64px rgba(3, 20, 17, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
 }
 
-.servigo-screen-loader-card b,
-.portal-loader > b {
-  margin-top: 18px;
-  font: 700 16px "Bricolage Grotesque", sans-serif;
-  color: var(--ink);
+.servigo-screen-loader-card b {
+  margin-top: 12px;
+  font: 700 15px "Bricolage Grotesque", sans-serif;
+  letter-spacing: 0.4px;
+  color: #ffffff;
 }
 
-.servigo-screen-loader-card small,
-.portal-loader > small {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 12px;
+.portal-loader {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(5, 29, 25, 0.36);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .portal-loader.is-compact {
-  min-height: 220px;
+  min-height: 240px;
   border-radius: 20px;
+  background: rgba(7, 47, 39, 0.58);
 }
 
-.servigo-orbit-spinner {
-  position: relative;
-  width: 68px;
-  height: 68px;
-  display: grid;
-  place-items: center;
+.servigo-glass-loader {
+  padding: 22px 30px;
+  border-radius: 24px;
+  background: rgba(7, 47, 39, 0.56);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(217, 241, 77, 0.26);
+  box-shadow: 0 18px 46px rgba(3, 20, 17, 0.36);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
 }
 
-.orbit-core {
-  width: 42px;
-  height: 42px;
-  border-radius: 13px;
-  display: grid;
-  place-items: center;
-  background: var(--brand-dark);
-  color: var(--lime);
-  font: 800 20px "Bricolage Grotesque", sans-serif;
-  box-shadow: 0 10px 24px rgba(7, 61, 53, 0.22);
+.servigo-glass-loader b {
+  margin-top: 10px;
+  font: 700 15px "Bricolage Grotesque", sans-serif;
+  letter-spacing: 0.4px;
+  color: #ffffff;
 }
 
-.orbit-ring {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 2.5px solid transparent;
+.servigo-gear-svg {
+  overflow: visible;
+  filter: drop-shadow(0 8px 18px rgba(4, 24, 20, 0.35));
 }
 
-.orbit-ring.outer {
-  border-top-color: var(--brand);
-  border-right-color: var(--lime);
+.gear-spin-cw,
+.gear-spin-ccw,
+.gear-spin-ccw-fast {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.gear-spin-cw {
   @media (prefers-reduced-motion: no-preference) {
-    animation: servigo-spin 1s linear infinite;
+    animation: servigo-spin 3s linear infinite;
   }
 }
 
-.orbit-ring.inner {
-  inset: 6px;
-  border-bottom-color: var(--brand-dark);
-  border-left-color: rgba(10, 108, 91, 0.35);
+.gear-spin-ccw {
   @media (prefers-reduced-motion: no-preference) {
-    animation: servigo-spin-rev 1.4s linear infinite;
+    animation: servigo-spin-rev 2.2s linear infinite;
+  }
+}
+
+.gear-spin-ccw-fast {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: servigo-spin-rev 1.7s linear infinite;
   }
 }
 
 .servigo-inline-spinner {
   display: inline-block;
-  border-radius: 50%;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
+  flex: none;
   vertical-align: middle;
   @media (prefers-reduced-motion: no-preference) {
-    animation: servigo-spin 0.65s linear infinite;
+    animation: servigo-spin 1.3s linear infinite;
   }
+}
+
+.catalog-groups {
+  display: grid;
+  gap: 28px;
+}
+
+.catalog-group {
+  content-visibility: auto;
+  contain-intrinsic-size: 540px;
+}
+
+.catalog-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e3ebe7;
+}
+
+.catalog-group-head h4 {
+  margin: 0;
+  font: 800 16.5px "Bricolage Grotesque", sans-serif;
+  color: var(--brand-dark);
+}
+
+.phone-canvas .catalog-group-head button {
+  padding: 5px 11px;
+  border: 1px solid #d5e2dd;
+  border-radius: 99px;
+  background: #ffffff;
+  color: var(--brand);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.phone-canvas .catalog-group-head button:hover {
+  background: var(--soft-green);
+  border-color: var(--brand);
 }
 
 @keyframes servigo-spin {

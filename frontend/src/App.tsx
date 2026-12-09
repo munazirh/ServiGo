@@ -990,7 +990,7 @@ export default function App() {
       )}
 
       {bookingModal.open && (
-        <Suspense fallback={<PortalLoader label="Loading booking form" />}>
+        <Suspense fallback={<PortalLoader label="Loading..." compact />}>
           <BookingSheet
             open={bookingModal.open}
             services={services}
@@ -1017,7 +1017,7 @@ export default function App() {
       )}
 
       {loginOpen && (
-        <Suspense fallback={<PortalLoader label="Opening secure sign in" />}>
+        <Suspense fallback={<PortalLoader label="Loading..." compact />}>
           <LoginPanel
             open={loginOpen}
             onAuthenticated={authenticate}
@@ -1051,8 +1051,7 @@ export default function App() {
       />
       <ScreenLoaderOverlay
         open={showBlockingLoader}
-        label={apiActivity.activeLabel || "Syncing live with ServiGo"}
-        sublabel="Verified appliance care · Instant sync"
+        label="Loading..."
       />
     </div>
   );

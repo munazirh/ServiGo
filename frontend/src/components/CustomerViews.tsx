@@ -179,26 +179,30 @@ export function CustomerHome({
     });
   }, [services, activeCategory, query]);
 
-  const displayedServices = useMemo(() => {
-    if (activeCategory !== "all" || query.trim() || showAllServices) {
-      return filteredServices;
-    }
-    const picked: ServiceItem[] = [];
-    const seen = new Set<string>();
-    for (const srv of filteredServices) {
+  const groupedCatalog = useMemo(() => {
+    const groups: { id: string; name: string; items: ServiceItem[] }[] = [];
+    const byCat = new Map<string, ServiceItem[]>();
+    filteredServices.forEach((srv) => {
       const cat = srv.category.toLowerCase();
-      if (!seen.has(cat)) {
-        seen.add(cat);
-        picked.push(srv);
+      const list = byCat.get(cat) || [];
+      list.push(srv);
+      byCat.set(cat, list);
+    });
+    CATEGORY_PRESETS.forEach((preset) => {
+      const items = byCat.get(preset.id);
+      if (items && items.length > 0) {
+        groups.push({ id: preset.id, name: preset.name, items });
+        byCat.delete(preset.id);
       }
-    }
-    return picked.length >= 8
-      ? picked.slice(0, 8)
-      : filteredServices.slice(0, 8);
-  }, [filteredServices, activeCategory, query, showAllServices]);
+    });
+    byCat.forEach((items, cat) => {
+      groups.push({ id: cat, name: getCategoryPreset(cat).name, items });
+    });
+    return groups;
+  }, [filteredServices]);
 
-  const featuredBrands = useMemo(
-    () => BRANDS_CATALOG.filter((b) => b.featured),
+  const brandRows = useMemo(
+    () => [BRANDS_CATALOG.slice(0, 12), BRANDS_CATALOG.slice(12)],
     []
   );
 
@@ -540,7 +544,7 @@ export function CustomerHome({
               >
                 {seeding ? (
                   <>
-                    <InlineSpinner /> Loading catalog...
+                    <InlineSpinner /> Loading...
                   </>
                 ) : (
                   "Load starter services"
@@ -548,24 +552,29 @@ export function CustomerHome({
               </button>
             )}
           </div>
-        ) : (
-          <>
-            <div className="services-catalog-grid">
-              {displayedServices.map(renderServiceCard)}
-            </div>
-            {activeCategory === "all" && !query.trim() && filteredServices.length > 8 && (
-              <div className="catalog-more-wrap">
-                <button
-                  type="button"
-                  className="catalog-more-btn"
-                  onClick={() => setShowAllServices((prev) => !prev)}
-                >
-                  {showAllServices ? "Show highlights" : "Explore more services"}{" "}
-                  <Icon name="arrow" size={15} />
-                </button>
+        ) : activeCategory === "all" && !query.trim() ? (
+          <div className="catalog-groups">
+            {groupedCatalog.map((group) => (
+              <div className="catalog-group" key={group.id}>
+                <div className="catalog-group-head">
+                  <h4>{group.name}</h4>
+                  <button
+                    type="button"
+                    onClick={() => selectAndScrollToCategory(group.id)}
+                  >
+                    Only {group.name}
+                  </button>
+                </div>
+                <div className="services-catalog-grid">
+                  {group.items.map(renderServiceCard)}
+                </div>
               </div>
-            )}
-          </>
+            ))}
+          </div>
+        ) : (
+          <div className="services-catalog-grid">
+            {filteredServices.map(renderServiceCard)}
+          </div>
         )}
       </section>
 
@@ -701,54 +710,49 @@ export function CustomerHome({
             <h3>Every major brand. One trusted team.</h3>
             <p>Genuine OEM spares and specialist diagnostics across leading home appliance brands.</p>
           </div>
-          <div className="brand-section-actions">
-            <button
-              type="button"
-              className="brand-more-btn"
-              onClick={() => setBrandsOpen(true)}
-            >
-              More brands <Icon name="arrow" size={14} />
-            </button>
-          </div>
         </div>
 
-        <div className="brand-marquee" aria-label="Featured appliance brands showcase">
-          <div className="brand-track">
-            {featuredBrands.map((brand) => (
-              <button
-                type="button"
-                key={brand.id}
-                className="brand-logo-card"
-                onClick={() => setBrandsOpen(true)}
-                title={`${brand.name} — ${brand.specialty}`}
-              >
-                <div className="brand-logo-frame">
-                  <img
-                    src={brand.logo}
-                    alt={`${brand.name} logo`}
-                    className={brand.logo.endsWith(".jpg") ? "brand-logo-photo" : ""}
-                    loading="lazy"
-                  />
+        <div className="brand-marquee-stack" aria-label="Supported appliance brands marquee">
+          {brandRows.map((row, rowIdx) => (
+            <div className="brand-marquee" key={rowIdx}>
+              <div className={`brand-track ${rowIdx === 1 ? "is-reverse" : ""}`}>
+                {row.map((brand) => (
+                  <button
+                    type="button"
+                    key={brand.id}
+                    className="brand-logo-card"
+                    onClick={() => setBrandsOpen(true)}
+                    title={`${brand.name} — ${brand.specialty}`}
+                  >
+                    <div className="brand-logo-frame">
+                      <img
+                        src={brand.logo}
+                        alt={`${brand.name} logo`}
+                        className={brand.logo.endsWith(".jpg") ? "brand-logo-photo" : ""}
+                        loading="lazy"
+                      />
+                    </div>
+                    <span>{brand.name}</span>
+                  </button>
+                ))}
+                <div className="brand-track-clone" aria-hidden="true">
+                  {row.map((brand) => (
+                    <div key={`${brand.id}-clone`} className="brand-logo-card">
+                      <div className="brand-logo-frame">
+                        <img
+                          src={brand.logo}
+                          alt=""
+                          className={brand.logo.endsWith(".jpg") ? "brand-logo-photo" : ""}
+                          loading="lazy"
+                        />
+                      </div>
+                      <span>{brand.name}</span>
+                    </div>
+                  ))}
                 </div>
-                <span>{brand.name}</span>
-              </button>
-            ))}
-            <div className="brand-track-clone" aria-hidden="true">
-              {featuredBrands.map((brand) => (
-                <div key={`${brand.id}-clone`} className="brand-logo-card">
-                  <div className="brand-logo-frame">
-                    <img
-                      src={brand.logo}
-                      alt=""
-                      className={brand.logo.endsWith(".jpg") ? "brand-logo-photo" : ""}
-                      loading="lazy"
-                    />
-                  </div>
-                  <span>{brand.name}</span>
-                </div>
-              ))}
+              </div>
             </div>
-          </div>
+          ))}
         </div>
 
         <div className="brand-section-foot">
@@ -783,7 +787,7 @@ export function CustomerHome({
             </button>
             <div>
               <span>MULTI-BRAND CARE DIRECTORY</span>
-              <h2 id={brandsTitleId}>All {BRANDS_CATALOG.length} Supported Brands</h2>
+              <h2 id={brandsTitleId}>All Supported Brands</h2>
             </div>
           </div>
 

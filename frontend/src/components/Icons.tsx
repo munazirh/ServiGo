@@ -171,7 +171,7 @@ export function LazyImage({
           observer.disconnect();
         }
       },
-      { rootMargin: "180px" }
+      { rootMargin: "320px" }
     );
     observer.observe(element);
     return () => observer.disconnect();
@@ -191,26 +191,114 @@ export function LazyImage({
   );
 }
 
+function buildGearPath(
+  teeth: number,
+  outerR: number,
+  rootR: number,
+  holeR: number
+): string {
+  const step = (Math.PI * 2) / teeth;
+  const pts: string[] = [];
+  for (let i = 0; i < teeth; i++) {
+    const base = i * step - Math.PI / 2;
+    const a0 = base + step * 0.08;
+    const a1 = base + step * 0.22;
+    const a2 = base + step * 0.44;
+    const a3 = base + step * 0.58;
+    const a4 = base + step * 0.92;
+    const coords: [number, number][] = [
+      [Math.cos(a0) * rootR, Math.sin(a0) * rootR],
+      [Math.cos(a1) * outerR, Math.sin(a1) * outerR],
+      [Math.cos(a2) * outerR, Math.sin(a2) * outerR],
+      [Math.cos(a3) * rootR, Math.sin(a3) * rootR],
+      [Math.cos(a4) * rootR, Math.sin(a4) * rootR],
+    ];
+    coords.forEach(([x, y], idx) => {
+      const cmd = i === 0 && idx === 0 ? "M" : "L";
+      pts.push(`${cmd}${x.toFixed(2)},${y.toFixed(2)}`);
+    });
+  }
+  pts.push("Z");
+  if (holeR > 0) {
+    pts.push(
+      `M${holeR},0 A${holeR},${holeR} 0 1,0 ${-holeR},0 A${holeR},${holeR} 0 1,0 ${holeR},0 Z`
+    );
+  }
+  return pts.join(" ");
+}
+
+const MAIN_5_GEAR = buildGearPath(5, 25, 17, 7);
+const MID_5_GEAR = buildGearPath(5, 18.5, 12.5, 5);
+const MINI_4_GEAR = buildGearPath(4, 13.5, 8.8, 3.6);
+
+export function GearSpinner({ size = 86 }: { size?: number }) {
+  return (
+    <svg
+      className="servigo-gear-svg"
+      width={size}
+      height={size}
+      viewBox="0 0 100 92"
+      fill="none"
+      aria-hidden="true"
+    >
+      <g transform="translate(35, 48)">
+        <g className="gear-spin-cw">
+          <rect x="-26" y="-26" width="52" height="52" fill="rgba(0,0,0,0)" />
+          <path
+            d={MAIN_5_GEAR}
+            fill="rgba(217, 241, 77, 0.2)"
+            stroke="#d9f14d"
+            strokeWidth="2.1"
+            strokeLinejoin="round"
+            fillRule="evenodd"
+          />
+          <circle cx="0" cy="0" r="12" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
+          <circle cx="0" cy="0" r="3" fill="#d9f14d" />
+        </g>
+      </g>
+      <g transform="translate(72, 62)">
+        <g className="gear-spin-ccw">
+          <rect x="-20" y="-20" width="40" height="40" fill="rgba(0,0,0,0)" />
+          <path
+            d={MID_5_GEAR}
+            fill="rgba(255, 255, 255, 0.22)"
+            stroke="#ffffff"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+            fillRule="evenodd"
+          />
+          <circle cx="0" cy="0" r="2.3" fill="#ffffff" />
+        </g>
+      </g>
+      <g transform="translate(65, 24)">
+        <g className="gear-spin-ccw-fast">
+          <rect x="-15" y="-15" width="30" height="30" fill="rgba(0,0,0,0)" />
+          <path
+            d={MINI_4_GEAR}
+            fill="rgba(217, 241, 77, 0.9)"
+            stroke="#d9f14d"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+            fillRule="evenodd"
+          />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
 export function PortalLoader({
-  label = "Preparing your workspace",
-  sublabel = "Syncing live with ServiGo",
+  label = "Loading...",
   compact = false,
 }: {
   label?: string;
-  sublabel?: string;
   compact?: boolean;
 }) {
   return (
     <div className={`portal-loader ${compact ? "is-compact" : ""}`} role="status" aria-live="polite">
-      <div className="servigo-orbit-spinner" aria-hidden="true">
-        <span className="orbit-ring outer" />
-        <span className="orbit-ring inner" />
-        <span className="orbit-core">S</span>
-      </div>
-      <b>{label}</b>
-      <small>{sublabel}</small>
-      <div className="loader-track">
-        <span />
+      <div className="servigo-glass-loader">
+        <GearSpinner size={84} />
+        <b>{label}</b>
       </div>
     </div>
   );
@@ -218,12 +306,10 @@ export function PortalLoader({
 
 export function ScreenLoaderOverlay({
   open,
-  label = "Processing request...",
-  sublabel = "Please hold on a moment",
+  label = "Loading...",
 }: {
   open: boolean;
   label?: string;
-  sublabel?: string;
 }) {
   if (!open) return null;
   return (
@@ -234,16 +320,8 @@ export function ScreenLoaderOverlay({
       aria-label={label}
     >
       <div className="servigo-screen-loader-card">
-        <div className="servigo-orbit-spinner" aria-hidden="true">
-          <span className="orbit-ring outer" />
-          <span className="orbit-ring inner" />
-          <span className="orbit-core">S</span>
-        </div>
+        <GearSpinner size={92} />
         <b>{label}</b>
-        <small>{sublabel}</small>
-        <div className="loader-track">
-          <span />
-        </div>
       </div>
     </div>
   );
@@ -251,7 +329,7 @@ export function ScreenLoaderOverlay({
 
 export function CatalogSkeletonGrid({ count = 4 }: { count?: number }) {
   return (
-    <div className="services-catalog-grid" aria-busy="true" aria-label="Loading services">
+    <div className="services-catalog-grid" aria-busy="true" aria-label="Loading...">
       {Array.from({ length: count }).map((_, idx) => (
         <div className="service-catalog-card is-skeleton" key={idx}>
           <div className="service-card-main">
@@ -275,7 +353,7 @@ export function CatalogSkeletonGrid({ count = 4 }: { count?: number }) {
 
 export function ListSkeletonRows({ count = 3 }: { count?: number }) {
   return (
-    <div className="skeleton-list" aria-busy="true" aria-label="Loading items">
+    <div className="skeleton-list" aria-busy="true" aria-label="Loading...">
       {Array.from({ length: count }).map((_, idx) => (
         <div className="skeleton-row-card" key={idx}>
           <div className="skeleton-block skeleton-icon" />
@@ -290,12 +368,21 @@ export function ListSkeletonRows({ count = 3 }: { count?: number }) {
   );
 }
 
-export function InlineSpinner({ size = 14 }: { size?: number }) {
+export function InlineSpinner({ size = 16 }: { size?: number }) {
   return (
-    <span
+    <svg
       className="servigo-inline-spinner"
-      style={{ width: size, height: size }}
+      width={size}
+      height={size}
+      viewBox="-28 -28 56 56"
+      fill="none"
       aria-hidden="true"
-    />
+    >
+      <path
+        d={MAIN_5_GEAR}
+        fill="currentColor"
+        fillRule="evenodd"
+      />
+    </svg>
   );
 }

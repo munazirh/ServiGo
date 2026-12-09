@@ -166,10 +166,7 @@ export function TechnicianPortal({
   if (loading && !data) {
     return (
       <section className="page-section">
-        <PortalLoader
-          label="Loading technician hub"
-          sublabel="Fetching your assigned jobs & schedule"
-        />
+        <PortalLoader label="Loading..." compact />
       </section>
     );
   }
