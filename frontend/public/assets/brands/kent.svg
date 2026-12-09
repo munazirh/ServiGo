@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 100">
+  <rect width="260" height="100" fill="#ffffff"/>
+  <path d="M50 24 C50 24 34 45 34 57 a16 16 0 0 0 32 0 C66 45 50 24 50 24Z" fill="#0095da"/>
+  <path d="M50 38 C50 38 42 50 42 57 a8 8 0 0 0 16 0 C58 50 50 38 50 38Z" fill="#ffffff" opacity="0.45"/>
+  <text x="80" y="62" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="36" letter-spacing="3" fill="#004c97">KENT</text>
+</svg>

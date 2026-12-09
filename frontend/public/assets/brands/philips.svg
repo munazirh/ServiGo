@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 100">
+  <rect width="260" height="100" fill="#ffffff"/>
+  <g transform="translate(20,25)">
+    <path d="M4 6 H38 V26 C38 39 21 48 21 48 C21 48 4 39 4 26 Z" fill="#0b5ed7"/>
+    <circle cx="21" cy="21" r="8" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+    <path d="M12 31 Q21 26 30 31" stroke="#ffffff" stroke-width="2.5" fill="none"/>
+    <text x="50" y="36" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="31" letter-spacing="1.5" fill="#0b5ed7">PHILIPS</text>
+  </g>
+</svg>

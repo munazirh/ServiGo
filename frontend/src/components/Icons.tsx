@@ -191,20 +191,111 @@ export function LazyImage({
   );
 }
 
-export function PortalLoader({ label = "Preparing your workspace" }: { label?: string }) {
+export function PortalLoader({
+  label = "Preparing your workspace",
+  sublabel = "Syncing live with ServiGo",
+  compact = false,
+}: {
+  label?: string;
+  sublabel?: string;
+  compact?: boolean;
+}) {
   return (
-    <div className="portal-loader">
-      <div className="loader-mark">
-        <span>S</span>
-        <i />
-        <i />
-        <i />
+    <div className={`portal-loader ${compact ? "is-compact" : ""}`} role="status" aria-live="polite">
+      <div className="servigo-orbit-spinner" aria-hidden="true">
+        <span className="orbit-ring outer" />
+        <span className="orbit-ring inner" />
+        <span className="orbit-core">S</span>
       </div>
       <b>{label}</b>
-      <small>Securely loading ServiGo</small>
+      <small>{sublabel}</small>
       <div className="loader-track">
         <span />
       </div>
     </div>
+  );
+}
+
+export function ScreenLoaderOverlay({
+  open,
+  label = "Processing request...",
+  sublabel = "Please hold on a moment",
+}: {
+  open: boolean;
+  label?: string;
+  sublabel?: string;
+}) {
+  if (!open) return null;
+  return (
+    <div
+      className="servigo-screen-loader"
+      role="status"
+      aria-live="assertive"
+      aria-label={label}
+    >
+      <div className="servigo-screen-loader-card">
+        <div className="servigo-orbit-spinner" aria-hidden="true">
+          <span className="orbit-ring outer" />
+          <span className="orbit-ring inner" />
+          <span className="orbit-core">S</span>
+        </div>
+        <b>{label}</b>
+        <small>{sublabel}</small>
+        <div className="loader-track">
+          <span />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CatalogSkeletonGrid({ count = 4 }: { count?: number }) {
+  return (
+    <div className="services-catalog-grid" aria-busy="true" aria-label="Loading services">
+      {Array.from({ length: count }).map((_, idx) => (
+        <div className="service-catalog-card is-skeleton" key={idx}>
+          <div className="service-card-main">
+            <div className="service-catalog-thumb skeleton-block" />
+            <div className="service-catalog-info" style={{ gap: 8 }}>
+              <div className="skeleton-line w-30" />
+              <div className="skeleton-line w-75 lg" />
+              <div className="skeleton-line w-90" />
+              <div className="skeleton-line w-55" />
+            </div>
+          </div>
+          <div className="service-card-foot">
+            <div className="skeleton-line w-40" />
+            <div className="skeleton-pill" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ListSkeletonRows({ count = 3 }: { count?: number }) {
+  return (
+    <div className="skeleton-list" aria-busy="true" aria-label="Loading items">
+      {Array.from({ length: count }).map((_, idx) => (
+        <div className="skeleton-row-card" key={idx}>
+          <div className="skeleton-block skeleton-icon" />
+          <div style={{ flex: 1, display: "grid", gap: 7 }}>
+            <div className="skeleton-line w-55 lg" />
+            <div className="skeleton-line w-85" />
+          </div>
+          <div className="skeleton-pill" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function InlineSpinner({ size = 14 }: { size?: number }) {
+  return (
+    <span
+      className="servigo-inline-spinner"
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    />
   );
 }

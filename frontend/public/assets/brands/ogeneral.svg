@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 100">
+  <rect width="260" height="100" fill="#ffffff"/>
+  <circle cx="38" cy="50" r="18" fill="none" stroke="#d61a21" stroke-width="6"/>
+  <text x="68" y="61" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="30" letter-spacing="1.5" fill="#1b1f23">GENERAL</text>
+</svg>

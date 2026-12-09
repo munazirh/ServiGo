@@ -1,6 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { CustomerBookings, CustomerHome, CustomerTicketsPage } from "./components/CustomerViews";
-import { Icon, PortalLoader, type IconName } from "./components/Icons";
+import { Icon, PortalLoader, ScreenLoaderOverlay, type IconName } from "./components/Icons";
 import NotificationsSheet from "./components/NotificationsSheet";
 import ProfilePage from "./components/ProfilePage";
 import {
@@ -28,6 +28,8 @@ import {
   fetchServices,
   fetchTechnicianDashboard,
   registerUnauthorizedHandler,
+  subscribeApiActivity,
+  type ApiActivitySnapshot,
 } from "./services/api";
 import type {
   AdminAnalytics,
@@ -41,7 +43,7 @@ import type {
   TechnicianDashboardData,
   TicketItem,
 } from "./types";
-import { getInitials } from "./utils/catalog";
+import { CATEGORY_PRESETS, getInitials } from "./utils/catalog";
 import {
   clearAuthSession,
   getLoginSeen,
@@ -59,16 +61,53 @@ const roleMeta: Record<Role, { label: string; subtitle: string }> = {
   admin: { label: "Admin", subtitle: "Here is your business pulse" },
 };
 
+function getRoleNavItems(role: Role): [IconName, string][] {
+  if (role === "customer") {
+    return [
+      ["home", "Home"],
+      ["calendar", "Bookings"],
+      ["headset", "Support"],
+      ["user", "Account"],
+    ];
+  }
+  if (role === "technician") {
+    return [
+      ["home", "Overview"],
+      ["tools", "Jobs"],
+      ["wallet", "Earnings"],
+      ["user", "Profile"],
+    ];
+  }
+  if (role === "support") {
+    return [
+      ["home", "Overview"],
+      ["headset", "Inbox"],
+      ["ticket", "Tools"],
+      ["user", "Profile"],
+    ];
+  }
+  return [
+    ["home", "Overview"],
+    ["grid", "Manage"],
+    ["ticket", "Reports"],
+    ["user", "Account"],
+  ];
+}
+
 function Header({
   role,
   userName,
   unreadCount,
+  drawerOpen,
+  onOpenDrawer,
   onNotifications,
   onProfile,
 }: {
   role: Role;
   userName?: string;
   unreadCount: number;
+  drawerOpen: boolean;
+  onOpenDrawer: () => void;
   onNotifications: () => void;
   onProfile: () => void;
 }) {
@@ -88,13 +127,26 @@ function Header({
 
   return (
     <header className="topbar">
-      <div>
-        <div className="location-chip">
-          <Icon name="location" size={15} />
-          <span>Godda, Jharkhand</span>
+      <div className="topbar-left">
+        <button
+          type="button"
+          id="drawer-open"
+          className="icon-button mobile-menu-btn"
+          aria-label="Open navigation menu"
+          aria-expanded={drawerOpen}
+          aria-controls="servigo-mobile-drawer"
+          onClick={onOpenDrawer}
+        >
+          <Icon name="menu" size={20} />
+        </button>
+        <div>
+          <div className="location-chip">
+            <Icon name="location" size={15} />
+            <span>Godda, Jharkhand</span>
+          </div>
+          <h1>{title}</h1>
+          <p>{roleMeta[role].subtitle}</p>
         </div>
-        <h1>{title}</h1>
-        <p>{roleMeta[role].subtitle}</p>
       </div>
       <div className="header-actions">
         <button
@@ -108,14 +160,242 @@ function Header({
         </button>
         <button
           type="button"
-          className="avatar"
+          className={`avatar ${userName ? "" : "avatar-guest"}`}
           onClick={onProfile}
-          aria-label="Open account"
+          aria-label={userName ? "Open account" : "Sign in"}
+          title={userName ? userName : "Sign in"}
         >
-          {userName ? getInitials(userName) : "SG"}
+          {userName ? getInitials(userName) : <Icon name="user" size={19} />}
         </button>
       </div>
     </header>
+  );
+}
+
+function MobileNavDrawer({
+  open,
+  role,
+  tab,
+  session,
+  unreadCount,
+  onClose,
+  onTab,
+  onSelectCategory,
+  onOpenBrands,
+  onOpenNotifications,
+  onOpenLogin,
+  onLogout,
+}: {
+  open: boolean;
+  role: Role;
+  tab: string;
+  session: SessionState | null;
+  unreadCount: number;
+  onClose: () => void;
+  onTab: (tab: string) => void;
+  onSelectCategory: (catId: string) => void;
+  onOpenBrands: () => void;
+  onOpenNotifications: () => void;
+  onOpenLogin: () => void;
+  onLogout: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
+  const touchStartX = useRef<number | null>(null);
+
+  const handleDismiss = useCallback(() => {
+    const dialog = dialogRef.current;
+    if (dialog?.open) {
+      dialog.close();
+    }
+    onClose();
+  }, [onClose]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (open && !dialog.open) {
+      dialog.showModal();
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+  }, [open]);
+
+  const navItems = getRoleNavItems(role);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      id="servigo-mobile-drawer"
+      className="Drawer"
+      aria-label="ServiGo navigation menu"
+      onCancel={(e) => {
+        e.preventDefault();
+        handleDismiss();
+      }}
+      onClick={(e) => {
+        if (sheetRef.current && !sheetRef.current.contains(e.target as Node)) {
+          handleDismiss();
+        }
+      }}
+    >
+      <nav
+        ref={sheetRef}
+        className="Drawer-sheet"
+        onTouchStart={(e) => {
+          touchStartX.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          if (touchStartX.current === null) return;
+          const deltaX = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+          touchStartX.current = null;
+          if (deltaX < -64) {
+            handleDismiss();
+          }
+        }}
+      >
+        <div className="drawer-top">
+          <div className="drawer-brand">
+            <span>S</span>
+            <div>
+              <b>ServiGo</b>
+              <small>Repair. Track. Relax.</small>
+            </div>
+          </div>
+          <button
+            type="button"
+            id="drawer-close"
+            className="drawer-close-btn"
+            aria-label="Close navigation menu"
+            autoFocus
+            onClick={handleDismiss}
+          >
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+
+        <div className="drawer-account-card">
+          {session ? (
+            <>
+              <div className="drawer-avatar">{getInitials(session.user.name)}</div>
+              <div>
+                <b>{session.user.name}</b>
+                <small>
+                  {role.toUpperCase()} · {session.user.email}
+                </small>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="drawer-avatar guest">
+                <Icon name="user" size={18} />
+              </div>
+              <div>
+                <b>Guest User</b>
+                <small>Sign in for live booking & tracking</small>
+              </div>
+              <button
+                type="button"
+                className="drawer-signin-btn"
+                onClick={() => {
+                  handleDismiss();
+                  onOpenLogin();
+                }}
+              >
+                Sign in
+              </button>
+            </>
+          )}
+        </div>
+
+        <div className="drawer-section">
+          <span className="drawer-label">WORKSPACE MENU</span>
+          {navItems.map(([icon, label], index) => {
+            const isActive = tab === label || (index === 0 && tab === "Home");
+            return (
+              <button
+                type="button"
+                key={label}
+                className={`drawer-nav-item ${isActive ? "active" : ""}`}
+                onClick={() => {
+                  onTab(label);
+                  handleDismiss();
+                }}
+              >
+                <Icon name={icon} size={18} />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {role === "customer" && (
+          <div className="drawer-section">
+            <span className="drawer-label">APPLIANCE SERVICES</span>
+            <div className="drawer-cat-chips">
+              {CATEGORY_PRESETS.map((cat) => (
+                <button
+                  type="button"
+                  key={cat.id}
+                  onClick={() => {
+                    onSelectCategory(cat.id);
+                    handleDismiss();
+                  }}
+                >
+                  {cat.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="drawer-section">
+          <span className="drawer-label">EXPLORE & HELP</span>
+          {role === "customer" && (
+            <button
+              type="button"
+              className="drawer-nav-item"
+              onClick={() => {
+                handleDismiss();
+                onOpenBrands();
+              }}
+            >
+              <Icon name="grid" size={18} />
+              <span>All Supported Brands</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="drawer-nav-item"
+            onClick={() => {
+              handleDismiss();
+              onOpenNotifications();
+            }}
+          >
+            <Icon name="bell" size={18} />
+            <span>Notifications{unreadCount > 0 ? ` (${unreadCount})` : ""}</span>
+          </button>
+          <a href="tel:+917970503756" className="drawer-nav-item">
+            <Icon name="phone" size={18} />
+            <span>Helpline · +91 79705 03756</span>
+          </a>
+          {session && (
+            <button
+              type="button"
+              className="drawer-nav-item danger"
+              onClick={() => {
+                handleDismiss();
+                onLogout();
+              }}
+            >
+              <Icon name="close" size={18} />
+              <span>Sign out</span>
+            </button>
+          )}
+        </div>
+      </nav>
+    </dialog>
   );
 }
 
@@ -132,34 +412,7 @@ function BottomNav({
   onTab: (tab: string) => void;
   onSupportClick: () => void;
 }) {
-  const items: [IconName, string][] =
-    role === "customer"
-      ? [
-          ["home", "Home"],
-          ["calendar", "Bookings"],
-          ["headset", "Support"],
-          ["user", "Account"],
-        ]
-      : role === "technician"
-      ? [
-          ["home", "Overview"],
-          ["tools", "Jobs"],
-          ["wallet", "Earnings"],
-          ["user", "Profile"],
-        ]
-      : role === "support"
-      ? [
-          ["home", "Overview"],
-          ["headset", "Inbox"],
-          ["ticket", "Tools"],
-          ["user", "Profile"],
-        ]
-      : [
-          ["home", "Overview"],
-          ["grid", "Manage"],
-          ["ticket", "Reports"],
-          ["user", "Account"],
-        ];
+  const items = getRoleNavItems(role);
 
   return (
     <nav className="bottom-nav" aria-label="Main navigation">
@@ -214,6 +467,18 @@ export default function App() {
     () => !getStoredSession() && !getLoginSeen()
   );
   const [notifOpen, setNotifOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState("all");
+  const [brandsOpen, setBrandsOpen] = useState(false);
+  const [apiActivity, setApiActivity] = useState<ApiActivitySnapshot>({
+    activeRequests: 0,
+    activeMutations: 0,
+    activeLabel: "",
+  });
+
+  useEffect(() => {
+    return subscribeApiActivity(setApiActivity);
+  }, []);
 
   const [toast, setToast] = useState<{
     message: string;
@@ -506,6 +771,10 @@ export default function App() {
           products={products}
           bookings={bookings}
           loadingServices={loadingServices}
+          activeCategory={selectedCategory}
+          onCategoryChange={setSelectedCategory}
+          brandsOpen={brandsOpen}
+          onBrandsOpenChange={setBrandsOpen}
           onBook={(idOrCat) =>
             session
               ? setBookingModal({ open: true, idOrCat })
@@ -651,13 +920,21 @@ export default function App() {
     );
   };
 
+  const showBlockingLoader =
+    apiActivity.activeMutations > 0 || (loadingServices && services.length === 0);
+
   return (
     <div className={`app-shell role-${role}`}>
+      {apiActivity.activeRequests > 0 && (
+        <div className="servigo-top-progress" role="progressbar" aria-label="Loading" />
+      )}
       <main className="phone-canvas">
         <Header
           role={role}
           userName={session?.user?.name}
           unreadCount={unreadCount}
+          drawerOpen={drawerOpen}
+          onOpenDrawer={() => setDrawerOpen(true)}
           onNotifications={() =>
             session ? setNotifOpen(true) : setLoginOpen(true)
           }
@@ -749,6 +1026,34 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      <MobileNavDrawer
+        open={drawerOpen}
+        role={role}
+        tab={tab}
+        session={session}
+        unreadCount={unreadCount}
+        onClose={() => setDrawerOpen(false)}
+        onTab={(nextTab) => setTab(nextTab)}
+        onSelectCategory={(catId) => {
+          setTab("Home");
+          setSelectedCategory(catId);
+        }}
+        onOpenBrands={() => {
+          setTab("Home");
+          setBrandsOpen(true);
+        }}
+        onOpenNotifications={() =>
+          session ? setNotifOpen(true) : setLoginOpen(true)
+        }
+        onOpenLogin={() => setLoginOpen(true)}
+        onLogout={logout}
+      />
+      <ScreenLoaderOverlay
+        open={showBlockingLoader}
+        label={apiActivity.activeLabel || "Syncing live with ServiGo"}
+        sublabel="Verified appliance care · Instant sync"
+      />
     </div>
   );
 }

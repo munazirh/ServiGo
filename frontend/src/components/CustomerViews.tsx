@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   createTicket,
   resolveMediaUrl,
@@ -15,20 +15,84 @@ import type {
   TicketPriority,
 } from "../types";
 import {
+  BRANDS_CATALOG,
   CATEGORY_PRESETS,
   formatBookingStatus,
   getCategoryPreset,
   getInitials,
   OFFERS,
+  POPULAR_SEARCH_TAGS,
   statusToTone,
 } from "../utils/catalog";
-import { Icon, LazyImage, StatusPill } from "./Icons";
+import {
+  CatalogSkeletonGrid,
+  Icon,
+  InlineSpinner,
+  LazyImage,
+  ListSkeletonRows,
+  PortalLoader,
+  StatusPill,
+} from "./Icons";
+import { NativeDialog } from "./NativeDialog";
+
+const SEARCH_PLACEHOLDERS = [
+  "Search 'Split AC foam-jet servicing'...",
+  "Search 'Gas refill R32 / cooling check'...",
+  "Search 'Front-load washing machine'...",
+  "Search 'RO 5-stage filter change'...",
+  "Search 'Geyser thermostat or install'...",
+  "Search 'Fridge inverter or compressor'...",
+];
+
+const CATEGORY_SYNONYMS: Record<string, string[]> = {
+  ac: ["air conditioner", "cooling", "split", "window", "inverter ac", "gas", "duct", "blower"],
+  fridge: ["refrigerator", "freezer", "frost", "ice", "double door", "single door", "gasket"],
+  washer: ["washing machine", "laundry", "drum", "spin", "drain", "front load", "top load"],
+  geyser: ["water heater", "hot water", "instant", "storage", "heating element", "thermostat"],
+  microwave: ["oven", "grill", "convection", "magnetron", "turntable", "heating"],
+  tv: ["television", "led", "oled", "qled", "smart tv", "backlight", "screen", "wall mount", "hdmi"],
+  ro: ["water purifier", "filter", "membrane", "tds", "uv", "kent", "aquaguard"],
+  chimney: ["kitchen chimney", "hood", "hob", "burner", "suction", "baffle", "exhaust", "duct"],
+};
+
+function scoreSearchMatch(srv: ServiceItem, rawQuery: string): number {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return 1;
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const nameLower = srv.name.toLowerCase();
+  const descLower = srv.description.toLowerCase();
+  const catKey = srv.category.toLowerCase();
+  const preset = getCategoryPreset(catKey);
+  const presetText = `${preset.name} ${preset.subtitle}`.toLowerCase();
+  const synonyms = (CATEGORY_SYNONYMS[catKey] || []).join(" ").toLowerCase();
+  const haystack = `${nameLower} ${descLower} ${catKey} ${presetText} ${synonyms}`;
+
+  if (!tokens.every((tok) => haystack.includes(tok))) return 0;
+
+  let score = 0;
+  for (const tok of tokens) {
+    const wordRe = new RegExp(`\\b${tok.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i");
+    if (nameLower.includes(tok)) score += wordRe.test(nameLower) ? 120 : 60;
+    if (descLower.includes(tok)) score += wordRe.test(descLower) ? 45 : 15;
+    if (catKey === tok || presetText.includes(tok)) score += 35;
+    if (synonyms.includes(tok)) score += 10;
+  }
+  return score;
+}
+
+function matchesSearchQuery(srv: ServiceItem, rawQuery: string): boolean {
+  return scoreSearchMatch(srv, rawQuery) > 0;
+}
 
 export function CustomerHome({
   services,
   products,
   bookings,
   loadingServices,
+  activeCategory: controlledCategory,
+  onCategoryChange,
+  brandsOpen: controlledBrandsOpen,
+  onBrandsOpenChange,
   onBook,
   onTrack,
   onSupport,
@@ -39,6 +103,10 @@ export function CustomerHome({
   products: ProductItem[];
   bookings: BookingItem[];
   loadingServices: boolean;
+  activeCategory?: string;
+  onCategoryChange?: (catId: string) => void;
+  brandsOpen?: boolean;
+  onBrandsOpenChange?: (open: boolean) => void;
   onBook: (idOrCategory?: string) => void;
   onTrack: () => void;
   onSupport: () => void;
@@ -46,8 +114,35 @@ export function CustomerHome({
   onNotify: (msg: string, isError?: boolean) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [activeCategory, setActiveCategory] = useState("all");
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [placeholderIndex, setPlaceholderIndex] = useState(0);
+  const [localCategory, setLocalCategory] = useState("all");
+  const [localBrandsOpen, setLocalBrandsOpen] = useState(false);
+  const [showAllServices, setShowAllServices] = useState(false);
+  const [brandQuery, setBrandQuery] = useState("");
   const [seeding, setSeeding] = useState(false);
+  const catalogRef = useRef<HTMLElement>(null);
+  const brandsTitleId = useId();
+
+  useEffect(() => {
+    if (query) return;
+    const id = window.setInterval(() => {
+      setPlaceholderIndex((prev) => (prev + 1) % SEARCH_PLACEHOLDERS.length);
+    }, 2600);
+    return () => window.clearInterval(id);
+  }, [query]);
+
+  const activeCategory = controlledCategory ?? localCategory;
+  const setActiveCategory = (nextCat: string) => {
+    setLocalCategory(nextCat);
+    onCategoryChange?.(nextCat);
+  };
+
+  const brandsOpen = controlledBrandsOpen ?? localBrandsOpen;
+  const setBrandsOpen = (nextOpen: boolean) => {
+    setLocalBrandsOpen(nextOpen);
+    onBrandsOpenChange?.(nextOpen);
+  };
 
   const categoryCards = useMemo(() => {
     const map = new Map(CATEGORY_PRESETS.map((c) => [c.id, c]));
@@ -59,33 +154,66 @@ export function CustomerHome({
     });
     const list = Array.from(map.values());
     if (!query.trim()) return list;
-    const q = query.trim().toLowerCase();
     return list.filter(
       (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.subtitle.toLowerCase().includes(q) ||
-        services.some(
-          (s) =>
-            s.category.toLowerCase() === c.id &&
-            (s.name.toLowerCase().includes(q) ||
-              s.description.toLowerCase().includes(q))
-        )
+        services.some((s) => s.category.toLowerCase() === c.id && matchesSearchQuery(s, query)) ||
+        c.name.toLowerCase().includes(query.trim().toLowerCase()) ||
+        c.subtitle.toLowerCase().includes(query.trim().toLowerCase())
     );
   }, [services, query]);
 
+  const instantSearchResults = useMemo(() => {
+    if (!query.trim()) return [];
+    return services
+      .map((s) => ({ srv: s, score: scoreSearchMatch(s, query) }))
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map((entry) => entry.srv);
+  }, [services, query]);
+
   const filteredServices = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return services.filter((s) => {
       const matchesCat =
         activeCategory === "all" || s.category.toLowerCase() === activeCategory;
-      const matchesQuery =
-        !q ||
-        s.name.toLowerCase().includes(q) ||
-        s.description.toLowerCase().includes(q) ||
-        s.category.toLowerCase().includes(q);
-      return matchesCat && matchesQuery;
+      return matchesCat && matchesSearchQuery(s, query);
     });
   }, [services, activeCategory, query]);
+
+  const displayedServices = useMemo(() => {
+    if (activeCategory !== "all" || query.trim() || showAllServices) {
+      return filteredServices;
+    }
+    const picked: ServiceItem[] = [];
+    const seen = new Set<string>();
+    for (const srv of filteredServices) {
+      const cat = srv.category.toLowerCase();
+      if (!seen.has(cat)) {
+        seen.add(cat);
+        picked.push(srv);
+      }
+    }
+    return picked.length >= 8
+      ? picked.slice(0, 8)
+      : filteredServices.slice(0, 8);
+  }, [filteredServices, activeCategory, query, showAllServices]);
+
+  const featuredBrands = useMemo(
+    () => BRANDS_CATALOG.filter((b) => b.featured),
+    []
+  );
+
+  const filteredModalBrands = useMemo(() => {
+    const q = brandQuery.trim().toLowerCase();
+    if (!q) return BRANDS_CATALOG;
+    return BRANDS_CATALOG.filter(
+      (b) =>
+        b.name.toLowerCase().includes(q) ||
+        b.specialty.toLowerCase().includes(q)
+    );
+  }, [brandQuery]);
+
+  const activeCategoryPreset =
+    activeCategory === "all" ? null : getCategoryPreset(activeCategory);
 
   const activeBooking = useMemo(
     () =>
@@ -110,33 +238,146 @@ export function CustomerHome({
     }
   };
 
+  const selectAndScrollToCategory = (catId: string) => {
+    setActiveCategory(catId);
+    setShowAllServices(false);
+    window.requestAnimationFrame(() => {
+      catalogRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
+  const renderServiceCard = (srv: ServiceItem) => {
+    const preset = getCategoryPreset(srv.category);
+    const img = resolveMediaUrl(srv.image) || preset.image;
+    return (
+      <article className="service-catalog-card" key={srv._id}>
+        <div className="service-card-main">
+          <div className="service-catalog-thumb">
+            <LazyImage src={img} alt={srv.name} />
+          </div>
+          <div className="service-catalog-info">
+            <span className="service-cat-tag">{preset.name}</span>
+            <b>{srv.name}</b>
+            <p>{srv.description}</p>
+          </div>
+        </div>
+        <div className="service-card-foot">
+          <div className="service-price-group">
+            <strong>₹{srv.price}</strong>
+            <span>
+              <Icon name="clock" size={13} /> ETA {srv.etaMinutes || 60} min
+            </span>
+          </div>
+          <button
+            type="button"
+            className="service-book-btn"
+            onClick={() => onBook(srv._id)}
+          >
+            Book now <Icon name="arrow" size={14} />
+          </button>
+        </div>
+      </article>
+    );
+  };
+
   return (
     <>
-      <section className="search-wrap">
-        <Icon name="search" size={20} />
-        <input
-          type="search"
-          aria-label="Search appliance services"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search AC, fridge, geyser..."
-        />
-        {query ? (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => setQuery("")}
-          >
-            <Icon name="close" size={17} />
-          </button>
-        ) : (
-          <button
-            type="button"
-            aria-label="Reset filter"
-            onClick={() => setActiveCategory("all")}
-          >
-            <Icon name="menu" size={19} />
-          </button>
+      <section className="search-area">
+        <div className={`search-wrap ${searchFocused ? "is-focused" : ""}`}>
+          <span className="search-badge" aria-hidden="true">
+            <Icon name="search" size={18} />
+          </span>
+          <div className="search-input-stage">
+            <input
+              type="search"
+              aria-label="Search appliance services"
+              value={query}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && query.trim()) {
+                  catalogRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }
+              }}
+              placeholder=""
+            />
+            {!query && (
+              <span
+                key={placeholderIndex}
+                className="search-animated-placeholder"
+                aria-hidden="true"
+              >
+                {SEARCH_PLACEHOLDERS[placeholderIndex]}
+              </span>
+            )}
+          </div>
+          {query ? (
+            <button
+              type="button"
+              className="search-clear-btn"
+              aria-label="Clear search"
+              onClick={() => setQuery("")}
+            >
+              <Icon name="close" size={16} />
+              <span>Clear</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="search-go-btn"
+              onClick={() =>
+                catalogRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+            >
+              <span>Browse</span>
+              <Icon name="arrow" size={15} />
+            </button>
+          )}
+        </div>
+        <div className="search-tags" aria-label="Popular searches">
+          {POPULAR_SEARCH_TAGS.map((tag) => {
+            const activeTag = query.toLowerCase() === tag.toLowerCase();
+            return (
+              <button
+                type="button"
+                key={tag}
+                className={activeTag ? "active" : ""}
+                onClick={() => setQuery(activeTag ? "" : tag)}
+              >
+                {tag}
+              </button>
+            );
+          })}
+        </div>
+
+        {query.trim() && (
+          <div className="live-search-results" aria-live="polite">
+            <div className="live-search-head">
+              <div>
+                <span className="kicker">INSTANT MATCH</span>
+                <h4>Services for "{query.trim()}"</h4>
+              </div>
+              <button
+                type="button"
+                className="live-search-close"
+                onClick={() => setQuery("")}
+              >
+                Clear search
+              </button>
+            </div>
+            {loadingServices ? (
+              <CatalogSkeletonGrid count={2} />
+            ) : instantSearchResults.length === 0 ? (
+              <div className="empty-mini">
+                No related services found for "{query.trim()}". Try AC, Fridge, Gas, Washer or RO.
+              </div>
+            ) : (
+              <div className="services-catalog-grid">
+                {instantSearchResults.map(renderServiceCard)}
+              </div>
+            )}
+          </div>
         )}
       </section>
 
@@ -202,20 +443,19 @@ export function CustomerHome({
             <span className="kicker">EXPLORE</span>
             <h3>What can we fix?</h3>
           </div>
-          <button type="button" onClick={() => setActiveCategory("all")}>
-            View all
-          </button>
+          {activeCategory !== "all" && (
+            <button type="button" onClick={() => setActiveCategory("all")}>
+              Reset
+            </button>
+          )}
         </div>
         <div className="category-grid">
           {categoryCards.map((item) => (
             <button
               type="button"
-              className="category-card"
+              className={`category-card ${activeCategory === item.id ? "active" : ""}`}
               key={item.id}
-              onClick={() => {
-                setActiveCategory(item.id);
-                onBook(item.id);
-              }}
+              onClick={() => selectAndScrollToCategory(item.id)}
               style={{ background: item.color }}
             >
               <div className="category-image">
@@ -233,21 +473,57 @@ export function CustomerHome({
         )}
       </section>
 
-      <section className="section">
+      <section className="section" id="live-catalog" ref={catalogRef}>
         <div className="section-title">
           <div>
-            <span className="kicker">LIVE CATALOG</span>
-            <h3>Available services</h3>
+            <span className="kicker">
+              {activeCategoryPreset
+                ? `${activeCategoryPreset.name.toUpperCase()} SERVICES`
+                : "LIVE CATALOG"}
+            </span>
+            <h3>
+              {activeCategoryPreset
+                ? `${activeCategoryPreset.name} services`
+                : "Available services"}
+            </h3>
           </div>
           {activeCategory !== "all" && (
             <button type="button" onClick={() => setActiveCategory("all")}>
-              Show all
+              All categories
             </button>
           )}
         </div>
 
+        <div className="filter-chips" role="tablist" aria-label="Filter by appliance">
+          <button
+            type="button"
+            className={activeCategory === "all" ? "active" : ""}
+            onClick={() => {
+              setActiveCategory("all");
+              setShowAllServices(false);
+            }}
+          >
+            All
+          </button>
+          {CATEGORY_PRESETS.filter((cat) =>
+            services.some((s) => s.category.toLowerCase() === cat.id)
+          ).map((cat) => (
+            <button
+              type="button"
+              key={cat.id}
+              className={activeCategory === cat.id ? "active" : ""}
+              onClick={() => {
+                setActiveCategory(cat.id);
+                setShowAllServices(false);
+              }}
+            >
+              {cat.name}
+            </button>
+          ))}
+        </div>
+
         {loadingServices ? (
-          <div className="empty-mini">Loading live services...</div>
+          <CatalogSkeletonGrid count={4} />
         ) : filteredServices.length === 0 ? (
           <div className="empty-mini">
             <p style={{ marginTop: 0 }}>
@@ -262,40 +538,34 @@ export function CustomerHome({
                 onClick={handleSeed}
                 disabled={seeding}
               >
-                {seeding ? "Loading..." : "Load demo services"}
+                {seeding ? (
+                  <>
+                    <InlineSpinner /> Loading catalog...
+                  </>
+                ) : (
+                  "Load starter services"
+                )}
               </button>
             )}
           </div>
         ) : (
-          <div className="services-catalog-grid">
-            {filteredServices.map((srv) => {
-              const preset = getCategoryPreset(srv.category);
-              const img = resolveMediaUrl(srv.image) || preset.image;
-              return (
-                <article className="service-catalog-card" key={srv._id}>
-                  <div className="service-catalog-thumb">
-                    <LazyImage src={img} alt={srv.name} />
-                  </div>
-                  <div className="service-catalog-info">
-                    <b>{srv.name}</b>
-                    <p>{srv.description}</p>
-                    <div className="service-catalog-meta">
-                      <span>₹{srv.price}</span>
-                      <span>·</span>
-                      <span>ETA {srv.etaMinutes || 60} min</span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="primary-pill-btn"
-                    onClick={() => onBook(srv._id)}
-                  >
-                    Book
-                  </button>
-                </article>
-              );
-            })}
-          </div>
+          <>
+            <div className="services-catalog-grid">
+              {displayedServices.map(renderServiceCard)}
+            </div>
+            {activeCategory === "all" && !query.trim() && filteredServices.length > 8 && (
+              <div className="catalog-more-wrap">
+                <button
+                  type="button"
+                  className="catalog-more-btn"
+                  onClick={() => setShowAllServices((prev) => !prev)}
+                >
+                  {showAllServices ? "Show highlights" : "Explore more services"}{" "}
+                  <Icon name="arrow" size={15} />
+                </button>
+              </div>
+            )}
+          </>
         )}
       </section>
 
@@ -425,23 +695,152 @@ export function CustomerHome({
       )}
 
       <section className="brand-section">
-        <span className="kicker">BRANDS WE SERVICE</span>
-        <h3>Every major brand. One trusted team.</h3>
-        <div className="brand-cloud">
-          {[
-            "SAMSUNG",
-            "LG",
-            "Whirlpool",
-            "Haier",
-            "VOLTAS",
-            "Godrej",
-            "Panasonic",
-            "HITACHI",
-          ].map((brand) => (
-            <span key={brand}>{brand}</span>
-          ))}
+        <div className="brand-section-head">
+          <div>
+            <span className="kicker">BRANDS WE SERVICE</span>
+            <h3>Every major brand. One trusted team.</h3>
+            <p>Genuine OEM spares and specialist diagnostics across leading home appliance brands.</p>
+          </div>
+          <div className="brand-section-actions">
+            <button
+              type="button"
+              className="brand-more-btn"
+              onClick={() => setBrandsOpen(true)}
+            >
+              More brands <Icon name="arrow" size={14} />
+            </button>
+          </div>
+        </div>
+
+        <div className="brand-marquee" aria-label="Featured appliance brands showcase">
+          <div className="brand-track">
+            {featuredBrands.map((brand) => (
+              <button
+                type="button"
+                key={brand.id}
+                className="brand-logo-card"
+                onClick={() => setBrandsOpen(true)}
+                title={`${brand.name} — ${brand.specialty}`}
+              >
+                <div className="brand-logo-frame">
+                  <img
+                    src={brand.logo}
+                    alt={`${brand.name} logo`}
+                    className={brand.logo.endsWith(".jpg") ? "brand-logo-photo" : ""}
+                    loading="lazy"
+                  />
+                </div>
+                <span>{brand.name}</span>
+              </button>
+            ))}
+            <div className="brand-track-clone" aria-hidden="true">
+              {featuredBrands.map((brand) => (
+                <div key={`${brand.id}-clone`} className="brand-logo-card">
+                  <div className="brand-logo-frame">
+                    <img
+                      src={brand.logo}
+                      alt=""
+                      className={brand.logo.endsWith(".jpg") ? "brand-logo-photo" : ""}
+                      loading="lazy"
+                    />
+                  </div>
+                  <span>{brand.name}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="brand-section-foot">
+          <small>
+            Certified technicians & OEM parts across multi-brand appliances
+          </small>
+          <button
+            type="button"
+            className="brand-foot-link"
+            onClick={() => setBrandsOpen(true)}
+          >
+            Explore all brands
+          </button>
         </div>
       </section>
+
+      <NativeDialog
+        open={brandsOpen}
+        onClose={() => setBrandsOpen(false)}
+        labelledBy={brandsTitleId}
+        className="center-modal"
+      >
+        <div className="sheet account-detail-sheet brands-modal-sheet">
+          <div className="sheet-handle" />
+          <div className="sheet-header">
+            <button
+              type="button"
+              onClick={() => setBrandsOpen(false)}
+              aria-label="Close all brands"
+            >
+              <Icon name="close" />
+            </button>
+            <div>
+              <span>MULTI-BRAND CARE DIRECTORY</span>
+              <h2 id={brandsTitleId}>All {BRANDS_CATALOG.length} Supported Brands</h2>
+            </div>
+          </div>
+
+          <div className="sheet-body account-sheet-body">
+            <div className="workspace-search" style={{ marginBottom: 16 }}>
+              <Icon name="search" size={18} />
+              <input
+                type="search"
+                aria-label="Filter supported brands"
+                value={brandQuery}
+                onChange={(e) => setBrandQuery(e.target.value)}
+                placeholder="Search brand or appliance (e.g. Daikin, Kent, Sony, IFB)..."
+              />
+              {brandQuery && (
+                <button
+                  type="button"
+                  onClick={() => setBrandQuery("")}
+                  aria-label="Clear brand filter"
+                >
+                  <Icon name="close" size={15} />
+                </button>
+              )}
+            </div>
+
+            <div className="all-brands-grid">
+              {filteredModalBrands.map((brand, idx) => (
+                <button
+                  type="button"
+                  key={brand.id}
+                  className="all-brand-tile"
+                  style={{ animationDelay: `${Math.min(idx, 12) * 28}ms` }}
+                  onClick={() => {
+                    setBrandsOpen(false);
+                    onBook();
+                  }}
+                >
+                  <div className="all-brand-logo-box">
+                    <img
+                      src={brand.logo}
+                      alt={`${brand.name} official logo`}
+                      className={brand.logo.endsWith(".jpg") ? "brand-logo-photo" : ""}
+                    />
+                  </div>
+                  <b>{brand.name}</b>
+                  <small>{brand.specialty}</small>
+                </button>
+              ))}
+            </div>
+
+            {filteredModalBrands.length === 0 && (
+              <div className="empty-mini">
+                No matching brand found for "{brandQuery}".
+              </div>
+            )}
+          </div>
+        </div>
+      </NativeDialog>
 
       <section className="dark-cta">
         <span className="kicker">SERVIGO CARE</span>
@@ -667,7 +1066,7 @@ export function CustomerBookings({
       </article>
 
       {loading ? (
-        <div className="empty-mini">Loading your bookings...</div>
+        <ListSkeletonRows count={3} />
       ) : visibleBookings.length === 0 ? (
         <div className="empty-mini">
           No {filter} bookings yet.
@@ -876,7 +1275,13 @@ export function CustomerBookings({
                         disabled={saving}
                         onClick={() => handleCancel(booking._id)}
                       >
-                        Cancel booking
+                        {saving ? (
+                          <>
+                            <InlineSpinner size={12} /> Cancelling...
+                          </>
+                        ) : (
+                          "Cancel booking"
+                        )}
                       </button>
                     ) : (
                       <button
@@ -1100,7 +1505,13 @@ export function CustomerTicketsPage({
             className="primary-pill-btn"
             disabled={submitting}
           >
-            {submitting ? "Submitting..." : "Submit ticket"}
+            {submitting ? (
+              <>
+                <InlineSpinner /> Submitting...
+              </>
+            ) : (
+              "Submit ticket"
+            )}
           </button>
         </form>
       )}
@@ -1124,7 +1535,7 @@ export function CustomerTicketsPage({
       </div>
 
       {loading ? (
-        <div className="empty-mini">Loading your tickets...</div>
+        <ListSkeletonRows count={3} />
       ) : visibleTickets.length === 0 ? (
         <div className="empty-mini">
           No tickets in this view. Tap "Raise a new ticket" above if you need help.

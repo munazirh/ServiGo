@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 100">
+  <rect width="260" height="100" fill="#ffffff"/>
+  <g transform="translate(24,25)">
+    <polygon points="24,2 44,13 44,37 24,48 4,37 4,13" fill="none" stroke="#0054a6" stroke-width="4.5"/>
+    <text x="24" y="34" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="24" fill="#0054a6">B</text>
+    <text x="58" y="34" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="32" letter-spacing="2" fill="#0054a6">BAJAJ</text>
+  </g>
+</svg>

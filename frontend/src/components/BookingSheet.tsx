@@ -107,13 +107,14 @@ export default function BookingSheet({
       );
       if (exactService) {
         setSelectedServiceId(exactService._id);
-        setCategoryFilter("all");
+        setCategoryFilter(exactService.category.toLowerCase());
       } else {
-        setCategoryFilter(initialCategoryOrServiceId.toLowerCase());
+        const targetCat = initialCategoryOrServiceId.toLowerCase();
+        setCategoryFilter(targetCat);
         const firstInCat = services.find(
-          (s) => s.category.toLowerCase() === initialCategoryOrServiceId.toLowerCase()
+          (s) => s.category.toLowerCase() === targetCat
         );
-        setSelectedServiceId(firstInCat?._id || services[0]?._id || "");
+        setSelectedServiceId(firstInCat?._id || "");
       }
     } else {
       setCategoryFilter("all");
@@ -123,10 +124,9 @@ export default function BookingSheet({
 
   const filteredServices = useMemo(() => {
     if (categoryFilter === "all") return services;
-    const matches = services.filter(
+    return services.filter(
       (s) => s.category.toLowerCase() === categoryFilter
     );
-    return matches.length > 0 ? matches : services;
   }, [services, categoryFilter]);
 
   const selectedService = useMemo(
@@ -370,9 +370,16 @@ export default function BookingSheet({
                         type="button"
                         key={cat}
                         className={categoryFilter === cat ? "active" : ""}
-                        onClick={() => setCategoryFilter(cat)}
+                        onClick={() => {
+                          setCategoryFilter(cat);
+                          const first =
+                            cat === "all"
+                              ? services[0]
+                              : services.find((s) => s.category.toLowerCase() === cat);
+                          if (first) setSelectedServiceId(first._id);
+                        }}
                       >
-                        {cat === "all" ? "All" : cat.toUpperCase()}
+                        {cat === "all" ? "All Services" : getCategoryPreset(cat).name}
                       </button>
                     ))}
                   </div>

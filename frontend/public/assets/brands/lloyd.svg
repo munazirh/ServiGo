@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 100">
+  <rect width="260" height="100" fill="#ffffff"/>
+  <rect x="44" y="26" width="172" height="48" rx="6" fill="#a61c24"/>
+  <text x="130" y="61" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="30" letter-spacing="4" fill="#ffffff">LLOYD</text>
+</svg>

@@ -36,6 +36,59 @@ const API_ORIGIN = API_BASE_URL.startsWith("http")
 
 let onUnauthorizedCallback: (() => void) | null = null;
 
+export interface ApiActivitySnapshot {
+  activeRequests: number;
+  activeMutations: number;
+  activeLabel: string;
+}
+
+const activityListeners = new Set<(snap: ApiActivitySnapshot) => void>();
+let activeRequestsCount = 0;
+let activeMutationsCount = 0;
+let currentActivityLabel = "";
+
+function emitActivity() {
+  const snap: ApiActivitySnapshot = {
+    activeRequests: activeRequestsCount,
+    activeMutations: activeMutationsCount,
+    activeLabel: currentActivityLabel,
+  };
+  activityListeners.forEach((cb) => cb(snap));
+}
+
+export function subscribeApiActivity(
+  listener: (snap: ApiActivitySnapshot) => void
+): () => void {
+  activityListeners.add(listener);
+  listener({
+    activeRequests: activeRequestsCount,
+    activeMutations: activeMutationsCount,
+    activeLabel: currentActivityLabel,
+  });
+  return () => activityListeners.delete(listener);
+}
+
+function getEndpointActionLabel(endpoint: string, method: string): string {
+  const upper = method.toUpperCase();
+  if (endpoint.includes("login")) return "Signing you in safely";
+  if (endpoint.includes("register")) return "Creating your account";
+  if (endpoint.includes("booking")) {
+    return upper === "GET" ? "Syncing service bookings" : "Updating your booking";
+  }
+  if (endpoint.includes("ticket")) {
+    return upper === "GET" ? "Loading support tickets" : "Submitting support request";
+  }
+  if (endpoint.includes("services")) {
+    return upper === "GET" ? "Loading live service catalog" : "Updating service catalog";
+  }
+  if (endpoint.includes("upload")) return "Uploading image";
+  if (endpoint.includes("provider") || endpoint.includes("technician")) {
+    return "Syncing specialist workspace";
+  }
+  if (endpoint.includes("analytics")) return "Crunching live metrics";
+  return upper === "GET" ? "Syncing with ServiGo" : "Saving changes";
+}
+
 export function registerUnauthorizedHandler(handler: () => void) {
   onUnauthorizedCallback = handler;
 }
@@ -62,44 +115,65 @@ export async function apiRequest<T>(
   endpoint: string,
   { method = "GET", body, auth = false }: RequestOptions = {}
 ): Promise<T> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
+  const isMutation = method.toUpperCase() !== "GET";
+  activeRequestsCount += 1;
+  if (isMutation) {
+    activeMutationsCount += 1;
+    currentActivityLabel = getEndpointActionLabel(endpoint, method);
+  } else if (!currentActivityLabel) {
+    currentActivityLabel = getEndpointActionLabel(endpoint, method);
+  }
+  emitActivity();
 
-  if (auth) {
-    const token = localStorage.getItem("token");
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
+  try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+
+    if (auth) {
+      const token = localStorage.getItem("token");
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
     }
-  }
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
 
-  const payload = await response.json().catch(() => ({}));
+    const payload = await response.json().catch(() => ({}));
 
-  if (response.status === 401 && auth) {
-    clearAuthSession();
-    onUnauthorizedCallback?.();
-  }
-
-  if (!response.ok) {
-    if (response.status === 405 && API_BASE_URL === "/api") {
-      throw new Error(
-        "API URL not configured for production host (405). Set VITE_API_URL or REACT_APP_API_URL in Vercel Environment Variables and redeploy."
-      );
+    if (response.status === 401 && auth) {
+      clearAuthSession();
+      onUnauthorizedCallback?.();
     }
-    const msg =
-      (payload as { message?: string; error?: string }).message ||
-      (payload as { error?: string }).error ||
-      `Request failed (${response.status})`;
-    throw new Error(msg);
-  }
 
-  return payload as T;
+    if (!response.ok) {
+      if (response.status === 405 && API_BASE_URL === "/api") {
+        throw new Error(
+          "API URL not configured for production host (405). Set VITE_API_URL or REACT_APP_API_URL in Vercel Environment Variables and redeploy."
+        );
+      }
+      const msg =
+        (payload as { message?: string; error?: string }).message ||
+        (payload as { error?: string }).error ||
+        `Request failed (${response.status})`;
+      throw new Error(msg);
+    }
+
+    return payload as T;
+  } finally {
+    activeRequestsCount = Math.max(0, activeRequestsCount - 1);
+    if (isMutation) {
+      activeMutationsCount = Math.max(0, activeMutationsCount - 1);
+    }
+    if (activeRequestsCount === 0) {
+      currentActivityLabel = "";
+    }
+    emitActivity();
+  }
 }
 
 // ==================== AUTH ====================
@@ -425,19 +499,31 @@ export function toggleAdminService(serviceId: string) {
 }
 
 export async function uploadServiceImage(file: File) {
-  const token = localStorage.getItem("token");
-  const formData = new FormData();
-  formData.append("image", file);
-  const response = await fetch(`${API_BASE_URL}/admin/upload`, {
-    method: "POST",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    body: formData,
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error((payload as { message?: string }).message || "Upload failed");
+  activeRequestsCount += 1;
+  activeMutationsCount += 1;
+  currentActivityLabel = "Uploading service photo";
+  emitActivity();
+
+  try {
+    const token = localStorage.getItem("token");
+    const formData = new FormData();
+    formData.append("image", file);
+    const response = await fetch(`${API_BASE_URL}/admin/upload`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error((payload as { message?: string }).message || "Upload failed");
+    }
+    return payload as { message: string; imageUrl: string; filename: string };
+  } finally {
+    activeRequestsCount = Math.max(0, activeRequestsCount - 1);
+    activeMutationsCount = Math.max(0, activeMutationsCount - 1);
+    if (activeRequestsCount === 0) currentActivityLabel = "";
+    emitActivity();
   }
-  return payload as { message: string; imageUrl: string; filename: string };
 }
 
 export function fetchAdminBookings() {

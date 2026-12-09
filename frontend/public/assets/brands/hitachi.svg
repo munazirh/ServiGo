@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 100">
+  <rect width="260" height="100" fill="#ffffff"/>
+  <circle cx="130" cy="24" r="5" fill="#e60027"/>
+  <path d="M98 24 H118 M142 24 H162" stroke="#e60027" stroke-width="3" stroke-linecap="round"/>
+  <text x="130" y="65" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="33" letter-spacing="3.5" fill="#222222">HITACHI</text>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 100">
+  <rect width="260" height="100" fill="#ffffff"/>
+  <text x="130" y="62" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-style="italic" font-size="42" fill="#b81d58">Godrej</text>
+  <path d="M58 70 Q130 78 202 68" fill="none" stroke="#0076a8" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

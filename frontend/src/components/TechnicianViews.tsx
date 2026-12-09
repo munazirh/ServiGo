@@ -10,7 +10,7 @@ import {
   getInitials,
   statusToTone,
 } from "../utils/catalog";
-import { Icon, StatusPill } from "./Icons";
+import { Icon, InlineSpinner, PortalLoader, StatusPill } from "./Icons";
 
 const WEEKDAYS = [
   "monday",
@@ -85,7 +85,7 @@ function JobActionButtons({
         disabled={isBusy}
         onClick={() => onAction(job._id, "complete")}
       >
-        Complete
+        {isBusy ? <InlineSpinner size={12} /> : "Complete"}
       </button>
     </div>
   );
@@ -166,7 +166,10 @@ export function TechnicianPortal({
   if (loading && !data) {
     return (
       <section className="page-section">
-        <div className="empty-mini">Loading technician dashboard...</div>
+        <PortalLoader
+          label="Loading technician hub"
+          sublabel="Fetching your assigned jobs & schedule"
+        />
       </section>
     );
   }

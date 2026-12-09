@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 100">
+  <rect width="260" height="100" fill="#ffffff"/>
+  <g transform="translate(26,28)">
+    <polygon points="0,42 20,8 40,42" fill="#009fe3"/>
+    <polygon points="10,42 20,24 30,42" fill="#003f88"/>
+    <text x="52" y="34" font-family="Inter, Arial, sans-serif" font-weight="900" font-size="34" letter-spacing="2" fill="#003f88">DAIKIN</text>
+  </g>
+</svg>

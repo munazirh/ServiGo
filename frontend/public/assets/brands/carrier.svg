@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 100">
+  <rect width="260" height="100" fill="#ffffff"/>
+  <ellipse cx="130" cy="50" rx="88" ry="30" fill="#003da5"/>
+  <text x="130" y="60" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-weight="700" font-size="31" letter-spacing="1" fill="#ffffff">Carrier</text>
+</svg>
