@@ -14,6 +14,12 @@ export interface AuthUser {
     skills?: string[];
     city?: string;
     experienceYears?: number;
+    aadhaarNumber?: string;
+    panNumber?: string;
+    idProofUrl?: string;
+    skillCertificateUrl?: string;
+    documentsVerified?: boolean;
+    verificationNotes?: string;
     availability?: Record<string, boolean>;
   };
 }

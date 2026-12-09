@@ -55,6 +55,30 @@ const customerSchema = new mongoose.Schema({
       type: Number,
       default: 0
     },
+    aadhaarNumber: {
+      type: String,
+      default: ""
+    },
+    panNumber: {
+      type: String,
+      default: ""
+    },
+    idProofUrl: {
+      type: String,
+      default: ""
+    },
+    skillCertificateUrl: {
+      type: String,
+      default: ""
+    },
+    documentsVerified: {
+      type: Boolean,
+      default: false
+    },
+    verificationNotes: {
+      type: String,
+      default: ""
+    },
     availability: {
       type: Object,
       default: {

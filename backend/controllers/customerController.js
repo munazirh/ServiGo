@@ -76,53 +76,12 @@ exports.register = async (req, res) => {
   }
 };
 
-// ================= TECHNICIAN REGISTER =================
-exports.registerTechnician = async (req, res) => {
-  try {
-    const { name, email, password, skills = [], city = "", experienceYears = 0 } = req.body;
-    const phone = normalizePhone(req.body.phone);
-
-    if (!name || !email || !phone || !password) {
-      return res.status(400).json({ message: "All fields are required" });
-    }
-
-    if (!isValidIndianPhone(phone)) {
-      return res.status(400).json({ message: "Phone must be 10 digits or +91 followed by 10 digits" });
-    }
-
-    const existingUser = await Customer.findOne({
-      $or: [{ email }, { phone }, { phone: toLegacy10Digit(phone) }],
-    });
-
-    if (existingUser) {
-      return res.status(400).json({ message: "User already exists" });
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    const technician = new Customer({
-      name,
-      email,
-      phone,
-      password: hashedPassword,
-      role: "technician",
-      isApproved: false,
-      technicianProfile: {
-        skills,
-        city,
-        experienceYears
-      }
-    });
-
-    await technician.save();
-
-    res.status(201).json({
-      message: "Technician registration submitted. Waiting for admin approval.",
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server error" });
-  }
+// ================= TECHNICIAN REGISTER (DISABLED PUBLIC SIGNUP) =================
+exports.registerTechnician = async (_req, res) => {
+  return res.status(403).json({
+    message:
+      "Technician accounts are created only by ServiGo Admin after document verification.",
+  });
 };
 
 // ================= LOGIN =================

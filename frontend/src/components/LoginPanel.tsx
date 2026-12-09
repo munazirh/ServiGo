@@ -2,7 +2,6 @@ import { useId, useState } from "react";
 import {
   loginCustomer,
   registerCustomer,
-  registerTechnician,
   resetCustomerPassword,
 } from "../services/api";
 import type { AuthUser, SessionState } from "../types";
@@ -99,18 +98,12 @@ export default function LoginPanel({
   const [resetDone, setResetDone] = useState(false);
 
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [registerAs, setRegisterAs] = useState<"customer" | "technician">("customer");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [accepted, setAccepted] = useState(true);
   const [legalDoc, setLegalDoc] = useState<"terms" | "privacy" | null>(null);
-
-  // Technician registration extra fields
-  const [techCity, setTechCity] = useState("Godda");
-  const [techExperience, setTechExperience] = useState("2");
-  const [techSkills, setTechSkills] = useState("AC Repair, Fridge Repair");
 
   const signIn = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -170,30 +163,6 @@ export default function LoginPanel({
 
     try {
       setLoading(true);
-      if (registerAs === "technician") {
-        const skills = techSkills
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
-        const res = await registerTechnician({
-          name: name.trim(),
-          email: email.trim().toLowerCase(),
-          phone: `+91${phoneDigits}`,
-          password,
-          city: techCity.trim(),
-          experienceYears: Number(techExperience) || 0,
-          skills,
-        });
-        setInfoMessage(
-          res.message || "Technician application submitted. Waiting for admin approval."
-        );
-        onNotify?.("Technician application submitted for admin approval.");
-        setMode("login");
-        setIdentifier(email.trim().toLowerCase());
-        setPassword("");
-        return;
-      }
-
       const data = await registerCustomer({
         name: name.trim(),
         email: email.trim().toLowerCase(),
@@ -331,7 +300,7 @@ export default function LoginPanel({
               {forgot
                 ? "Enter your registered mobile number and choose a new password."
                 : mode === "register"
-                ? "Join ServiGo as a customer or apply as a verified technician partner."
+                ? "Create your customer account to book trusted home repairs."
                 : "Sign in with your email or 10-digit mobile number."}
             </p>
 
@@ -464,30 +433,6 @@ export default function LoginPanel({
               </form>
             ) : mode === "register" ? (
               <form onSubmit={register} className="register-form">
-                <div
-                  className="segmented"
-                  style={{
-                    marginTop: "10px",
-                    marginBottom: "6px",
-                    gridTemplateColumns: "1fr 1fr",
-                  }}
-                >
-                  <button
-                    type="button"
-                    className={registerAs === "customer" ? "active" : ""}
-                    onClick={() => setRegisterAs("customer")}
-                  >
-                    Customer
-                  </button>
-                  <button
-                    type="button"
-                    className={registerAs === "technician" ? "active" : ""}
-                    onClick={() => setRegisterAs("technician")}
-                  >
-                    Technician
-                  </button>
-                </div>
-
                 <div className="register-row">
                   <div>
                     <label htmlFor="reg-name">Full name</label>
@@ -540,51 +485,6 @@ export default function LoginPanel({
                     required
                   />
                 </div>
-
-                {registerAs === "technician" && (
-                  <div className="register-row">
-                    <div>
-                      <label htmlFor="reg-city">City</label>
-                      <div className="auth-field">
-                        <input
-                          id="reg-city"
-                          name="city"
-                          value={techCity}
-                          onChange={(e) => setTechCity(e.target.value)}
-                          placeholder="Godda"
-                          required
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label htmlFor="reg-exp">Experience (yrs)</label>
-                      <div className="auth-field">
-                        <input
-                          id="reg-exp"
-                          name="experience"
-                          inputMode="numeric"
-                          value={techExperience}
-                          onChange={(e) =>
-                            setTechExperience(e.target.value.replace(/\D/g, ""))
-                          }
-                          placeholder="2"
-                        />
-                      </div>
-                    </div>
-                    <div style={{ gridColumn: "1 / -1" }}>
-                      <label htmlFor="reg-skills">Service specialties</label>
-                      <div className="auth-field">
-                        <input
-                          id="reg-skills"
-                          name="skills"
-                          value={techSkills}
-                          onChange={(e) => setTechSkills(e.target.value)}
-                          placeholder="e.g. AC Repair, Fridge, Geyser"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
 
                 <div className="register-row">
                   <div>
@@ -681,10 +581,7 @@ export default function LoginPanel({
                     </>
                   ) : (
                     <>
-                      {registerAs === "technician"
-                        ? "Apply as technician"
-                        : "Create customer account"}{" "}
-                      <LoginIcon type="arrow" />
+                      Create customer account <LoginIcon type="arrow" />
                     </>
                   )}
                 </button>

@@ -279,21 +279,6 @@ export function registerCustomer(input: {
   );
 }
 
-export function registerTechnician(input: {
-  name: string;
-  email: string;
-  phone: string;
-  password: string;
-  skills: string[];
-  city: string;
-  experienceYears: number;
-}) {
-  return apiRequest<{ message: string }>("/technician/register", {
-    method: "POST",
-    body: input,
-  });
-}
-
 export function resetCustomerPassword(phone: string, newPassword: string) {
   return apiRequest<{ message: string }>("/customer/reset-password", {
     method: "POST",
@@ -578,7 +563,7 @@ export function toggleAdminService(serviceId: string) {
 export async function uploadServiceImage(file: File) {
   activeRequestsCount += 1;
   activeMutationsCount += 1;
-  currentActivityLabel = "Uploading service photo";
+  currentActivityLabel = "Uploading file";
   emitActivity();
 
   try {
@@ -646,6 +631,12 @@ export function createAdminProvider(input: {
   skills: string[];
   city: string;
   experienceYears: number;
+  aadhaarNumber: string;
+  panNumber?: string;
+  idProofUrl?: string;
+  skillCertificateUrl?: string;
+  documentsVerified: boolean;
+  verificationNotes?: string;
 }) {
   return apiRequest<{ message: string; technician: AuthUser }>(
     "/admin/providers",

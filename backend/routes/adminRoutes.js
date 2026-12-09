@@ -33,13 +33,13 @@ const upload = multer({
   storage,
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
   fileFilter: (req, file, cb) => {
-    const allowedTypes = /jpeg|jpg|png|gif|webp/;
+    const allowedTypes = /jpeg|jpg|png|gif|webp|pdf/;
     const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
     const mimetype = allowedTypes.test(file.mimetype);
     if (extname && mimetype) {
       return cb(null, true);
     }
-    cb(new Error("Only image files are allowed (jpeg, jpg, png, gif, webp)"));
+    cb(new Error("Only image or PDF files are allowed (jpeg, jpg, png, webp, pdf)"));
   }
 });
 
@@ -408,27 +408,54 @@ router.get("/providers", async (req, res) => {
   }
 });
 
-// Admin creates technician account directly.
+// Admin creates technician account after verifying documents.
 router.post("/providers", async (req, res) => {
+  if (req.user.role !== "admin") {
+    return res.status(403).json({
+      message: "Only an Admin can verify documents and create technician accounts.",
+    });
+  }
+
   try {
-    const { name, email, password, skills = [], city = "", experienceYears = 0 } = req.body;
+    const {
+      name,
+      email,
+      password,
+      skills = [],
+      city = "",
+      experienceYears = 0,
+      aadhaarNumber = "",
+      panNumber = "",
+      idProofUrl = "",
+      skillCertificateUrl = "",
+      documentsVerified = false,
+      verificationNotes = "",
+    } = req.body;
     const phone = normalizePhone(req.body.phone);
 
     if (!name || !email || !phone || !password) {
-      return res.status(400).json({ message: "name, email, phone and password are required" });
+      return res.status(400).json({ message: "Name, email, mobile number, and password are required." });
     }
     if (!isValidIndianPhone(phone)) {
-      return res.status(400).json({ message: "Phone must be 10 digits or +91 followed by 10 digits" });
+      return res.status(400).json({ message: "Phone must be 10 digits or +91 followed by 10 digits." });
+    }
+    if (!String(aadhaarNumber).trim() && !String(idProofUrl).trim()) {
+      return res.status(400).json({
+        message: "Please provide the technician's Government ID number or upload an ID proof document.",
+      });
+    }
+    if (documentsVerified !== true) {
+      return res.status(400).json({
+        message: "Please confirm all technician documents have been verified before creating the account.",
+      });
     }
 
     const existing = await Customer.findOne({ $or: [{ email }, { phone }] });
     if (existing) {
-      return res.status(400).json({ message: "Technician email or phone already exists" });
+      return res.status(400).json({ message: "An account with this email or mobile number already exists." });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-
-    const isAdminUser = req.user.role === "admin";
 
     const technician = await Customer.create({
       name,
@@ -436,24 +463,30 @@ router.post("/providers", async (req, res) => {
       phone,
       password: hashedPassword,
       role: "technician",
-      isApproved: isAdminUser,
+      isApproved: true,
       technicianProfile: {
         skills,
         city,
-        experienceYears: Number(experienceYears) || 0
+        experienceYears: Number(experienceYears) || 0,
+        aadhaarNumber: String(aadhaarNumber).trim(),
+        panNumber: String(panNumber).trim(),
+        idProofUrl: String(idProofUrl).trim(),
+        skillCertificateUrl: String(skillCertificateUrl).trim(),
+        documentsVerified: true,
+        verificationNotes: String(verificationNotes).trim(),
       }
     });
 
     res.status(201).json({
-      message: isAdminUser
-        ? "Technician account created and approved"
-        : "Technician account created and sent for admin approval",
+      message: "Technician documents verified and account created.",
       technician: {
         _id: technician._id,
         name: technician.name,
         email: technician.email,
         phone: technician.phone,
-        role: technician.role
+        role: technician.role,
+        isApproved: technician.isApproved,
+        technicianProfile: technician.technicianProfile,
       }
     });
   } catch (error) {
@@ -662,6 +695,11 @@ router.post("/support/bookings/caller", async (req, res) => {
 });
 
 router.patch("/providers/:id/approval", async (req, res) => {
+  if (req.user.role !== "admin") {
+    return res.status(403).json({
+      message: "Only an Admin can verify or update technician approval.",
+    });
+  }
   try {
     const { isApproved } = req.body;
     if (typeof isApproved !== "boolean") {

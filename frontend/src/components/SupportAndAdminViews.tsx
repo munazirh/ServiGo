@@ -538,7 +538,7 @@ export function WorkspaceModules({
         },
         {
           name: "Technicians",
-          detail: "Approve & onboard experts",
+          detail: "View verified technicians",
           icon: "tools" as const,
           count: String(providers.length),
         },
@@ -571,7 +571,7 @@ export function WorkspaceModules({
       },
       {
         name: "Technicians",
-        detail: "Experts, approvals & support team",
+        detail: "Verify documents & create accounts",
         icon: "tools" as const,
         count: String(providers.length),
       },
@@ -636,8 +636,10 @@ export function WorkspaceModules({
     image: "",
   });
   const [uploadingImg, setUploadingImg] = useState(false);
+  const [uploadingDoc, setUploadingDoc] = useState<"" | "id" | "cert">("");
+  const [showTechForm, setShowTechForm] = useState(false);
 
-  // Provider & Support creation state
+  // Technician verification & Admin creation state
   const [provForm, setProvForm] = useState({
     name: "",
     email: "",
@@ -646,6 +648,12 @@ export function WorkspaceModules({
     city: "Godda",
     experienceYears: "2",
     skills: "AC Repair, Fridge",
+    aadhaarNumber: "",
+    panNumber: "",
+    idProofUrl: "",
+    skillCertificateUrl: "",
+    verificationNotes: "",
+    documentsVerified: false,
   });
   const [supForm, setSupForm] = useState({
     name: "",
@@ -779,6 +787,14 @@ export function WorkspaceModules({
       onNotify("Phone must be 10 digits", true);
       return;
     }
+    if (!provForm.aadhaarNumber.trim() && !provForm.idProofUrl.trim()) {
+      onNotify("Please enter Aadhaar / Government ID or upload an ID proof document.", true);
+      return;
+    }
+    if (!provForm.documentsVerified) {
+      onNotify("Please tick the document verification checkbox before creating the account.", true);
+      return;
+    }
     try {
       setBusy(true);
       await createAdminProvider({
@@ -792,6 +808,12 @@ export function WorkspaceModules({
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean),
+        aadhaarNumber: provForm.aadhaarNumber.trim(),
+        panNumber: provForm.panNumber.trim(),
+        idProofUrl: provForm.idProofUrl.trim(),
+        skillCertificateUrl: provForm.skillCertificateUrl.trim(),
+        verificationNotes: provForm.verificationNotes.trim(),
+        documentsVerified: provForm.documentsVerified,
       });
       setProvForm({
         name: "",
@@ -801,9 +823,16 @@ export function WorkspaceModules({
         city: "Godda",
         experienceYears: "2",
         skills: "AC Repair, Fridge",
+        aadhaarNumber: "",
+        panNumber: "",
+        idProofUrl: "",
+        skillCertificateUrl: "",
+        verificationNotes: "",
+        documentsVerified: false,
       });
+      setShowTechForm(false);
       await onRefreshAll();
-      onNotify("Technician account created!");
+      onNotify("Technician verified and account created!");
     } catch (err) {
       onNotify(
         err instanceof Error ? err.message : "Failed to create technician",
@@ -1549,86 +1578,27 @@ export function WorkspaceModules({
       {/* ==================== TECHNICIANS MODULE ==================== */}
       {moduleName === "Technicians" && (
         <>
-          {[...providers]
-            .sort((a, b) => Number(a.isApproved) - Number(b.isApproved))
-            .map((prov) => (
-            <article
-              className="booking-card"
-              style={{ padding: 13 }}
-              key={prov._id || prov.email}
-            >
-              <div className="booking-top">
-                <div className="tech-avatar">{getInitials(prov.name)}</div>
-                <div>
-                  <b>{prov.name}</b>
-                  <small>
-                    {prov.phone} · {prov.technicianProfile?.city || "Godda"}
-                  </small>
-                  <small>
-                    Specialties:{" "}
-                    {(prov.technicianProfile?.skills || []).join(", ") || "General"}
-                  </small>
-                </div>
-                <StatusPill tone={prov.isApproved ? "green" : "amber"}>
-                  {prov.isApproved ? "Approved" : "Pending"}
-                </StatusPill>
-              </div>
-              <div className="action-row-inline">
-                <button
-                  type="button"
-                  className="secondary-pill-btn"
-                  onClick={async () => {
-                    if (!prov._id) return;
-                    try {
-                      await updateProviderApproval(prov._id, !prov.isApproved);
-                      await onRefreshAll();
-                      onNotify(
-                        prov.isApproved
-                          ? "Technician approval paused."
-                          : "Technician approved!"
-                      );
-                    } catch (err) {
-                      onNotify(
-                        err instanceof Error ? err.message : "Could not update approval.",
-                        true
-                      );
-                    }
-                  }}
-                >
-                  {prov.isApproved ? "Revoke approval" : "Approve technician"}
-                </button>
-                {role === "admin" && prov._id && (
-                  <button
-                    type="button"
-                    className="danger-pill-btn"
-                    onClick={async () => {
-                      try {
-                        await updateUserBlockStatus(
-                          prov._id!,
-                          !prov.isBlocked
-                        );
-                        await onRefreshAll();
-                        onNotify(
-                          prov.isBlocked ? "Account reactivated." : "Account suspended."
-                        );
-                      } catch (err) {
-                        onNotify(
-                          err instanceof Error ? err.message : "Could not update status.",
-                          true
-                        );
-                      }
-                    }}
-                  >
-                    {prov.isBlocked ? "Reactivate" : "Suspend"}
-                  </button>
-                )}
-              </div>
-            </article>
-          ))}
+          {role === "admin" && (
+            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+              <Button
+                variant={showTechForm ? "secondary" : "primary"}
+                onClick={() => setShowTechForm((v) => !v)}
+              >
+                {showTechForm ? "Close form" : "+ Verify & add technician"}
+              </Button>
+            </div>
+          )}
 
-          <details className="inline-form-details">
-            <summary>+ Add new technician account</summary>
-            <form className="inline-form-card" onSubmit={handleCreateProvider} style={{ marginTop: 10 }}>
+          {role === "admin" && showTechForm && (
+            <form
+              className="inline-form-card"
+              onSubmit={handleCreateProvider}
+              style={{ marginBottom: 14 }}
+            >
+              <h4>Verify Documents &amp; Create Technician Account</h4>
+              <p style={{ margin: "0 0 8px", color: "var(--muted)", fontSize: 13 }}>
+                Check original ID and skill proof submitted by the technician before creating their login.
+              </p>
               <div className="inline-form-grid">
                 <label>
                   Full name *
@@ -1637,6 +1607,7 @@ export function WorkspaceModules({
                     onChange={(e) =>
                       setProvForm((p) => ({ ...p, name: e.target.value }))
                     }
+                    placeholder="e.g. Rajesh Kumar"
                     required
                   />
                 </label>
@@ -1650,6 +1621,7 @@ export function WorkspaceModules({
                         phone: e.target.value.replace(/\D/g, "").slice(0, 10),
                       }))
                     }
+                    placeholder="9876543210"
                     required
                   />
                 </label>
@@ -1663,46 +1635,323 @@ export function WorkspaceModules({
                     onChange={(e) =>
                       setProvForm((p) => ({ ...p, email: e.target.value }))
                     }
+                    placeholder="technician@example.com"
                     required
                   />
                 </label>
                 <label>
-                  Password *
+                  Login password *
                   <input
                     type="password"
                     value={provForm.password}
                     onChange={(e) =>
                       setProvForm((p) => ({ ...p, password: e.target.value }))
                     }
+                    placeholder="Minimum 6 characters"
+                    minLength={6}
                     required
                   />
                 </label>
               </div>
               <div className="inline-form-grid">
                 <label>
-                  City
+                  Service city *
                   <input
                     value={provForm.city}
                     onChange={(e) =>
                       setProvForm((p) => ({ ...p, city: e.target.value }))
                     }
+                    required
                   />
                 </label>
                 <label>
-                  Specialties
+                  Experience (years)
                   <input
-                    value={provForm.skills}
+                    inputMode="numeric"
+                    value={provForm.experienceYears}
                     onChange={(e) =>
-                      setProvForm((p) => ({ ...p, skills: e.target.value }))
+                      setProvForm((p) => ({
+                        ...p,
+                        experienceYears: e.target.value.replace(/\D/g, ""),
+                      }))
                     }
                   />
                 </label>
               </div>
-              <button type="submit" className="primary-pill-btn" disabled={busy}>
-                Create technician
+              <label>
+                Service specialties *
+                <input
+                  value={provForm.skills}
+                  onChange={(e) =>
+                    setProvForm((p) => ({ ...p, skills: e.target.value }))
+                  }
+                  placeholder="AC Repair, Fridge, Washing Machine"
+                  required
+                />
+              </label>
+
+              <div className="inline-form-grid" style={{ marginTop: 4 }}>
+                <label>
+                  Aadhaar / Government ID number *
+                  <input
+                    value={provForm.aadhaarNumber}
+                    onChange={(e) =>
+                      setProvForm((p) => ({ ...p, aadhaarNumber: e.target.value }))
+                    }
+                    placeholder="12-digit Aadhaar or ID number"
+                    required
+                  />
+                </label>
+                <label>
+                  PAN / License number (optional)
+                  <input
+                    value={provForm.panNumber}
+                    onChange={(e) =>
+                      setProvForm((p) => ({
+                        ...p,
+                        panNumber: e.target.value.toUpperCase(),
+                      }))
+                    }
+                    placeholder="ABCDE1234F"
+                  />
+                </label>
+              </div>
+
+              <div className="inline-form-grid">
+                <label className="ui-file-drop">
+                  <span>
+                    {uploadingDoc === "id"
+                      ? "Uploading ID proof..."
+                      : provForm.idProofUrl
+                      ? "ID proof attached ✓ (click to replace)"
+                      : "Upload ID proof photo or PDF"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    style={{ display: "none" }}
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      try {
+                        setUploadingDoc("id");
+                        const uploaded = await uploadServiceImage(f);
+                        setProvForm((p) => ({ ...p, idProofUrl: uploaded.imageUrl }));
+                        onNotify("ID proof attached!");
+                      } catch (err) {
+                        onNotify(
+                          err instanceof Error ? err.message : "Could not upload document",
+                          true
+                        );
+                      } finally {
+                        setUploadingDoc("");
+                      }
+                    }}
+                  />
+                </label>
+                <label className="ui-file-drop">
+                  <span>
+                    {uploadingDoc === "cert"
+                      ? "Uploading certificate..."
+                      : provForm.skillCertificateUrl
+                      ? "Skill certificate attached ✓ (replace)"
+                      : "Upload trade certificate (optional)"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    style={{ display: "none" }}
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      try {
+                        setUploadingDoc("cert");
+                        const uploaded = await uploadServiceImage(f);
+                        setProvForm((p) => ({
+                          ...p,
+                          skillCertificateUrl: uploaded.imageUrl,
+                        }));
+                        onNotify("Certificate attached!");
+                      } catch (err) {
+                        onNotify(
+                          err instanceof Error ? err.message : "Could not upload certificate",
+                          true
+                        );
+                      } finally {
+                        setUploadingDoc("");
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+
+              <label>
+                Verification notes
+                <input
+                  value={provForm.verificationNotes}
+                  onChange={(e) =>
+                    setProvForm((p) => ({ ...p, verificationNotes: e.target.value }))
+                  }
+                  placeholder="e.g. Original Aadhaar and police clearance verified in person"
+                />
+              </label>
+
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={provForm.documentsVerified}
+                className="remember-toggle-btn"
+                onClick={() =>
+                  setProvForm((p) => ({
+                    ...p,
+                    documentsVerified: !p.documentsVerified,
+                  }))
+                }
+                style={{ justifyContent: "flex-start", padding: "6px 0" }}
+              >
+                <span
+                  className={
+                    provForm.documentsVerified ? "remember-box checked" : "remember-box"
+                  }
+                >
+                  {provForm.documentsVerified ? "✓" : ""}
+                </span>
+                <span style={{ color: "var(--ink)", fontWeight: 600 }}>
+                  I have verified all technician documents and ID proof
+                </span>
               </button>
+
+              <Button type="submit" disabled={busy || uploadingDoc !== ""}>
+                {busy ? "Creating verified account..." : "Verify documents & create account"}
+              </Button>
             </form>
-          </details>
+          )}
+
+          {providers.length === 0 ? (
+            <EmptyState
+              icon="tools"
+              title="No technicians added yet"
+              description={
+                role === "admin"
+                  ? "Verify a technician's documents above to create their account."
+                  : "Verified technicians added by Admin will appear here."
+              }
+            />
+          ) : (
+            [...providers]
+              .sort((a, b) => Number(a.isApproved) - Number(b.isApproved))
+              .map((prov) => (
+                <article
+                  className="booking-card"
+                  style={{ padding: 13 }}
+                  key={prov._id || prov.email}
+                >
+                  <div className="booking-top">
+                    <div className="tech-avatar">{getInitials(prov.name)}</div>
+                    <div>
+                      <b>{prov.name}</b>
+                      <small>
+                        {prov.phone} · {prov.technicianProfile?.city || "Godda"}
+                      </small>
+                      <small>
+                        Specialties:{" "}
+                        {(prov.technicianProfile?.skills || []).join(", ") || "General"}
+                      </small>
+                      {(prov.technicianProfile?.aadhaarNumber ||
+                        prov.technicianProfile?.documentsVerified ||
+                        prov.technicianProfile?.idProofUrl) && (
+                        <small style={{ color: "var(--brand)" }}>
+                          Documents verified
+                          {prov.technicianProfile?.aadhaarNumber
+                            ? ` · ID ending ${prov.technicianProfile.aadhaarNumber.slice(-4)}`
+                            : ""}
+                          {prov.technicianProfile?.idProofUrl && (
+                            <>
+                              {" · "}
+                              <a
+                                href={resolveMediaUrl(prov.technicianProfile.idProofUrl)}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{ color: "var(--brand)", fontWeight: 700 }}
+                              >
+                                View ID
+                              </a>
+                            </>
+                          )}
+                          {prov.technicianProfile?.skillCertificateUrl && (
+                            <>
+                              {" · "}
+                              <a
+                                href={resolveMediaUrl(
+                                  prov.technicianProfile.skillCertificateUrl
+                                )}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{ color: "var(--brand)", fontWeight: 700 }}
+                              >
+                                Certificate
+                              </a>
+                            </>
+                          )}
+                        </small>
+                      )}
+                    </div>
+                    <StatusPill tone={prov.isApproved ? "green" : "amber"}>
+                      {prov.isApproved ? "Approved" : "Pending"}
+                    </StatusPill>
+                  </div>
+                  {role === "admin" && (
+                    <div className="action-row-inline">
+                      <button
+                        type="button"
+                        className="secondary-pill-btn"
+                        onClick={async () => {
+                          if (!prov._id) return;
+                          try {
+                            await updateProviderApproval(prov._id, !prov.isApproved);
+                            await onRefreshAll();
+                            onNotify(
+                              prov.isApproved
+                                ? "Technician approval paused."
+                                : "Technician verified and approved!"
+                            );
+                          } catch (err) {
+                            onNotify(
+                              err instanceof Error ? err.message : "Could not update approval.",
+                              true
+                            );
+                          }
+                        }}
+                      >
+                        {prov.isApproved ? "Pause approval" : "Approve technician"}
+                      </button>
+                      {prov._id && (
+                        <button
+                          type="button"
+                          className="danger-pill-btn"
+                          onClick={async () => {
+                            try {
+                              await updateUserBlockStatus(prov._id!, !prov.isBlocked);
+                              await onRefreshAll();
+                              onNotify(
+                                prov.isBlocked ? "Account reactivated." : "Account suspended."
+                              );
+                            } catch (err) {
+                              onNotify(
+                                err instanceof Error ? err.message : "Could not update status.",
+                                true
+                              );
+                            }
+                          }}
+                        >
+                          {prov.isBlocked ? "Reactivate" : "Suspend"}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </article>
+              ))
+          )}
 
           {role === "admin" && (
             <details className="inline-form-details">
