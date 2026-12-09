@@ -633,6 +633,27 @@
 
 .phone-canvas .catalog-group-head button {
   padding: 6px 14px !important;
+  font-size: 12px !important;
+}
+
+.phone-canvas button,
+.sheet button,
+.login-modal button,
+.account-detail-sheet button {
+  min-height: 44px !important;
+  min-width: 44px !important;
+}
+
+.terms-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px !important;
+  font-size: 12px !important;
+}
+
+.sheet .filter-chips button {
+  padding: 8px 14px !important;
 }
 
 .phone-canvas .desktop-footer > div:not(:first-child) button,
@@ -710,6 +731,10 @@
 .phone-canvas .payout-stats small,
 .phone-canvas .payout-stats span,
 .phone-canvas .chart small,
+.phone-canvas .detail-labels span,
+.phone-canvas .invoice-strip span,
+.phone-canvas .invoice-strip b,
+.phone-canvas .invoice-strip a,
 .phone-canvas .technician-hero .distance,
 .phone-canvas .report-chart span,
 .phone-canvas .report-chart > div:first-child > span,
