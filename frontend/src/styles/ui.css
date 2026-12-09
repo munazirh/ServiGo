@@ -687,6 +687,47 @@
   padding: 8px 14px;
 }
 
+@media (max-width: 959px) {
+  .phone-canvas .hero {
+    height: 402px;
+  }
+  .phone-canvas .hero > .hero-image img {
+    object-position: 78% 10% !important;
+  }
+  .phone-canvas .hero .hero-shade {
+    background: linear-gradient(
+      180deg,
+      rgba(4, 31, 27, 0.04) 0%,
+      rgba(4, 31, 27, 0.2) 42%,
+      rgba(4, 31, 27, 0.92) 78%,
+      #041f1b 100%
+    );
+  }
+  .phone-canvas .hero .hero-copy {
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+  }
+  .phone-canvas .hero .eyebrow {
+    background: rgba(6, 40, 34, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+    padding: 5px 11px;
+    font-size: 12px !important;
+    letter-spacing: 0.2px;
+  }
+  .phone-canvas .hero h2 {
+    margin: 8px 0 6px;
+    font-size: 26px;
+    line-height: 1.08;
+  }
+  .phone-canvas .hero p {
+    margin: 0 0 12px;
+    font-size: 13px;
+    max-width: 255px;
+  }
+}
+
 @media (max-width: 440px) {
   .phone-canvas .topbar {
     padding: 14px 16px 10px;
@@ -695,9 +736,6 @@
   .phone-canvas .topbar h1 {
     font-size: 18.5px;
     line-height: 1.16;
-  }
-  .phone-canvas .hero {
-    height: 324px;
   }
 }
 
