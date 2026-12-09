@@ -472,3 +472,163 @@
   gap: var(--space-2);
   flex-wrap: wrap;
 }
+
+/* Unified Design System Overrides (Touch Targets >= 44px & Type Floor >= 12px) */
+.icon-button,
+.avatar,
+.login-close,
+.drawer-close-btn,
+.round-phone,
+.round-call-link {
+  min-width: 44px !important;
+  min-height: 44px !important;
+  width: 44px !important;
+  height: 44px !important;
+}
+
+.auth-field button {
+  min-width: 44px !important;
+  min-height: 44px !important;
+}
+
+.auth-field {
+  min-height: 46px;
+}
+
+.auth-field input,
+.auth-field select,
+.phone-canvas select,
+.phone-canvas .segmented button,
+.phone-canvas .filter-chips button,
+.phone-canvas .search-tags button,
+.phone-canvas .section-title button,
+.phone-canvas .profile-identity > button,
+.phone-canvas .desktop-help button,
+.phone-canvas .offer-card button,
+.phone-canvas .hero button,
+.phone-canvas .search-go-btn,
+.phone-canvas .brand-foot-link,
+.phone-canvas .secondary-pill-btn,
+.phone-canvas .inline-ghost-btn,
+.phone-canvas .ghost-btn,
+.phone-canvas .role-switcher button,
+.phone-canvas .tech-job-actions-grid button,
+.phone-canvas .desktop-footer > div:not(:first-child) button,
+.phone-canvas .desktop-footer > div:not(:first-child) a,
+.login-modal .segmented button,
+.login-modal .auth-options > button,
+.login-modal .auth-footer button,
+.login-modal .auth-submit {
+  min-height: 44px !important;
+}
+
+.phone-canvas .desktop-footer > div:not(:first-child) button,
+.phone-canvas .desktop-footer > div:not(:first-child) a {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 8px;
+  margin-left: -8px;
+}
+
+.phone-canvas .brand-foot-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+}
+
+.phone-canvas .section-title button {
+  padding: 6px 12px;
+  border-radius: 10px;
+}
+
+.phone-canvas .search-tags {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.phone-canvas .search-tags button {
+  padding: 8px 14px;
+}
+
+@media (max-width: 440px) {
+  .phone-canvas .topbar {
+    padding: 14px 16px 10px;
+    gap: 8px;
+  }
+  .phone-canvas .topbar h1 {
+    font-size: 18.5px;
+    line-height: 1.16;
+  }
+  .phone-canvas .hero {
+    height: 324px;
+  }
+}
+
+/* Global >= 12px readable floor for micro-copy, eyebrows, badges, and captions */
+.phone-canvas .trust-strip b,
+.phone-canvas .trust-strip small {
+  font-size: 12px !important;
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.phone-canvas .kicker,
+.phone-canvas .eyebrow,
+.phone-canvas .role-hero span,
+.phone-canvas .status-pill,
+.phone-canvas .metric small,
+.phone-canvas .metric em,
+.phone-canvas .admin-title p,
+.phone-canvas .insight-grid span,
+.phone-canvas .insight-grid small,
+.phone-canvas .service-cat-tag,
+.phone-canvas .earnings-card > span,
+.phone-canvas .customer-payment-card > p,
+.phone-canvas .data-row small,
+.phone-canvas .support-ticket-card small,
+.phone-canvas .customer-address b,
+.phone-canvas .customer-address small,
+.phone-canvas .technician-hero .distance,
+.phone-canvas .report-chart span,
+.phone-canvas .report-chart > div:first-child > span,
+.phone-canvas .footer-brand-mark small,
+.phone-canvas .version,
+.phone-canvas .bottom-nav button span,
+.login-modal .login-logo small,
+.login-modal .mobile-login-logo small,
+.login-modal .auth-footer span,
+.login-modal .login-assurance small,
+.login-modal .auth-options > label,
+.login-modal .auth-options > button,
+.login-modal .terms-check span,
+.login-modal .field-label {
+  font-size: 12px !important;
+}
+
+.phone-canvas .help-callout b,
+.phone-canvas .help-callout small,
+.phone-canvas .tech-job-actions-grid button,
+.phone-canvas .segmented button,
+.phone-canvas .filter-chips button,
+.phone-canvas .search-tags button,
+.phone-canvas .section-title button,
+.phone-canvas .profile-identity > button,
+.phone-canvas .role-hero p,
+.login-modal .segmented button,
+.inline-form-card label {
+  font-size: 13px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

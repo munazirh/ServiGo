@@ -2001,9 +2001,12 @@ dialog.native-sheet-dialog textarea::placeholder {
 
 .search-tags {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   margin-top: 10px;
   padding-bottom: 2px;
 }
@@ -3108,109 +3111,4 @@ dialog.native-sheet-dialog textarea::placeholder {
 .round-call-link.is-lime {
   background: var(--lime);
   color: var(--brand-dark);
-}
-
-/* Global >= 44px touch targets & accessible typography floor */
-.icon-button,
-.avatar,
-.login-close,
-.drawer-close-btn,
-.round-phone {
-  min-width: 44px;
-  min-height: 44px;
-  width: 44px !important;
-  height: 44px !important;
-}
-
-.phone-canvas .segmented button,
-.phone-canvas .filter-chips button,
-.phone-canvas .search-tags button,
-.phone-canvas .section-title button,
-.phone-canvas .profile-identity > button,
-.phone-canvas .desktop-help button,
-.phone-canvas .offer-card button,
-.login-modal .segmented button,
-.auth-field input,
-.tech-job-actions-grid button,
-.ticket-row select {
-  min-height: 44px !important;
-}
-
-.auth-field {
-  min-height: 46px;
-}
-
-.phone-canvas .section-title button {
-  padding: 6px 12px;
-  border-radius: 10px;
-}
-
-.phone-canvas .search-tags {
-  display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-.phone-canvas .search-tags button {
-  padding: 8px 14px;
-}
-
-@media (max-width: 440px) {
-  .phone-canvas .topbar {
-    padding: 14px 16px 10px;
-    gap: 8px;
-  }
-  .phone-canvas .topbar h1 {
-    font-size: 18.5px;
-    line-height: 1.16;
-  }
-  .phone-canvas .hero {
-    height: 324px;
-  }
-}
-
-/* Legibility floor: eliminate sub-12px micro text across all portals */
-.phone-canvas .trust-strip b,
-.phone-canvas .trust-strip small {
-  font-size: 12px !important;
-  white-space: normal;
-  line-height: 1.25;
-}
-
-.phone-canvas .kicker,
-.phone-canvas .eyebrow,
-.phone-canvas .role-hero span,
-.phone-canvas .status-pill,
-.phone-canvas .metric small,
-.phone-canvas .metric em,
-.phone-canvas .admin-title p,
-.phone-canvas .insight-grid span,
-.phone-canvas .insight-grid small,
-.phone-canvas .report-chart > div:first-child > span,
-.phone-canvas .footer-brand-mark small,
-.phone-canvas .version,
-.login-modal .login-logo small,
-.login-modal .mobile-login-logo small,
-.login-modal .auth-footer span,
-.login-modal .login-assurance small,
-.login-modal .auth-options > label,
-.login-modal .auth-options > button,
-.login-modal .terms-check span {
-  font-size: 12px !important;
-}
-
-.phone-canvas .help-callout b,
-.phone-canvas .help-callout small,
-.phone-canvas .tech-job-actions-grid button,
-.phone-canvas .segmented button,
-.phone-canvas .filter-chips button,
-.phone-canvas .search-tags button,
-.phone-canvas .section-title button,
-.phone-canvas .profile-identity > button,
-.phone-canvas .role-hero p,
-.login-modal .segmented button,
-.inline-form-card label {
-  font-size: 13px !important;
 }
