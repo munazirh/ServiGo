@@ -783,6 +783,21 @@
   font-size: 14px !important;
 }
 
+.phone-canvas .report-tabs {
+  display: inline-flex;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 12px;
+  background: #eaf0ed;
+  border: 1px solid var(--border);
+  width: fit-content;
+}
+
+.phone-canvas .report-tabs button {
+  padding: 0 18px !important;
+  border-radius: 9px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
