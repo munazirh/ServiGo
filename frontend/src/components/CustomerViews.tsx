@@ -24,16 +24,9 @@ import {
   POPULAR_SEARCH_TAGS,
   statusToTone,
 } from "../utils/catalog";
-import {
-  CatalogSkeletonGrid,
-  Icon,
-  InlineSpinner,
-  LazyImage,
-  ListSkeletonRows,
-  PortalLoader,
-  StatusPill,
-} from "./Icons";
+import { Icon, InlineSpinner, LazyImage, ListSkeletonRows, CatalogSkeletonGrid, StatusPill } from "./Icons";
 import { NativeDialog } from "./NativeDialog";
+import { Button, ConfirmDialog, EmptyState } from "./ui";
 
 const SEARCH_PLACEHOLDERS = [
   "Search 'Split AC foam-jet servicing'...",
@@ -1014,6 +1007,7 @@ export function CustomerBookings({
   const [rating, setRating] = useState(5);
   const [reviewText, setReviewText] = useState("");
   const [saving, setSaving] = useState(false);
+  const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
 
   const counts = useMemo(
     () => ({
@@ -1140,18 +1134,12 @@ export function CustomerBookings({
       {loading ? (
         <ListSkeletonRows count={3} />
       ) : visibleBookings.length === 0 ? (
-        <div className="empty-mini">
-          No {filter} bookings yet.
-          <div style={{ marginTop: 10 }}>
-            <button
-              type="button"
-              className="primary-pill-btn"
-              onClick={() => onBookAgain()}
-            >
-              Book a service
-            </button>
-          </div>
-        </div>
+        <EmptyState
+          icon="calendar"
+          title={`No ${filter} bookings`}
+          description="Book a verified appliance expert anytime and track arrival live here."
+          action={<Button onClick={() => onBookAgain()}>Book a service</Button>}
+        />
       ) : (
         visibleBookings.map((booking, index) => {
           const isExpanded =
@@ -1227,17 +1215,9 @@ export function CustomerBookings({
                       <a
                         href={`tel:${booking.technician.phone}`}
                         aria-label={`Call ${booking.technician.name}`}
-                        style={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: "50%",
-                          background: "var(--soft-green)",
-                          color: "var(--brand)",
-                          display: "grid",
-                          placeItems: "center",
-                        }}
+                        className="round-call-link"
                       >
-                        <Icon name="phone" size={16} />
+                        <Icon name="phone" size={18} />
                       </a>
                     )}
                   </div>
@@ -1345,9 +1325,9 @@ export function CustomerBookings({
                       <button
                         type="button"
                         disabled={saving}
-                        onClick={() => handleCancel(booking._id)}
+                        onClick={() => setCancelTargetId(booking._id)}
                       >
-                        {saving ? (
+                        {saving && cancelTargetId === booking._id ? (
                           <>
                             <InlineSpinner size={12} /> Cancelling...
                           </>
@@ -1371,6 +1351,22 @@ export function CustomerBookings({
           );
         })
       )}
+
+      <ConfirmDialog
+        open={Boolean(cancelTargetId)}
+        title="Cancel this booking?"
+        message="This will cancel your pending repair request. You can always book a new slot anytime."
+        confirmLabel="Yes, cancel booking"
+        danger
+        busy={saving}
+        onCancel={() => setCancelTargetId(null)}
+        onConfirm={async () => {
+          if (!cancelTargetId) return;
+          const id = cancelTargetId;
+          await handleCancel(id);
+          setCancelTargetId(null);
+        }}
+      />
     </section>
   );
 }
@@ -1477,17 +1473,9 @@ export function CustomerTicketsPage({
         <a
           href="tel:+917970503756"
           aria-label="Call ServiGo support"
-          style={{
-            width: 34,
-            height: 34,
-            borderRadius: "50%",
-            background: "var(--lime)",
-            color: "var(--brand-dark)",
-            display: "grid",
-            placeItems: "center",
-          }}
+          className="round-call-link is-lime"
         >
-          <Icon name="phone" size={16} />
+          <Icon name="phone" size={18} />
         </a>
       </div>
 
@@ -1607,9 +1595,11 @@ export function CustomerTicketsPage({
       {loading ? (
         <ListSkeletonRows count={3} />
       ) : visibleTickets.length === 0 ? (
-        <div className="empty-mini">
-          No tickets in this view. Tap "Raise a new ticket" above if you need help.
-        </div>
+        <EmptyState
+          icon="ticket"
+          title="No support tickets yet"
+          description="Tap Raise a new ticket above if you need assistance with a booking."
+        />
       ) : (
         visibleTickets.map((ticket) => (
           <article

@@ -348,17 +348,9 @@ export function TechnicianPortal({
                   <a
                     href={`tel:${nextJob.user.phone}`}
                     aria-label="Call customer"
-                    style={{
-                      width: 32,
-                      height: 32,
-                      display: "grid",
-                      placeItems: "center",
-                      borderRadius: "50%",
-                      background: "var(--soft-green)",
-                      color: "var(--brand)",
-                    }}
+                    className="round-call-link"
                   >
-                    <Icon name="phone" size={16} />
+                    <Icon name="phone" size={18} />
                   </a>
                 )}
               </div>
