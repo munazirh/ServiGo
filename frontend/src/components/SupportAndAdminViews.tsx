@@ -38,6 +38,7 @@ import {
   statusToTone,
 } from "../utils/catalog";
 import { Icon, StatusPill } from "./Icons";
+import { Badge, Button, ConfirmDialog, DataTable, EmptyState } from "./ui";
 
 function Metric({
   value,
@@ -697,6 +698,15 @@ export function WorkspaceModules({
   const [adminTickets, setAdminTickets] = useState<TicketItem[]>(tickets);
   const [resolvingTicket, setResolvingTicket] = useState<string | null>(null);
   const [resolutionNote, setResolutionNote] = useState("");
+  const [showServiceForm, setShowServiceForm] = useState(false);
+  const [showProductForm, setShowProductForm] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    run: () => Promise<void>;
+  } | null>(null);
 
   useEffect(() => {
     setAdminTickets(tickets);
@@ -748,6 +758,7 @@ export function WorkspaceModules({
         await createAdminService(payload);
         onNotify("Service created!");
       }
+      setShowServiceForm(false);
       setSrvForm({
         id: "",
         name: "",
@@ -858,6 +869,7 @@ export function WorkspaceModules({
         await createProduct(payload);
         onNotify("Product added!");
       }
+      setShowProductForm(false);
       setProdForm({
         id: "",
         name: "",
@@ -996,34 +1008,45 @@ export function WorkspaceModules({
         ))}
       </div>
 
-      <div className="module-jump-bar" aria-label="Quick section switcher">
-        {modulesList.map((item) => (
-          <button
-            type="button"
-            key={item.name}
-            className={moduleName === item.name ? "active" : ""}
-            onClick={() => setModuleName(item.name)}
-          >
-            {item.name}
-          </button>
-        ))}
-      </div>
-
       <div className="section-title workspace-title" id="workspace-active-module" ref={activeModuleRef}>
         <div>
           <span className="kicker">ACTIVE SECTION</span>
           <h3>{moduleName}</h3>
         </div>
-        <button type="button" onClick={() => onRefreshAll()}>
-          Refresh
-        </button>
+        <div className="action-row-inline" style={{ marginTop: 0 }}>
+          {moduleName === "Services" && (
+            <Button
+              size="sm"
+              variant={showServiceForm ? "secondary" : "primary"}
+              onClick={() => setShowServiceForm((v) => !v)}
+            >
+              {showServiceForm ? "Close form" : "+ Add service"}
+            </Button>
+          )}
+          {moduleName === "Products" && (
+            <Button
+              size="sm"
+              variant={showProductForm ? "secondary" : "primary"}
+              onClick={() => setShowProductForm((v) => !v)}
+            >
+              {showProductForm ? "Close form" : "+ Add product"}
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" onClick={() => onRefreshAll()}>
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {/* ==================== BOOKINGS MODULE ==================== */}
       {moduleName === "Bookings" && (
         <div>
           {bookings.length === 0 ? (
-            <div className="empty-mini">No bookings found.</div>
+            <EmptyState
+              icon="calendar"
+              title="No bookings found"
+              description="Customer and phone bookings will appear here for dispatch."
+            />
           ) : (
             bookings.map((bk) => {
               const custName =
@@ -1333,106 +1356,111 @@ export function WorkspaceModules({
       {/* ==================== SERVICES MODULE ==================== */}
       {moduleName === "Services" && (
         <>
-          <form className="inline-form-card" onSubmit={handleSaveService}>
-            <h4>{srvForm.id ? "Edit service" : "Add new service"}</h4>
-            <label>
-              Service name *
-              <input
-                value={srvForm.name}
-                onChange={(e) =>
-                  setSrvForm((p) => ({ ...p, name: e.target.value }))
-                }
-                placeholder="AC Deep Cleaning"
-                required
-              />
-            </label>
-            <div className="inline-form-grid">
+          {(showServiceForm || Boolean(srvForm.id)) && (
+            <form className="inline-form-card" onSubmit={handleSaveService}>
+              <h4>{srvForm.id ? "Edit service" : "Add new service"}</h4>
               <label>
-                Category *
-                <select
-                  value={srvForm.category}
-                  onChange={(e) =>
-                    setSrvForm((p) => ({ ...p, category: e.target.value }))
-                  }
-                  required
-                >
-                  {CATEGORY_PRESETS.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Price (₹) *
+                Service name *
                 <input
-                  type="number"
-                  min={0}
-                  value={srvForm.price}
+                  value={srvForm.name}
                   onChange={(e) =>
-                    setSrvForm((p) => ({ ...p, price: e.target.value }))
+                    setSrvForm((p) => ({ ...p, name: e.target.value }))
                   }
-                  placeholder="499"
+                  placeholder="AC Deep Cleaning"
                   required
                 />
               </label>
-            </div>
-            <div className="inline-form-grid">
+              <div className="inline-form-grid">
+                <label>
+                  Category *
+                  <select
+                    value={srvForm.category}
+                    onChange={(e) =>
+                      setSrvForm((p) => ({ ...p, category: e.target.value }))
+                    }
+                    required
+                  >
+                    {CATEGORY_PRESETS.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Price (₹) *
+                  <input
+                    type="number"
+                    min={0}
+                    value={srvForm.price}
+                    onChange={(e) =>
+                      setSrvForm((p) => ({ ...p, price: e.target.value }))
+                    }
+                    placeholder="499"
+                    required
+                  />
+                </label>
+              </div>
+              <div className="inline-form-grid">
+                <label>
+                  ETA (minutes)
+                  <input
+                    type="number"
+                    min={15}
+                    value={srvForm.etaMinutes}
+                    onChange={(e) =>
+                      setSrvForm((p) => ({ ...p, etaMinutes: e.target.value }))
+                    }
+                  />
+                </label>
+                <label>
+                  Upload photo
+                  <span className="ui-file-drop">
+                    <span>
+                      {uploadingImg
+                        ? "Uploading..."
+                        : srvForm.image
+                        ? "Photo ready"
+                        : "Choose image file"}
+                    </span>
+                    <Badge tone="neutral">{uploadingImg ? "Busy" : "Browse"}</Badge>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleServiceImageUpload}
+                    />
+                  </span>
+                </label>
+              </div>
               <label>
-                ETA (minutes)
+                Image URL
                 <input
-                  type="number"
-                  min={15}
-                  value={srvForm.etaMinutes}
+                  value={srvForm.image}
                   onChange={(e) =>
-                    setSrvForm((p) => ({ ...p, etaMinutes: e.target.value }))
+                    setSrvForm((p) => ({ ...p, image: e.target.value }))
                   }
+                  placeholder="Optional image URL"
                 />
               </label>
               <label>
-                Upload photo
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleServiceImageUpload}
+                Description *
+                <textarea
+                  value={srvForm.description}
+                  onChange={(e) =>
+                    setSrvForm((p) => ({ ...p, description: e.target.value }))
+                  }
+                  placeholder="What is included in this service..."
+                  required
                 />
               </label>
-            </div>
-            {uploadingImg && <small>Uploading image...</small>}
-            <label>
-              Image URL
-              <input
-                value={srvForm.image}
-                onChange={(e) =>
-                  setSrvForm((p) => ({ ...p, image: e.target.value }))
-                }
-                placeholder="Optional image URL"
-              />
-            </label>
-            <label>
-              Description *
-              <textarea
-                value={srvForm.description}
-                onChange={(e) =>
-                  setSrvForm((p) => ({ ...p, description: e.target.value }))
-                }
-                placeholder="What is included in this service..."
-                required
-              />
-            </label>
-            <div className="action-row-inline">
-              <button
-                type="submit"
-                className="primary-pill-btn"
-                disabled={busy}
-              >
-                {srvForm.id ? "Update service" : "Create service"}
-              </button>
-              {srvForm.id && (
-                <button
-                  type="button"
-                  className="secondary-pill-btn"
-                  onClick={() =>
+              <div className="action-row-inline">
+                <Button type="submit" loading={busy}>
+                  {srvForm.id ? "Update service" : "Create service"}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setShowServiceForm(false);
                     setSrvForm({
                       id: "",
                       name: "",
@@ -1441,14 +1469,14 @@ export function WorkspaceModules({
                       etaMinutes: "60",
                       description: "",
                       image: "",
-                    })
-                  }
+                    });
+                  }}
                 >
-                  Cancel edit
-                </button>
-              )}
-            </div>
-          </form>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          )}
 
           <div className="services-catalog-grid">
             {services.map((srv) => {
@@ -1483,6 +1511,7 @@ export function WorkspaceModules({
                         type="button"
                         className="secondary-pill-btn"
                         onClick={() => {
+                          setShowServiceForm(true);
                           setSrvForm({
                             id: srv._id,
                             name: srv.name,
@@ -1767,138 +1796,211 @@ export function WorkspaceModules({
               </button>
             ))}
           </div>
-          <div className="data-list">
-            {users
-              .filter((u) => {
-                if (userRoleFilter === "all") return true;
-                if (userRoleFilter === "customer") {
-                  return u.role === "customer" || u.role === "user";
-                }
-                return u.role === userRoleFilter;
-              })
-              .map((u) => (
-                <div className="data-row user-data-row" key={u._id || u.email}>
+          <DataTable
+            rows={users.filter((u) => {
+              if (userRoleFilter === "all") return true;
+              if (userRoleFilter === "customer") {
+                return u.role === "customer" || u.role === "user";
+              }
+              return u.role === userRoleFilter;
+            })}
+            rowKey={(u) => u._id || u.email}
+            empty={
+              <EmptyState
+                icon="user"
+                title="No users match this filter"
+                description="Switch tabs above to view other platform roles."
+              />
+            }
+            columns={[
+              {
+                key: "user",
+                header: "User",
+                render: (u) => (
                   <div>
-                    <small>{u.role === "user" ? "CUSTOMER" : u.role.toUpperCase()}</small>
-                    <b>{u.name}</b>
-                    <span>
-                      {u.phone} · {u.email}
-                    </span>
+                    <b style={{ display: "block" }}>{u.name}</b>
+                    <small style={{ color: "var(--muted)" }}>{u.email}</small>
                   </div>
-                  <div className="data-row-actions">
-                    <StatusPill tone={u.isBlocked ? "red" : "green"}>
-                      {u.isBlocked ? "Suspended" : "Active"}
-                    </StatusPill>
-                    {role === "admin" && u._id && (
-                      <button
-                        type="button"
-                        className="danger-pill-btn"
-                        onClick={async () => {
-                          try {
+                ),
+              },
+              {
+                key: "phone",
+                header: "Mobile",
+                render: (u) => <span>{u.phone || "—"}</span>,
+              },
+              {
+                key: "role",
+                header: "Role",
+                render: (u) => (
+                  <Badge tone="accent">
+                    {u.role === "user" ? "Customer" : u.role}
+                  </Badge>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                render: (u) => (
+                  <StatusPill tone={u.isBlocked ? "red" : "green"}>
+                    {u.isBlocked ? "Suspended" : "Active"}
+                  </StatusPill>
+                ),
+              },
+              {
+                key: "action",
+                header: "Action",
+                render: (u) =>
+                  role === "admin" && u._id ? (
+                    <Button
+                      size="sm"
+                      variant={u.isBlocked ? "secondary" : "danger"}
+                      onClick={() =>
+                        setConfirmAction({
+                          title: u.isBlocked ? "Reactivate account?" : "Suspend account?",
+                          message: u.isBlocked
+                            ? `Allow ${u.name} (${u.email}) to access ServiGo again?`
+                            : `Suspend ${u.name} (${u.email}) from signing in or booking?`,
+                          confirmLabel: u.isBlocked ? "Reactivate" : "Suspend",
+                          danger: !u.isBlocked,
+                          run: async () => {
                             await updateUserBlockStatus(u._id!, !u.isBlocked);
                             await onRefreshAll();
                             onNotify(
                               u.isBlocked ? "Account reactivated." : "Account suspended."
                             );
-                          } catch (err) {
-                            onNotify(
-                              err instanceof Error ? err.message : "Could not update status.",
-                              true
-                            );
-                          }
-                        }}
-                      >
-                        {u.isBlocked ? "Reactivate" : "Suspend"}
-                      </button>
-                    )}
-                  </div>
+                          },
+                        })
+                      }
+                    >
+                      {u.isBlocked ? "Reactivate" : "Suspend"}
+                    </Button>
+                  ) : (
+                    <span>—</span>
+                  ),
+              },
+            ]}
+            mobileCard={(u) => (
+              <div className="data-row user-data-row">
+                <div>
+                  <small>{u.role === "user" ? "CUSTOMER" : u.role.toUpperCase()}</small>
+                  <b>{u.name}</b>
+                  <span>
+                    {u.phone} · {u.email}
+                  </span>
                 </div>
-              ))}
-          </div>
+                <div className="data-row-actions">
+                  <StatusPill tone={u.isBlocked ? "red" : "green"}>
+                    {u.isBlocked ? "Suspended" : "Active"}
+                  </StatusPill>
+                  {role === "admin" && u._id && (
+                    <Button
+                      size="sm"
+                      variant={u.isBlocked ? "secondary" : "danger"}
+                      onClick={() =>
+                        setConfirmAction({
+                          title: u.isBlocked ? "Reactivate account?" : "Suspend account?",
+                          message: u.isBlocked
+                            ? `Allow ${u.name} (${u.email}) to access ServiGo again?`
+                            : `Suspend ${u.name} (${u.email}) from signing in or booking?`,
+                          confirmLabel: u.isBlocked ? "Reactivate" : "Suspend",
+                          danger: !u.isBlocked,
+                          run: async () => {
+                            await updateUserBlockStatus(u._id!, !u.isBlocked);
+                            await onRefreshAll();
+                            onNotify(
+                              u.isBlocked ? "Account reactivated." : "Account suspended."
+                            );
+                          },
+                        })
+                      }
+                    >
+                      {u.isBlocked ? "Reactivate" : "Suspend"}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+          />
         </>
       )}
 
       {/* ==================== PRODUCTS MODULE (ADMIN) ==================== */}
       {moduleName === "Products" && (
         <>
-          <form className="inline-form-card" onSubmit={handleSaveProduct}>
-            <h4>{prodForm.id ? "Edit part / product" : "Add product"}</h4>
-            <label>
-              Name *
-              <input
-                value={prodForm.name}
-                onChange={(e) =>
-                  setProdForm((p) => ({ ...p, name: e.target.value }))
-                }
-                required
-              />
-            </label>
-            <div className="inline-form-grid">
+          {(showProductForm || Boolean(prodForm.id)) && (
+            <form className="inline-form-card" onSubmit={handleSaveProduct}>
+              <h4>{prodForm.id ? "Edit part / product" : "Add product"}</h4>
               <label>
-                Price (₹) *
+                Name *
                 <input
-                  type="number"
-                  value={prodForm.price}
+                  value={prodForm.name}
                   onChange={(e) =>
-                    setProdForm((p) => ({ ...p, price: e.target.value }))
+                    setProdForm((p) => ({ ...p, name: e.target.value }))
                   }
                   required
                 />
               </label>
+              <div className="inline-form-grid">
+                <label>
+                  Price (₹) *
+                  <input
+                    type="number"
+                    value={prodForm.price}
+                    onChange={(e) =>
+                      setProdForm((p) => ({ ...p, price: e.target.value }))
+                    }
+                    required
+                  />
+                </label>
+                <label>
+                  Stock
+                  <input
+                    type="number"
+                    value={prodForm.stock}
+                    onChange={(e) =>
+                      setProdForm((p) => ({ ...p, stock: e.target.value }))
+                    }
+                  />
+                </label>
+              </div>
+              <div className="inline-form-grid">
+                <label>
+                  Category *
+                  <input
+                    value={prodForm.category}
+                    onChange={(e) =>
+                      setProdForm((p) => ({ ...p, category: e.target.value }))
+                    }
+                    required
+                  />
+                </label>
+                <label>
+                  Image URL
+                  <input
+                    value={prodForm.image}
+                    onChange={(e) =>
+                      setProdForm((p) => ({ ...p, image: e.target.value }))
+                    }
+                  />
+                </label>
+              </div>
               <label>
-                Stock
-                <input
-                  type="number"
-                  value={prodForm.stock}
+                Description
+                <textarea
+                  value={prodForm.description}
                   onChange={(e) =>
-                    setProdForm((p) => ({ ...p, stock: e.target.value }))
+                    setProdForm((p) => ({ ...p, description: e.target.value }))
                   }
                 />
               </label>
-            </div>
-            <div className="inline-form-grid">
-              <label>
-                Category *
-                <input
-                  value={prodForm.category}
-                  onChange={(e) =>
-                    setProdForm((p) => ({ ...p, category: e.target.value }))
-                  }
-                  required
-                />
-              </label>
-              <label>
-                Image URL
-                <input
-                  value={prodForm.image}
-                  onChange={(e) =>
-                    setProdForm((p) => ({ ...p, image: e.target.value }))
-                  }
-                />
-              </label>
-            </div>
-            <label>
-              Description
-              <textarea
-                value={prodForm.description}
-                onChange={(e) =>
-                  setProdForm((p) => ({ ...p, description: e.target.value }))
-                }
-              />
-            </label>
-            <div className="action-row-inline">
-              <button
-                type="submit"
-                className="primary-pill-btn"
-                disabled={busy}
-              >
-                {prodForm.id ? "Update product" : "Add product"}
-              </button>
-              {prodForm.id && (
-                <button
-                  type="button"
-                  className="secondary-pill-btn"
-                  onClick={() =>
+              <div className="action-row-inline">
+                <Button type="submit" loading={busy}>
+                  {prodForm.id ? "Update product" : "Add product"}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setShowProductForm(false);
                     setProdForm({
                       id: "",
                       name: "",
@@ -1908,72 +2010,82 @@ export function WorkspaceModules({
                       description: "",
                       image: "",
                       isFeatured: false,
-                    })
-                  }
-                >
-                  Cancel
-                </button>
-              )}
-            </div>
-          </form>
-
-          {products.map((prod) => (
-            <article
-              key={prod._id}
-              className="booking-card"
-              style={{ padding: 13 }}
-            >
-              <div className="booking-top">
-                <div className="appliance-icon">
-                  <Icon name="grid" />
-                </div>
-                <div>
-                  <b>{prod.name}</b>
-                  <small>
-                    ₹{prod.price} · Stock: {prod.stock} · {prod.category}
-                  </small>
-                </div>
-              </div>
-              <div className="action-row-inline">
-                <button
-                  type="button"
-                  className="secondary-pill-btn"
-                  onClick={() =>
-                    setProdForm({
-                      id: prod._id,
-                      name: prod.name,
-                      price: String(prod.price),
-                      stock: String(prod.stock),
-                      category: prod.category,
-                      description: prod.description || "",
-                      image: prod.images?.[0] || "",
-                      isFeatured: prod.isFeatured,
-                    })
-                  }
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className="danger-pill-btn"
-                  onClick={async () => {
-                    try {
-                      await deleteProduct(prod._id);
-                      await onRefreshAll();
-                      onNotify("Product deleted.");
-                    } catch (err) {
-                      onNotify(
-                        err instanceof Error ? err.message : "Delete failed",
-                        true
-                      );
-                    }
+                    });
                   }}
                 >
-                  Delete
-                </button>
+                  Cancel
+                </Button>
               </div>
-            </article>
-          ))}
+            </form>
+          )}
+
+          {products.length === 0 ? (
+            <EmptyState
+              icon="grid"
+              title="No products in inventory"
+              description="Add spare parts or accessories for quick dispatch."
+            />
+          ) : (
+            products.map((prod) => (
+              <article
+                key={prod._id}
+                className="booking-card"
+                style={{ padding: 13 }}
+              >
+                <div className="booking-top">
+                  <div className="appliance-icon">
+                    <Icon name="grid" />
+                  </div>
+                  <div>
+                    <b>{prod.name}</b>
+                    <small>
+                      ₹{prod.price} · Stock: {prod.stock} · {prod.category}
+                    </small>
+                  </div>
+                </div>
+                <div className="action-row-inline">
+                  <button
+                    type="button"
+                    className="secondary-pill-btn"
+                    onClick={() => {
+                      setShowProductForm(true);
+                      setProdForm({
+                        id: prod._id,
+                        name: prod.name,
+                        price: String(prod.price),
+                        stock: String(prod.stock),
+                        category: prod.category,
+                        description: prod.description || "",
+                        image: prod.images?.[0] || "",
+                        isFeatured: prod.isFeatured,
+                      });
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="danger-pill-btn"
+                    onClick={() =>
+                      setConfirmAction({
+                        title: "Delete product?",
+                        message: `Permanently remove "${prod.name}" from parts inventory?`,
+                        confirmLabel: "Delete",
+                        danger: true,
+                        run: async () => {
+                          await deleteProduct(prod._id);
+                          await onRefreshAll();
+                          onNotify("Product deleted.");
+                        },
+                      })
+                    }
+                  >
+                    Delete
+                  </button>
+                </div>
+              </article>
+            ))
+          )}
         </>
       )}
 
@@ -2003,7 +2115,11 @@ export function WorkspaceModules({
           </div>
 
           {adminTickets.length === 0 ? (
-            <div className="empty-mini">No support tickets found.</div>
+            <EmptyState
+              icon="ticket"
+              title="No support tickets"
+              description="Customer tickets matching this status will appear here."
+            />
           ) : (
             adminTickets.map((tk) => (
               <article
@@ -2107,6 +2223,31 @@ export function WorkspaceModules({
           )}
         </>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmAction)}
+        title={confirmAction?.title || ""}
+        message={confirmAction?.message || ""}
+        confirmLabel={confirmAction?.confirmLabel || "Confirm"}
+        danger={confirmAction?.danger ?? true}
+        busy={busy}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={async () => {
+          if (!confirmAction) return;
+          try {
+            setBusy(true);
+            await confirmAction.run();
+            setConfirmAction(null);
+          } catch (err) {
+            onNotify(
+              err instanceof Error ? err.message : "Action failed.",
+              true
+            );
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
     </section>
   );
 }
