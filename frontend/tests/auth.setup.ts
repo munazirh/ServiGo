@@ -1,0 +1,100 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test as setup } from "@playwright/test";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const AUTH_DIR = path.resolve(__dirname, "../.auth");
+const PROOF_DIR =
+  process.env.AUDIT_PROOF_DIR ||
+  "C:/Users/ashut/.gemini/antigravity/brain/bd4e42b3-f50c-47f0-b6cd-349e849f72f3/audit_shots";
+
+interface RoleSpec {
+  role: "customer" | "technician" | "support" | "admin";
+  emailEnv: string;
+  passEnv: string;
+  expectedHeading: RegExp;
+  expectedMarker: RegExp;
+}
+
+const ROLES: RoleSpec[] = [
+  {
+    role: "customer",
+    emailEnv: "ROLE_CUSTOMER_EMAIL",
+    passEnv: "ROLE_CUSTOMER_PASSWORD",
+    expectedHeading: /Hello,\s*Priya/i,
+    expectedMarker: /What can we fix\?/i,
+  },
+  {
+    role: "technician",
+    emailEnv: "ROLE_TECHNICIAN_EMAIL",
+    passEnv: "ROLE_TECHNICIAN_PASSWORD",
+    expectedHeading: /Hello,\s*Ravi/i,
+    expectedMarker: /Total earnings|jobs assigned|UP NEXT/i,
+  },
+  {
+    role: "support",
+    emailEnv: "ROLE_SUPPORT_EMAIL",
+    passEnv: "ROLE_SUPPORT_PASSWORD",
+    expectedHeading: /Support desk/i,
+    expectedMarker: /Bookings & dispatch|SERVICE DESK/i,
+  },
+  {
+    role: "admin",
+    emailEnv: "ROLE_ADMIN_EMAIL",
+    passEnv: "ROLE_ADMIN_PASSWORD",
+    expectedHeading: /Control center/i,
+    expectedMarker: /BUSINESS OVERVIEW|Needs your attention/i,
+  },
+];
+
+for (const spec of ROLES) {
+  setup(`authenticate as ${spec.role}`, async ({ page }) => {
+    const email = process.env[spec.emailEnv];
+    const password = process.env[spec.passEnv];
+    if (!email || !password) {
+      throw new Error(`Missing test credentials in env for ${spec.role}`);
+    }
+
+    fs.mkdirSync(AUTH_DIR, { recursive: true });
+    fs.mkdirSync(PROOF_DIR, { recursive: true });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+
+    // Clear any residual session and wait cleanly for login modal or guest header button
+    await page.evaluate(() => {
+      localStorage.clear();
+    });
+    await page.reload({ waitUntil: "networkidle" });
+
+    const loginIdentifier = page.locator("#login-identifier");
+    if (!(await loginIdentifier.isVisible())) {
+      await page.getByRole("button", { name: /Sign in/i }).first().click();
+    }
+
+    await expect(loginIdentifier).toBeVisible({ timeout: 10000 });
+    await loginIdentifier.fill(email);
+    await page.locator("#login-password").fill(password);
+    await page.locator("button.auth-submit").click();
+
+    await expect(page.locator(".topbar h1")).toContainText(spec.expectedHeading, {
+      timeout: 15000,
+    });
+    await expect(page.locator(".content")).toContainText(spec.expectedMarker, {
+      timeout: 15000,
+    });
+
+    const tokenPresent = await page.evaluate(() => Boolean(localStorage.getItem("token")));
+    expect(tokenPresent).toBeTruthy();
+
+    await page.screenshot({
+      path: path.join(PROOF_DIR, `step2_proof_${spec.role}.png`),
+      fullPage: false,
+    });
+
+    await page.context().storageState({
+      path: path.join(AUTH_DIR, `${spec.role}.json`),
+    });
+  });
+}

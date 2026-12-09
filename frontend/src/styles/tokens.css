@@ -1,0 +1,91 @@
+:root {
+  /* Core Neutral Palette */
+  --canvas: #f6f9f7;
+  --surface: #ffffff;
+  --surface-subtle: #f2f6f4;
+  --line: #dde6e2;
+  --border: #dde6e2;
+  --border-strong: #c5d4ce;
+  --ink: #12221e;
+  --muted: #4c5e58;
+
+  /* Single ServiGo Emerald Accent System */
+  --brand: #0a6c5b;
+  --brand-dark: #073d35;
+  --accent: #0a6c5b;
+  --accent-strong: #073d35;
+  --soft-green: #e8f4ef;
+  --accent-soft: #e8f4ef;
+  --lime: #d9f14d;
+  --orange: #ee7b42;
+
+  /* Semantic Status Tokens */
+  --status-success-fg: #0f6d4e;
+  --status-success-bg: #e7f6f0;
+  --status-success-bd: #bde3d4;
+
+  --status-warning-fg: #8f540c;
+  --status-warning-bg: #fff4df;
+  --status-warning-bd: #f1d69c;
+
+  --status-danger-fg: #b3352b;
+  --status-danger-bg: #ffecea;
+  --status-danger-bd: #f2c2bd;
+
+  --status-info-fg: #1d568f;
+  --status-info-bg: #ebf3fc;
+  --status-info-bd: #c3daf4;
+
+  /* 4/8px Spacing Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* Typography Scale */
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "DM Mono", ui-monospace, SFMono-Regular, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15.5px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+
+  /* Radii & Elevation */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-full: 9999px;
+
+  --shadow-xs: 0 1px 2px rgba(7, 61, 53, 0.04);
+  --shadow-sm: 0 4px 12px rgba(7, 61, 53, 0.06);
+  --shadow-md: 0 12px 28px rgba(7, 61, 53, 0.09);
+  --shadow-lg: 0 22px 54px rgba(7, 61, 53, 0.16);
+  --focus-ring: 0 0 0 3px rgba(10, 108, 91, 0.22);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+}
+
+:root[data-theme="dark"] {
+  --canvas: #0c1714;
+  --surface: #13221e;
+  --surface-subtle: #192d27;
+  --line: #233b34;
+  --border: #233b34;
+  --border-strong: #315249;
+  --ink: #ecf5f1;
+  --muted: #9eb5ad;
+  --soft-green: rgba(10, 108, 91, 0.22);
+  --accent-soft: rgba(10, 108, 91, 0.22);
+}
