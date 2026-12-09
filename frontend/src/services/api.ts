@@ -34,7 +34,11 @@ function resolveDefaultApiBase(): string {
 
   if (typeof window !== "undefined") {
     const host = window.location.hostname.toLowerCase();
-    if (host === "servigo.me" || host === "www.servigo.me") {
+    if (
+      host === "servigo.me" ||
+      host === "www.servigo.me" ||
+      host.endsWith(".vercel.app")
+    ) {
       return PRODUCTION_API_FALLBACK;
     }
   }
