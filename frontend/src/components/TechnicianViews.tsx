@@ -11,6 +11,7 @@ import {
   statusToTone,
 } from "../utils/catalog";
 import { Icon, InlineSpinner, PortalLoader, StatusPill } from "./Icons";
+import { EmptyState } from "./ui";
 
 const WEEKDAYS = [
   "monday",
@@ -563,7 +564,11 @@ export function TechnicianJobsWorkspace({
 
       {subTab === "active" &&
         (activeJobs.length === 0 ? (
-          <div className="empty-mini">No active assigned jobs right now.</div>
+          <EmptyState
+            icon="tools"
+            title="No active assigned jobs"
+            description="New bookings assigned to you by dispatch will appear here."
+          />
         ) : (
           activeJobs.map((job) => (
             <article
@@ -601,7 +606,11 @@ export function TechnicianJobsWorkspace({
 
       {subTab === "history" &&
         (historyJobs.length === 0 ? (
-          <div className="empty-mini">No completed or cancelled jobs yet.</div>
+          <EmptyState
+            icon="calendar"
+            title="No job history yet"
+            description="Completed or cancelled technician visits will be archived here."
+          />
         ) : (
           <div className="data-list">
             {historyJobs.map((job) => (
@@ -751,7 +760,11 @@ export function TechnicianEarningsPage({
       </div>
 
       {completedJobs.length === 0 ? (
-        <div className="empty-mini">Complete assigned jobs to see earnings here.</div>
+        <EmptyState
+          icon="wallet"
+          title="No completed job payouts yet"
+          description="Finish assigned visits to see earnings and payment methods here."
+        />
       ) : (
         <div className="data-list">
           {completedJobs.map((job) => (

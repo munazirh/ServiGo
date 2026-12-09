@@ -418,18 +418,11 @@ export function SupportPortal({
                   </div>
                   <div style={{ width: "100%", marginTop: 8, display: "flex", gap: 8 }}>
                     <select
+                      className="ui-select"
                       aria-label={`Assign technician for ${bk.serviceName}`}
                       value={bk.technician?._id || ""}
                       disabled={assigningId === bk._id}
                       onChange={(e) => handleQuickAssign(bk._id, e.target.value)}
-                      style={{
-                        flex: 1,
-                        height: 36,
-                        borderRadius: 9,
-                        border: "1px solid var(--line)",
-                        padding: "0 10px",
-                        fontSize: 12,
-                      }}
                     >
                       <option value="">
                         {bk.technician?.name

@@ -8,6 +8,7 @@ import { getInitials } from "../utils/catalog";
 import { getSavedAddresses, saveAddressesList } from "../utils/session";
 import { Icon, StatusPill } from "./Icons";
 import { NativeDialog } from "./NativeDialog";
+import { ConfirmDialog, EmptyState } from "./ui";
 
 type AccountPanel =
   | "personal"
@@ -51,6 +52,7 @@ function AccountDetailSheet({
     pincode: "814133",
   });
   const [showAddAddr, setShowAddAddr] = useState(false);
+  const [confirmDeleteAddrId, setConfirmDeleteAddrId] = useState<string | null>(null);
 
   const [skillsText, setSkillsText] = useState(
     (techData?.profile?.skills || []).join(", ")
@@ -291,9 +293,20 @@ function AccountDetailSheet({
               )}
 
               {addresses.length === 0 ? (
-                <div className="empty-mini">
-                  No saved addresses yet. Add one for faster one-tap booking!
-                </div>
+                <EmptyState
+                  icon="location"
+                  title="No saved addresses yet"
+                  description="Add one for faster one-tap booking."
+                  action={
+                    <button
+                      type="button"
+                      className="primary-pill-btn"
+                      onClick={() => setShowAddAddr(true)}
+                    >
+                      + Add address
+                    </button>
+                  }
+                />
               ) : (
                 addresses.map((addr) => (
                   <div
@@ -333,11 +346,7 @@ function AccountDetailSheet({
                         )}
                         <button
                           type="button"
-                          onClick={() => {
-                            const next = addresses.filter((a) => a.id !== addr.id);
-                            setAddresses(next);
-                            saveAddressesList(next);
-                          }}
+                          onClick={() => setConfirmDeleteAddrId(addr.id)}
                         >
                           Delete
                         </button>
@@ -412,6 +421,23 @@ function AccountDetailSheet({
                 </button>
               </div>
             </div>
+          )}
+
+          {confirmDeleteAddrId && (
+            <ConfirmDialog
+              open={true}
+              title="Delete saved address?"
+              message="This address will be removed from your saved booking locations."
+              confirmLabel="Delete address"
+              danger
+              onCancel={() => setConfirmDeleteAddrId(null)}
+              onConfirm={() => {
+                const next = addresses.filter((a) => a.id !== confirmDeleteAddrId);
+                setAddresses(next);
+                saveAddressesList(next);
+                setConfirmDeleteAddrId(null);
+              }}
+            />
           )}
         </div>
       </div>
