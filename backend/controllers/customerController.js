@@ -55,16 +55,17 @@ exports.register = async (req, res) => {
         role: newUser.role
       },
       process.env.JWT_SECRET,
-      { expiresIn: "1h" }
+      { expiresIn: "7d" }
     );
 
     res.status(201).json({
-      message: "Registered successfully",
+      message: "Account created successfully",
       token,
       user: {
-        id: newUser._id,
+        _id: newUser._id,
         name: newUser.name,
         email: newUser.email,
+        phone: newUser.phone,
         role: newUser.role
       }
     });
@@ -130,7 +131,7 @@ exports.login = async (req, res) => {
     const { identifier, password } = req.body;
 
     if (!identifier || !password) {
-      return res.status(400).json({ message: "All fields are required" });
+      return res.status(400).json({ message: "Please enter your email or mobile number and password." });
     }
 
     const normalizedIdentifier = String(identifier).includes("@")
@@ -146,7 +147,7 @@ exports.login = async (req, res) => {
     });
 
     if (!user) {
-      return res.status(400).json({ message: "Invalid credentials" });
+      return res.status(400).json({ message: "Incorrect email, mobile number, or password." });
     }
 
     if (user.isBlocked) {
@@ -160,7 +161,7 @@ exports.login = async (req, res) => {
     const isMatch = await bcrypt.compare(password, user.password);
 
     if (!isMatch) {
-      return res.status(400).json({ message: "Invalid credentials" });
+      return res.status(400).json({ message: "Incorrect email, mobile number, or password." });
     }
 
     const token = jwt.sign(
@@ -169,16 +170,17 @@ exports.login = async (req, res) => {
         role: user.role
       },
       process.env.JWT_SECRET,
-      { expiresIn: "1h" }
+      { expiresIn: "7d" }
     );
 
     res.json({
-      message: "Login successful",
+      message: "Signed in successfully",
       token,
       user: {
         _id: user._id,
         name: user.name,
         email: user.email,
+        phone: user.phone,
         role: user.role
       }
     });

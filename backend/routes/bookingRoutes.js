@@ -12,7 +12,7 @@ router.post("/bookings", auth, async (req, res) => {
     const { serviceId, location, address, date, time, paymentMethod } = req.body;
 
     if (!serviceId || !date || !time) {
-      return res.status(400).json({ message: "serviceId, date and time are required" });
+      return res.status(400).json({ message: "Please choose a service, date, and time slot." });
     }
 
     const service = await Service.findById(serviceId);
@@ -139,27 +139,39 @@ router.patch("/bookings/:id/review", auth, async (req, res) => {
   }
 });
 
-// Temporary helper route to quickly test status flow on local setup.
-// TODO: Move to technician/admin route with proper role checks.
+// Update booking status (customers may cancel their own booking; staff/admin may update any status).
 router.patch("/bookings/:id/status", auth, async (req, res) => {
   try {
     const { status } = req.body;
     const allowed = ["pending", "assigned", "completed", "cancelled"];
     if (!allowed.includes(status)) {
-      return res.status(400).json({ message: "Invalid status value" });
+      return res.status(400).json({ message: "Please select a valid booking status." });
     }
 
     const booking = await Booking.findById(req.params.id);
     if (!booking) {
-      return res.status(404).json({ message: "Booking not found" });
+      return res.status(404).json({ message: "Booking not found." });
+    }
+
+    const isStaff = req.user.role === "admin" || req.user.role === "support";
+    if (!isStaff) {
+      if (String(booking.user) !== String(req.user.id)) {
+        return res.status(403).json({ message: "You can only update your own bookings." });
+      }
+      if (status !== "cancelled") {
+        return res.status(403).json({ message: "Customers can only cancel pending bookings." });
+      }
+      if (booking.status !== "pending") {
+        return res.status(400).json({ message: "Only pending bookings can be cancelled online. Please call support for help." });
+      }
     }
 
     booking.status = status;
     await booking.save();
-    res.json({ message: "Status updated", booking });
+    res.json({ message: "Booking status updated.", booking });
   } catch (err) {
     console.error("Status update error:", err.message);
-    res.status(500).json({ message: "Unable to update booking status" });
+    res.status(500).json({ message: "Unable to update booking status right now." });
   }
 });
 

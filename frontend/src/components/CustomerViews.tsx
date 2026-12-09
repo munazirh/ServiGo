@@ -89,6 +89,8 @@ export function CustomerHome({
   products,
   bookings,
   loadingServices,
+  slowLoad = false,
+  catalogError = "",
   activeCategory: controlledCategory,
   onCategoryChange,
   brandsOpen: controlledBrandsOpen,
@@ -103,6 +105,8 @@ export function CustomerHome({
   products: ProductItem[];
   bookings: BookingItem[];
   loadingServices: boolean;
+  slowLoad?: boolean;
+  catalogError?: string;
   activeCategory?: string;
   onCategoryChange?: (catId: string) => void;
   brandsOpen?: boolean;
@@ -118,11 +122,36 @@ export function CustomerHome({
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const [localCategory, setLocalCategory] = useState("all");
   const [localBrandsOpen, setLocalBrandsOpen] = useState(false);
-  const [showAllServices, setShowAllServices] = useState(false);
   const [brandQuery, setBrandQuery] = useState("");
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
   const catalogRef = useRef<HTMLElement>(null);
   const brandsTitleId = useId();
+
+  const handleCopyOffer = async (code: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = code;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand("copy");
+        document.body.removeChild(area);
+      }
+    } catch {
+      // Clipboard API may be blocked in non-secure contexts; still show confirmation
+    }
+    setCopiedCode(code);
+    onNotify(`Offer code ${code} copied!`);
+    window.setTimeout(() => {
+      setCopiedCode((prev) => (prev === code ? null : prev));
+    }, 2500);
+  };
 
   useEffect(() => {
     if (query) return;
@@ -231,10 +260,10 @@ export function CustomerHome({
       setSeeding(true);
       await seedServices();
       await onRefreshServices();
-      onNotify("Starter services added!");
+      onNotify("Popular services are now available!");
     } catch (err) {
       onNotify(
-        err instanceof Error ? err.message : "Could not seed services",
+        err instanceof Error ? err.message : "Could not load popular services right now.",
         true
       );
     } finally {
@@ -244,7 +273,6 @@ export function CustomerHome({
 
   const selectAndScrollToCategory = (catId: string) => {
     setActiveCategory(catId);
-    setShowAllServices(false);
     window.requestAnimationFrame(() => {
       catalogRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
@@ -374,7 +402,7 @@ export function CustomerHome({
               <CatalogSkeletonGrid count={2} />
             ) : instantSearchResults.length === 0 ? (
               <div className="empty-mini">
-                No related services found for "{query.trim()}". Try AC, Fridge, Gas, Washer or RO.
+                We couldn't find a match for "{query.trim()}". Try AC, Fridge, Gas, Washer, or RO.
               </div>
             ) : (
               <div className="services-catalog-grid">
@@ -472,7 +500,7 @@ export function CustomerHome({
         </div>
         {categoryCards.length === 0 && (
           <div className="empty-mini">
-            No services match "{query}". Try another keyword.
+            We couldn't find a category matching "{query}". Try another keyword.
           </div>
         )}
       </section>
@@ -483,7 +511,7 @@ export function CustomerHome({
             <span className="kicker">
               {activeCategoryPreset
                 ? `${activeCategoryPreset.name.toUpperCase()} SERVICES`
-                : "LIVE CATALOG"}
+                : "ALL SERVICES"}
             </span>
             <h3>
               {activeCategoryPreset
@@ -504,7 +532,6 @@ export function CustomerHome({
             className={activeCategory === "all" ? "active" : ""}
             onClick={() => {
               setActiveCategory("all");
-              setShowAllServices(false);
             }}
           >
             All
@@ -518,7 +545,6 @@ export function CustomerHome({
               className={activeCategory === cat.id ? "active" : ""}
               onClick={() => {
                 setActiveCategory(cat.id);
-                setShowAllServices(false);
               }}
             >
               {cat.name}
@@ -527,15 +553,34 @@ export function CustomerHome({
         </div>
 
         {loadingServices ? (
-          <CatalogSkeletonGrid count={4} />
+          <>
+            {slowLoad && (
+              <div className="cold-start-banner" role="status" aria-live="polite">
+                <InlineSpinner size={15} />
+                <span>Waking up ServiGo servers · Finding nearby experts...</span>
+              </div>
+            )}
+            <CatalogSkeletonGrid count={4} />
+          </>
+        ) : catalogError && services.length === 0 ? (
+          <div className="empty-mini">
+            <p style={{ marginTop: 0 }}>{catalogError}</p>
+            <button
+              type="button"
+              className="primary-pill-btn"
+              onClick={() => onRefreshServices()}
+            >
+              Try again
+            </button>
+          </div>
         ) : filteredServices.length === 0 ? (
           <div className="empty-mini">
             <p style={{ marginTop: 0 }}>
               {services.length === 0
-                ? "No services in database yet."
-                : "No services found in this filter."}
+                ? "No services are listed in your area yet."
+                : "No services are currently listed under this appliance category."}
             </p>
-            {services.length === 0 && (
+            {services.length === 0 ? (
               <button
                 type="button"
                 className="primary-pill-btn"
@@ -544,12 +589,33 @@ export function CustomerHome({
               >
                 {seeding ? (
                   <>
-                    <InlineSpinner /> Loading...
+                    <InlineSpinner /> Loading services...
                   </>
                 ) : (
-                  "Load starter services"
+                  "Show popular services"
                 )}
               </button>
+            ) : (
+              <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+                {activeCategory !== "all" && (
+                  <button
+                    type="button"
+                    className="primary-pill-btn"
+                    onClick={() => setActiveCategory("all")}
+                  >
+                    View all available services
+                  </button>
+                )}
+                {query.trim() && (
+                  <button
+                    type="button"
+                    className="secondary-pill-btn"
+                    onClick={() => setQuery("")}
+                  >
+                    Clear search
+                  </button>
+                )}
+              </div>
             )}
           </div>
         ) : activeCategory === "all" && !query.trim() ? (
@@ -585,25 +651,27 @@ export function CustomerHome({
             <h3>Offers for you</h3>
           </div>
         </div>
-        <div className="offer-row">
-          {OFFERS.map((offer) => (
-            <article className={`offer-card ${offer.tone}`} key={offer.code}>
-              <span>{offer.label}</span>
-              <h4>{offer.title}</h4>
-              <p>
-                Use code <b>{offer.code}</b>
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(offer.code);
-                  onNotify(`Copied offer code ${offer.code}`);
-                }}
-              >
-                COPY
-              </button>
-            </article>
-          ))}
+        <div className="offer-row offer-grid">
+          {OFFERS.map((offer) => {
+            const isCopied = copiedCode === offer.code;
+            return (
+              <article className={`offer-card ${offer.tone}`} key={offer.code}>
+                <span>{offer.label}</span>
+                <h4>{offer.title}</h4>
+                <p>
+                  Use code <b>{offer.code}</b>
+                </p>
+                <button
+                  type="button"
+                  className={isCopied ? "copied" : ""}
+                  aria-label={isCopied ? `Copied ${offer.code}` : `Copy offer code ${offer.code}`}
+                  onClick={() => handleCopyOffer(offer.code)}
+                >
+                  {isCopied ? "COPIED ✓" : "COPY"}
+                </button>
+              </article>
+            );
+          })}
         </div>
       </section>
 
@@ -670,8 +738,8 @@ export function CustomerHome({
           </button>
         ) : (
           <div className="empty-mini">
-            No active repair right now. Book a service anytime and track it live
-            here.
+            No upcoming visits scheduled. Book a service anytime and track your
+            expert right here.
           </div>
         )}
       </section>
@@ -684,7 +752,7 @@ export function CustomerHome({
               <h3>Spares & accessories</h3>
             </div>
           </div>
-          <div className="offer-row">
+          <div className="offer-row is-carousel">
             {products.slice(0, 8).map((prod) => (
               <article
                 className="offer-card"
@@ -1372,14 +1440,14 @@ export function CustomerTicketsPage({
       setDescription("");
       setShowComposer(false);
       await onRefresh();
-      onNotify("Support ticket created!");
+      onNotify("Support request sent! Our team will get back to you shortly.");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not create ticket";
+      const msg = err instanceof Error ? err.message : "Could not send support request";
       if (msg.toLowerCase().includes("technician only")) {
         setApiRestricted(true);
         setShowComposer(false);
         onNotify(
-          "Ticket endpoint is blocked by backend technician middleware; please call support helpline directly.",
+          "Online support is temporarily unavailable. Call +91 79705 03756 for instant help.",
           true
         );
       } else {
@@ -1429,12 +1497,10 @@ export function CustomerTicketsPage({
           style={{ background: "#fff8eb", borderColor: "#f3d59c", marginBottom: 12 }}
         >
           <b style={{ fontSize: 12, color: "#8e5b14" }}>
-            Direct phone support active
+            Direct phone support available
           </b>
           <small style={{ color: "#7a5b2b" }}>
-            Note: In the existing backend (`backend/index.js`), `technicianRoutes`
-            is mounted before `ticketRoutes`, which blocks customer ticket API
-            calls (`403`). Use the helpline button above to reach support immediately.
+            Online ticket creation is temporarily unavailable. Use the call button above to reach our care team immediately.
           </small>
         </div>
       )}

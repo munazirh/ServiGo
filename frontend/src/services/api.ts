@@ -23,11 +23,25 @@ function normalizeApiBase(value: string): string {
   return trimmed;
 }
 
-const rawBase =
-  import.meta.env.VITE_API_URL ||
-  import.meta.env.REACT_APP_API_URL ||
-  (typeof __SERVIGO_API_URL__ !== "undefined" ? __SERVIGO_API_URL__ : "") ||
-  "/api";
+const PRODUCTION_API_FALLBACK = "https://servigo-j26l.onrender.com/api";
+
+function resolveDefaultApiBase(): string {
+  const configured =
+    import.meta.env.VITE_API_URL ||
+    import.meta.env.REACT_APP_API_URL ||
+    (typeof __SERVIGO_API_URL__ !== "undefined" ? __SERVIGO_API_URL__ : "");
+  if (configured) return configured;
+
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname.toLowerCase();
+    if (host === "servigo.me" || host === "www.servigo.me") {
+      return PRODUCTION_API_FALLBACK;
+    }
+  }
+  return "/api";
+}
+
+const rawBase = resolveDefaultApiBase();
 
 export const API_BASE_URL = normalizeApiBase(rawBase);
 const API_ORIGIN = API_BASE_URL.startsWith("http")
@@ -73,20 +87,20 @@ function getEndpointActionLabel(endpoint: string, method: string): string {
   if (endpoint.includes("login")) return "Signing you in safely";
   if (endpoint.includes("register")) return "Creating your account";
   if (endpoint.includes("booking")) {
-    return upper === "GET" ? "Syncing service bookings" : "Updating your booking";
+    return upper === "GET" ? "Checking your bookings" : "Confirming your booking";
   }
   if (endpoint.includes("ticket")) {
-    return upper === "GET" ? "Loading support tickets" : "Submitting support request";
+    return upper === "GET" ? "Loading your requests" : "Sending your request";
   }
   if (endpoint.includes("services")) {
-    return upper === "GET" ? "Loading live service catalog" : "Updating service catalog";
+    return upper === "GET" ? "Finding services near you" : "Updating services";
   }
-  if (endpoint.includes("upload")) return "Uploading image";
+  if (endpoint.includes("upload")) return "Uploading photo";
   if (endpoint.includes("provider") || endpoint.includes("technician")) {
-    return "Syncing specialist workspace";
+    return "Updating your schedule";
   }
-  if (endpoint.includes("analytics")) return "Crunching live metrics";
-  return upper === "GET" ? "Syncing with ServiGo" : "Saving changes";
+  if (endpoint.includes("analytics")) return "Loading business summary";
+  return upper === "GET" ? "Connecting to ServiGo" : "Saving your changes";
 }
 
 export function registerUnauthorizedHandler(handler: () => void) {
@@ -98,6 +112,9 @@ export function resolveMediaUrl(url?: string): string {
   if (url.startsWith("http://localhost:5000/uploads/")) {
     const rel = url.replace("http://localhost:5000", "");
     return API_ORIGIN ? `${API_ORIGIN}${rel}` : rel;
+  }
+  if (/^http:\/\/[^/]+\.onrender\.com\/uploads\//i.test(url)) {
+    return url.replace(/^http:\/\//i, "https://");
   }
   if (url.startsWith("/uploads/") && API_ORIGIN) {
     return `${API_ORIGIN}${url}`;
@@ -111,11 +128,26 @@ interface RequestOptions {
   auth?: boolean;
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 25000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export async function apiRequest<T>(
   endpoint: string,
   { method = "GET", body, auth = false }: RequestOptions = {}
 ): Promise<T> {
-  const isMutation = method.toUpperCase() !== "GET";
+  const upperMethod = method.toUpperCase();
+  const isMutation = upperMethod !== "GET";
   activeRequestsCount += 1;
   if (isMutation) {
     activeMutationsCount += 1;
@@ -124,6 +156,13 @@ export async function apiRequest<T>(
     currentActivityLabel = getEndpointActionLabel(endpoint, method);
   }
   emitActivity();
+
+  const slowTimer = window.setTimeout(() => {
+    if (activeRequestsCount > 0) {
+      currentActivityLabel = "Waking up ServiGo servers · Almost ready";
+      emitActivity();
+    }
+  }, 2800);
 
   try {
     const headers: Record<string, string> = {
@@ -137,11 +176,43 @@ export async function apiRequest<T>(
       }
     }
 
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-      method,
+    const requestInit: RequestInit = {
+      method: upperMethod,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
+    };
+
+    const url = `${API_BASE_URL}${endpoint}`;
+    const maxAttempts = isMutation ? 1 : 2;
+    let response: Response | null = null;
+    let lastError: unknown = null;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        response = await fetchWithTimeout(url, requestInit, 25000);
+        if (!isMutation && [502, 503, 504].includes(response.status) && attempt < maxAttempts) {
+          await new Promise((r) => window.setTimeout(r, 1200));
+          continue;
+        }
+        break;
+      } catch (err) {
+        lastError = err;
+        if (attempt < maxAttempts) {
+          await new Promise((r) => window.setTimeout(r, 1200));
+          continue;
+        }
+      }
+    }
+
+    if (!response) {
+      const isTimeout =
+        lastError instanceof DOMException && lastError.name === "AbortError";
+      throw new Error(
+        isTimeout
+          ? "ServiGo is taking a little longer to wake up. Please tap Retry in a moment."
+          : "Unable to reach ServiGo right now. Please check your connection and try again."
+      );
+    }
 
     const payload = await response.json().catch(() => ({}));
 
@@ -152,19 +223,21 @@ export async function apiRequest<T>(
 
     if (!response.ok) {
       if (response.status === 405 && API_BASE_URL === "/api") {
+        console.error("Production API URL missing: received 405 on /api", endpoint);
         throw new Error(
-          "API URL not configured for production host (405). Set VITE_API_URL or REACT_APP_API_URL in Vercel Environment Variables and redeploy."
+          "We're having trouble connecting to ServiGo right now. Please try again in a moment."
         );
       }
       const msg =
         (payload as { message?: string; error?: string }).message ||
         (payload as { error?: string }).error ||
-        `Request failed (${response.status})`;
+        "Something went wrong. Please try again.";
       throw new Error(msg);
     }
 
     return payload as T;
   } finally {
+    window.clearTimeout(slowTimer);
     activeRequestsCount = Math.max(0, activeRequestsCount - 1);
     if (isMutation) {
       activeMutationsCount = Math.max(0, activeMutationsCount - 1);

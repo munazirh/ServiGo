@@ -59,8 +59,11 @@ router.post("/upload", auth, staff, upload.single("image"), async (req, res) => 
       return res.status(400).json({ message: "No image file uploaded" });
     }
     
-    // Return the full file URL that can be stored in the database
-    const baseUrl = `${req.protocol}://${req.get("host")}`;
+    // Return HTTPS URL on production hosts (Render proxy) so images never trigger mixed-content blocks
+    const host = req.get("host") || "";
+    const isLocalHost = host.includes("localhost") || host.includes("127.0.0.1");
+    const proto = isLocalHost ? req.protocol : "https";
+    const baseUrl = `${proto}://${host}`;
     const imageUrl = `${baseUrl}/uploads/${req.file.filename}`;
     res.json({ 
       message: "Image uploaded successfully",
@@ -143,8 +146,11 @@ router.post("/services", async (req, res) => {
   try {
     const { name, description, category, price, etaMinutes, image } = req.body;
 
-    if (!name || !description || !category || price === undefined) {
-      return res.status(400).json({ message: "name, description, category and price are required" });
+    if (!name || !description || !category || price === undefined || price === null || price === "") {
+      return res.status(400).json({ message: "Please fill in the service name, description, category, and price." });
+    }
+    if (Number.isNaN(Number(price)) || Number(price) < 0) {
+      return res.status(400).json({ message: "Please enter a valid price of ₹0 or more." });
     }
 
     const service = await Service.create({
@@ -279,7 +285,8 @@ router.patch("/bookings/:id/status", async (req, res) => {
     // Send email and SMS notifications for status changes
     if (booking.user) {
       if (status === "completed" && previousStatus !== "completed") {
-        const ratingUrl = `${process.env.FRONTEND_URL || "http://localhost:3000"}/dashboard?rating=${booking._id}`;
+        const frontendBase = (process.env.FRONTEND_URL || "https://servigo.me").replace(/\/+$/, "");
+        const ratingUrl = `${frontendBase}/bookings?rating=${booking._id}`;
         sendBookingCompleted({
           customerEmail: booking.user.email,
           customerName: booking.user.name,

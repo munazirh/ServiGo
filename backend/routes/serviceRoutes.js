@@ -11,7 +11,7 @@ router.get("/services", async (req, res) => {
     const query = { isActive: true };
     if (category && category !== "all") query.category = String(category).toLowerCase();
 
-    const services = await Service.find(query).sort({ createdAt: -1, name: 1 });
+    const services = await Service.find(query).sort({ createdAt: -1, name: 1 }).lean();
     res.json(services);
   } catch (err) {
     console.error("Service list error:", err.message);

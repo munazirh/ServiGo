@@ -46,7 +46,6 @@ import type {
 import { CATEGORY_PRESETS, getInitials } from "./utils/catalog";
 import {
   clearAuthSession,
-  getLoginSeen,
   getStoredSession,
   markLoginSeen,
 } from "./utils/session";
@@ -451,11 +450,58 @@ function BottomNav({
   );
 }
 
+function getInitialTabForRole(role: Role): string {
+  if (typeof window === "undefined") return "Home";
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
+  if (role === "customer") {
+    if (path === "/bookings") return "Bookings";
+    if (path === "/support") return "Support";
+    if (path === "/account") return "Account";
+    return "Home";
+  }
+  if (role === "technician") {
+    if (path === "/jobs") return "Jobs";
+    if (path === "/earnings") return "Earnings";
+    if (path === "/profile") return "Profile";
+    return "Overview";
+  }
+  if (role === "support") {
+    if (path === "/inbox") return "Inbox";
+    if (path === "/tools") return "Tools";
+    if (path === "/profile") return "Profile";
+    return "Overview";
+  }
+  if (path === "/manage") return "Manage";
+  if (path === "/reports") return "Reports";
+  if (path === "/account") return "Account";
+  return "Overview";
+}
+
+function getPathForTab(role: Role, tab: string): string {
+  if (tab === "Home" || tab === "Overview") return "/";
+  const slug = tab.toLowerCase().replace(/\s+/g, "-");
+  if (role === "customer" && ["bookings", "support", "account"].includes(slug)) {
+    return `/${slug}`;
+  }
+  if (role === "technician" && ["jobs", "earnings", "profile"].includes(slug)) {
+    return `/${slug}`;
+  }
+  if (role === "support" && ["inbox", "tools", "profile"].includes(slug)) {
+    return `/${slug}`;
+  }
+  if (role === "admin" && ["manage", "reports", "account"].includes(slug)) {
+    return `/${slug}`;
+  }
+  return "/";
+}
+
 export default function App() {
   const [session, setSession] = useState<SessionState | null>(() =>
     getStoredSession()
   );
-  const [tab, setTab] = useState("Home");
+  const [tab, setTab] = useState(() =>
+    getInitialTabForRole(getStoredSession()?.role || "customer")
+  );
   const [manageModule, setManageModule] = useState<string | undefined>(
     undefined
   );
@@ -463,13 +509,13 @@ export default function App() {
     open: boolean;
     idOrCat?: string;
   }>({ open: false });
-  const [loginOpen, setLoginOpen] = useState(
-    () => !getStoredSession() && !getLoginSeen()
-  );
+  const [loginOpen, setLoginOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [brandsOpen, setBrandsOpen] = useState(false);
+  const [slowLoad, setSlowLoad] = useState(false);
+  const [catalogError, setCatalogError] = useState("");
   const [apiActivity, setApiActivity] = useState<ApiActivitySnapshot>({
     activeRequests: 0,
     activeMutations: 0,
@@ -545,8 +591,10 @@ export default function App() {
   }, [notify]);
 
   const loadPublicCatalog = useCallback(async () => {
+    const slowTimer = window.setTimeout(() => setSlowLoad(true), 2500);
     try {
       setLoadingServices(true);
+      setCatalogError("");
       const [srvList, prodList] = await Promise.all([
         fetchServices("all"),
         fetchProducts().catch(() => []),
@@ -554,11 +602,15 @@ export default function App() {
       setServices(Array.isArray(srvList) ? srvList : []);
       setProducts(Array.isArray(prodList) ? prodList : []);
     } catch (err) {
-      notify(
-        err instanceof Error ? err.message : "Could not load services",
-        true
-      );
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Unable to load services right now. Please tap Retry.";
+      setCatalogError(msg);
+      notify(msg, true);
     } finally {
+      window.clearTimeout(slowTimer);
+      setSlowLoad(false);
       setLoadingServices(false);
     }
   }, [notify]);
@@ -566,33 +618,21 @@ export default function App() {
   const loadRoleData = useCallback(async () => {
     if (!session) return;
 
-    // Note: in backend/index.js, technicianRoutes mounts `router.use(auth, technician)` on `/api`
-    // before notificationRoutes and ticketRoutes, so non-technicians receive 403 on those endpoints.
-    if (session.role === "technician") {
-      fetchMyNotifications()
-        .then((list) => setNotifications(Array.isArray(list) ? list : []))
-        .catch(() => setNotifications([]));
-    } else {
-      setNotifications([]);
-    }
+    fetchMyNotifications()
+      .then((list) => setNotifications(Array.isArray(list) ? list : []))
+      .catch(() => setNotifications([]));
 
     if (session.role === "customer") {
       try {
         setLoadingBookings(true);
         setLoadingTickets(true);
-        const myBk = await fetchMyBookings().catch(() => []);
+        const [myBk, myTk] = await Promise.all([
+          fetchMyBookings().catch(() => []),
+          fetchMyTickets().catch(() => []),
+        ]);
         setBookings(Array.isArray(myBk) ? myBk : []);
-        try {
-          const myTk = await fetchMyTickets();
-          setTickets(Array.isArray(myTk) ? myTk : []);
-          setTicketApiBlocked(false);
-        } catch (tkErr) {
-          const msg = tkErr instanceof Error ? tkErr.message : "";
-          if (msg.toLowerCase().includes("technician only")) {
-            setTicketApiBlocked(true);
-          }
-          setTickets([]);
-        }
+        setTickets(Array.isArray(myTk) ? myTk : []);
+        setTicketApiBlocked(false);
       } finally {
         setLoadingBookings(false);
         setLoadingTickets(false);
@@ -610,7 +650,7 @@ export default function App() {
         setTechError(
           err instanceof Error
             ? err.message
-            : "Unable to load technician dashboard"
+            : "Unable to load your technician dashboard right now."
         );
       } finally {
         setTechLoading(false);
@@ -624,6 +664,9 @@ export default function App() {
         fetchAdminServices().then((d) => setStaffServices(d || [])),
         fetchAdminProviders().then((d) => setStaffProviders(d || [])),
         fetchAdminUsers("all").then((d) => setStaffUsers(d || [])),
+        fetchAllTickets()
+          .then((d) => setAdminTickets(d.tickets || []))
+          .catch(() => setAdminTickets([])),
         fetchProducts()
           .then((d) => setProducts(d || []))
           .catch(() => {}),
@@ -633,10 +676,7 @@ export default function App() {
         promises.push(
           fetchAdminAnalytics()
             .then((d) => setAnalytics(d))
-            .catch(() => {}),
-          fetchAllTickets()
-            .then((d) => setAdminTickets(d.tickets || []))
-            .catch(() => setAdminTickets([]))
+            .catch(() => {})
         );
       }
 
@@ -653,8 +693,20 @@ export default function App() {
   }, [loadRoleData]);
 
   useEffect(() => {
+    const nextPath = getPathForTab(role, tab);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState(null, "", nextPath);
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [role, tab]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setTab(getInitialTabForRole(role));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [role]);
 
   const authenticate = (nextSession: SessionState) => {
     setSession(nextSession);
@@ -771,6 +823,8 @@ export default function App() {
           products={products}
           bookings={bookings}
           loadingServices={loadingServices}
+          slowLoad={slowLoad}
+          catalogError={catalogError}
           activeCategory={selectedCategory}
           onCategoryChange={setSelectedCategory}
           brandsOpen={brandsOpen}
@@ -848,7 +902,7 @@ export default function App() {
             role={role}
             user={session?.user || null}
             onOpenNotifications={() => setNotifOpen(true)}
-            onOpenSupport={() => openModule("Caller booking")}
+            onOpenSupport={() => openModule("Phone Booking")}
             onLogout={logout}
             onNotify={notify}
           />
@@ -920,8 +974,7 @@ export default function App() {
     );
   };
 
-  const showBlockingLoader =
-    apiActivity.activeMutations > 0 || (loadingServices && services.length === 0);
+  const showBlockingLoader = apiActivity.activeMutations > 0;
 
   return (
     <div className={`app-shell role-${role}`}>
@@ -1051,7 +1104,7 @@ export default function App() {
       />
       <ScreenLoaderOverlay
         open={showBlockingLoader}
-        label="Loading..."
+        label={apiActivity.activeLabel || "Please wait..."}
       />
     </div>
   );

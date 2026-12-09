@@ -76,6 +76,7 @@ export default function BookingSheet({
 
   const [submitting, setSubmitting] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [copiedUpi, setCopiedUpi] = useState(false);
   const [error, setError] = useState("");
   const [createdBooking, setCreatedBooking] = useState<BookingItem | null>(null);
 
@@ -208,9 +209,9 @@ export default function BookingSheet({
       setError("");
       await seedServices();
       await onServicesUpdated?.();
-      onNotify?.("Sample services loaded!");
+      onNotify?.("Popular services are now available!");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load sample services.");
+      setError(err instanceof Error ? err.message : "Could not load popular services right now.");
     } finally {
       setSeeding(false);
     }
@@ -352,14 +353,14 @@ export default function BookingSheet({
             <div className="sheet-body">
               {services.length === 0 ? (
                 <div className="empty-mini">
-                  <p>No active services found in the catalog yet.</p>
+                  <p>No services are available in your area yet.</p>
                   <button
                     type="button"
                     className="primary-pill-btn"
                     onClick={handleSeedDemo}
                     disabled={seeding}
                   >
-                    {seeding ? "Loading..." : "Load starter services"}
+                    {seeding ? "Loading services..." : "Show popular services"}
                   </button>
                 </div>
               ) : (
@@ -596,13 +597,15 @@ export default function BookingSheet({
                   <div style={{ marginTop: 8, display: "flex", justifyContent: "center", gap: 8 }}>
                     <button
                       type="button"
-                      className="secondary-pill-btn"
+                      className={`secondary-pill-btn ${copiedUpi ? "copied" : ""}`}
                       onClick={() => {
                         navigator.clipboard?.writeText("7970503756@upi");
-                        onNotify?.("Copied UPI ID: 7970503756@upi");
+                        setCopiedUpi(true);
+                        onNotify?.("UPI ID copied: 7970503756@upi");
+                        window.setTimeout(() => setCopiedUpi(false), 2500);
                       }}
                     >
-                      Copy UPI ID
+                      {copiedUpi ? "UPI ID copied ✓" : "Copy UPI ID"}
                     </button>
                   </div>
                 </div>

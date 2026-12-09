@@ -6,7 +6,7 @@ const technician = require("../middleware/technician");
 
 const router = express.Router();
 
-router.use(auth, technician);
+router.use("/technician", auth, technician);
 
 // Dashboard summary + active queue.
 router.get("/technician/dashboard", async (req, res) => {

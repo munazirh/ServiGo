@@ -51,41 +51,88 @@ function Metric({
   );
 }
 
+const SPECIALTY_SUGGESTIONS = [
+  "AC Repair",
+  "AC Servicing",
+  "Fridge Repair",
+  "Washing Machine",
+  "Geyser",
+  "Microwave",
+  "Television",
+  "RO Purifier",
+  "Kitchen Chimney",
+];
+
 function JobActionButtons({
   job,
   busyId,
+  confirmRejectId,
+  onAskReject,
+  onCancelReject,
   onAction,
 }: {
   job: BookingItem;
   busyId: string | null;
+  confirmRejectId: string | null;
+  onAskReject: (bookingId: string) => void;
+  onCancelReject: () => void;
   onAction: (bookingId: string, action: "accept" | "reject" | "complete") => void;
 }) {
   const isBusy = busyId === job._id;
+  const isAccepted = job.technicianAction === "accepted";
+
+  if (confirmRejectId === job._id) {
+    return (
+      <div className="confirm-reject-bar" role="alert">
+        <span>Decline this job and return it to the queue?</span>
+        <div>
+          <button
+            type="button"
+            className="secondary-pill-btn"
+            disabled={isBusy}
+            onClick={onCancelReject}
+          >
+            Keep job
+          </button>
+          <button
+            type="button"
+            className="danger-pill-btn"
+            disabled={isBusy}
+            onClick={() => onAction(job._id, "reject")}
+          >
+            {isBusy ? <InlineSpinner size={12} /> : "Yes, decline"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="tech-job-actions-grid">
       <button
         type="button"
         className="accept"
-        disabled={isBusy || job.technicianAction === "accepted"}
+        disabled={isBusy || isAccepted}
         onClick={() => onAction(job._id, "accept")}
       >
-        {job.technicianAction === "accepted" ? "Accepted" : "Accept"}
+        {isAccepted ? "Accepted ✓" : "Accept job"}
       </button>
       <button
         type="button"
         className="reject"
         disabled={isBusy}
-        onClick={() => onAction(job._id, "reject")}
+        onClick={() => onAskReject(job._id)}
       >
-        Reject
+        Decline
       </button>
       <button
         type="button"
         className="complete"
-        disabled={isBusy}
+        disabled={isBusy || !isAccepted}
+        title={!isAccepted ? "Accept the job before marking it complete" : "Mark job complete"}
         onClick={() => onAction(job._id, "complete")}
       >
-        {isBusy ? <InlineSpinner size={12} /> : "Complete"}
+        {isBusy ? <InlineSpinner size={12} /> : isAccepted ? "Mark complete" : "Accept first"}
       </button>
     </div>
   );
@@ -105,6 +152,7 @@ export function TechnicianPortal({
   onNotify: (msg: string, isError?: boolean) => void;
 }) {
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
   const [togglingAvail, setTogglingAvail] = useState(false);
 
   const activeJobs = data?.assignedJobs || [];
@@ -123,6 +171,7 @@ export function TechnicianPortal({
   ) => {
     try {
       setBusyId(bookingId);
+      setConfirmRejectId(null);
       await updateTechnicianBookingAction(bookingId, action);
       await onRefresh();
       onNotify(
@@ -166,7 +215,7 @@ export function TechnicianPortal({
   if (loading && !data) {
     return (
       <section className="page-section">
-        <PortalLoader label="Loading..." compact />
+        <PortalLoader label="Loading your jobs..." compact />
       </section>
     );
   }
@@ -314,22 +363,35 @@ export function TechnicianPortal({
                 )}
               </div>
 
-              {nextJob.address?.googleMapsLink && (
-                <div style={{ marginBottom: 10 }}>
+              <div className="action-row-inline" style={{ marginBottom: 10 }}>
+                {nextJob.address?.googleMapsLink && (
                   <a
                     href={nextJob.address.googleMapsLink}
                     target="_blank"
                     rel="noreferrer"
                     className="secondary-pill-btn"
                   >
-                    <Icon name="location" size={14} /> Open in Google Maps
+                    <Icon name="location" size={14} /> Open in Maps
                   </a>
-                </div>
-              )}
+                )}
+                <button
+                  type="button"
+                  className="secondary-pill-btn"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(nextJob.location);
+                    onNotify("Customer address copied!");
+                  }}
+                >
+                  Copy address
+                </button>
+              </div>
 
               <JobActionButtons
                 job={nextJob}
                 busyId={busyId}
+                confirmRejectId={confirmRejectId}
+                onAskReject={setConfirmRejectId}
+                onCancelReject={() => setConfirmRejectId(null)}
                 onAction={handleAction}
               />
             </div>
@@ -372,6 +434,9 @@ export function TechnicianPortal({
               <JobActionButtons
                 job={job}
                 busyId={busyId}
+                confirmRejectId={confirmRejectId}
+                onAskReject={setConfirmRejectId}
+                onCancelReject={() => setConfirmRejectId(null)}
                 onAction={handleAction}
               />
             </article>
@@ -393,6 +458,7 @@ export function TechnicianJobsWorkspace({
 }) {
   const [subTab, setSubTab] = useState<"active" | "history" | "skills">("active");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
   const [skillsText, setSkillsText] = useState(
     (data?.profile?.skills || []).join(", ")
   );
@@ -415,12 +481,19 @@ export function TechnicianJobsWorkspace({
   ) => {
     try {
       setBusyId(bookingId);
+      setConfirmRejectId(null);
       await updateTechnicianBookingAction(bookingId, action);
       await onRefresh();
-      onNotify(`Job ${action}ed successfully.`);
+      onNotify(
+        action === "complete"
+          ? "Job marked completed!"
+          : action === "accept"
+          ? "Job accepted!"
+          : "Job declined and returned to queue."
+      );
     } catch (err) {
       onNotify(
-        err instanceof Error ? err.message : "Failed to update job",
+        err instanceof Error ? err.message : "Could not update this job.",
         true
       );
     } finally {
@@ -428,7 +501,19 @@ export function TechnicianJobsWorkspace({
     }
   };
 
-  const saveSkills = async (e: React.FormEvent) => {
+  const toggleSuggestedSkill = (skill: string) => {
+    const list = skillsText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = list.some((s) => s.toLowerCase() === skill.toLowerCase());
+    const next = exists
+      ? list.filter((s) => s.toLowerCase() !== skill.toLowerCase())
+      : [...list, skill];
+    setSkillsText(next.join(", "));
+  };
+
+  const savePreferences = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       setSavingPrefs(true);
@@ -436,28 +521,15 @@ export function TechnicianJobsWorkspace({
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
-      await updateTechnicianSkills(skills);
+      await Promise.all([
+        updateTechnicianSkills(skills),
+        updateTechnicianAvailability(availability),
+      ]);
       await onRefresh();
-      onNotify("Skills updated.");
+      onNotify("Specialties and weekly schedule saved!");
     } catch (err) {
       onNotify(
-        err instanceof Error ? err.message : "Could not save skills",
-        true
-      );
-    } finally {
-      setSavingPrefs(false);
-    }
-  };
-
-  const saveAvail = async () => {
-    try {
-      setSavingPrefs(true);
-      await updateTechnicianAvailability(availability);
-      await onRefresh();
-      onNotify("Weekly availability updated.");
-    } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : "Could not save availability",
+        err instanceof Error ? err.message : "Could not save preferences.",
         true
       );
     } finally {
@@ -526,6 +598,9 @@ export function TechnicianJobsWorkspace({
               <JobActionButtons
                 job={job}
                 busyId={busyId}
+                confirmRejectId={confirmRejectId}
+                onAskReject={setConfirmRejectId}
+                onCancelReject={() => setConfirmRejectId(null)}
                 onAction={handleAction}
               />
             </article>
@@ -559,60 +634,66 @@ export function TechnicianJobsWorkspace({
         ))}
 
       {subTab === "skills" && (
-        <>
-          <form className="inline-form-card" onSubmit={saveSkills}>
-            <h3>Service skills</h3>
-            <label htmlFor="tech-skills-input">
-              Comma-separated skills
-              <input
-                id="tech-skills-input"
-                value={skillsText}
-                onChange={(e) => setSkillsText(e.target.value)}
-                placeholder="AC Repair, Fridge, Geyser"
-              />
-            </label>
-            <button
-              type="submit"
-              className="primary-pill-btn"
-              disabled={savingPrefs}
-            >
-              {savingPrefs ? "Saving..." : "Save skills"}
-            </button>
-          </form>
-
-          <div className="inline-form-card">
-            <h3>Weekly availability</h3>
-            <div className="filter-chips" style={{ flexWrap: "wrap" }}>
-              {WEEKDAYS.map((day) => {
-                const active = Boolean(availability[day]);
-                return (
-                  <button
-                    type="button"
-                    key={day}
-                    className={active ? "active" : ""}
-                    onClick={() =>
-                      setAvailability((prev) => ({
-                        ...prev,
-                        [day]: !prev[day],
-                      }))
-                    }
-                  >
-                    {day.slice(0, 3).toUpperCase()} ·{" "}
-                    {active ? "On" : "Off"}
-                  </button>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              className="primary-pill-btn"
-              disabled={savingPrefs}
-              onClick={saveAvail}
-            >
-              {savingPrefs ? "Saving..." : "Save availability"}
-            </button>
+        <form className="inline-form-card" onSubmit={savePreferences}>
+          <h3>Service specialties</h3>
+          <div className="skill-chip-grid" role="group" aria-label="Quick specialty toggles">
+            {SPECIALTY_SUGGESTIONS.map((item) => {
+              const active = skillsText
+                .split(",")
+                .map((s) => s.trim().toLowerCase())
+                .includes(item.toLowerCase());
+              return (
+                <button
+                  type="button"
+                  key={item}
+                  className={active ? "active" : ""}
+                  onClick={() => toggleSuggestedSkill(item)}
+                >
+                  {active ? "✓ " : "+ "}
+                  {item}
+                </button>
+              );
+            })}
           </div>
-        </>
+          <label htmlFor="tech-skills-input">
+            Your service specialties (separated by commas)
+            <input
+              id="tech-skills-input"
+              value={skillsText}
+              onChange={(e) => setSkillsText(e.target.value)}
+              placeholder="e.g. AC Repair, Fridge, Geyser"
+            />
+          </label>
+
+          <h3 style={{ marginTop: 8 }}>Weekly availability</h3>
+          <div className="filter-chips" style={{ flexWrap: "wrap" }}>
+            {WEEKDAYS.map((day) => {
+              const active = Boolean(availability[day]);
+              return (
+                <button
+                  type="button"
+                  key={day}
+                  className={active ? "active" : ""}
+                  onClick={() =>
+                    setAvailability((prev) => ({
+                      ...prev,
+                      [day]: !prev[day],
+                    }))
+                  }
+                >
+                  {day.slice(0, 3).toUpperCase()} · {active ? "On" : "Off"}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="submit"
+            className="primary-pill-btn"
+            disabled={savingPrefs}
+          >
+            {savingPrefs ? "Saving preferences..." : "Save specialties & schedule"}
+          </button>
+        </form>
       )}
     </section>
   );
@@ -627,24 +708,29 @@ export function TechnicianEarningsPage({
     (j) => j.status === "completed"
   );
   const total = data?.stats?.totalEarnings || 0;
+  const recentJobs = completedJobs.slice(0, 7).reverse();
+  const maxEarned = Math.max(1, ...recentJobs.map((j) => j.price || 0));
+  const chartHeights =
+    recentJobs.length > 0
+      ? recentJobs.map((j) =>
+          Math.max(18, Math.round(((j.price || 0) / maxEarned) * 100))
+        )
+      : [14, 14, 14, 14, 14, 14, 14];
 
   return (
     <section className="page-section finance-page">
       <div className="page-heading">
         <span className="kicker">YOUR MONEY</span>
-        <h2>Earnings & payouts.</h2>
-        <p>Real-time summary of your completed ServiGo jobs.</p>
+        <h2>Earnings &amp; payouts.</h2>
+        <p>Summary of your completed ServiGo visits.</p>
       </div>
 
       <article className="earnings-card">
         <span>TOTAL COMPLETED EARNINGS</span>
-        <h3>
-          ₹{total}
-          <small>.00</small>
-        </h3>
+        <h3>₹{total.toLocaleString("en-IN")}</h3>
         <p>{completedJobs.length} completed services</p>
-        <div className="mini-bars">
-          {[32, 58, 44, 80, 55, 95, 72].map((height, index) => (
+        <div className="mini-bars" aria-hidden="true">
+          {chartHeights.map((height, index) => (
             <i key={index} style={{ height: `${height}%` }} />
           ))}
         </div>
@@ -652,7 +738,7 @@ export function TechnicianEarningsPage({
 
       <div className="payout-stats">
         <div>
-          <span>₹{total}</span>
+          <span>₹{total.toLocaleString("en-IN")}</span>
           <small>Gross earnings</small>
         </div>
         <div>
@@ -661,7 +747,7 @@ export function TechnicianEarningsPage({
         </div>
         <div>
           <span>{data?.stats?.activeJobs || 0}</span>
-          <small>Pending queue</small>
+          <small>Upcoming jobs</small>
         </div>
       </div>
 

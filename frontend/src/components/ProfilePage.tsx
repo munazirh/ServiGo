@@ -550,7 +550,7 @@ export default function ProfilePage({
       <button type="button" className="logout-button" onClick={onLogout}>
         Sign out of ServiGo
       </button>
-      <p className="version">ServiGo Portal · Live Backend Edition</p>
+      <p className="version">ServiGo · Verified Home Care</p>
 
       {panel && (
         <AccountDetailSheet

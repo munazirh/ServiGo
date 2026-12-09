@@ -288,7 +288,7 @@ export function GearSpinner({ size = 86 }: { size?: number }) {
 }
 
 export function PortalLoader({
-  label = "Loading...",
+  label = "Finding nearby experts...",
   compact = false,
 }: {
   label?: string;
@@ -306,7 +306,7 @@ export function PortalLoader({
 
 export function ScreenLoaderOverlay({
   open,
-  label = "Loading...",
+  label = "Please wait...",
 }: {
   open: boolean;
   label?: string;

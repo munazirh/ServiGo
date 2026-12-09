@@ -66,9 +66,11 @@ router.get("/tickets/:id", auth, async (req, res) => {
 });
 
 // Get all tickets (admin/staff only)
-router.get("/tickets-admin/all", auth, admin, async (req, res) => {
+router.get("/tickets-admin/all", auth, staff, async (req, res) => {
   try {
-    const { status, priority, category, page = 1, limit = 20 } = req.query;
+    const { status, priority, category } = req.query;
+    const pageNum = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limitNum = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     
     const query = {};
     if (status) query.status = status;
@@ -79,32 +81,36 @@ router.get("/tickets-admin/all", auth, admin, async (req, res) => {
       .populate('createdBy', 'name email phone')
       .populate('resolvedBy', 'name')
       .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
+      .limit(limitNum)
+      .skip((pageNum - 1) * limitNum);
 
     const count = await Ticket.countDocuments(query);
 
     res.json({
       tickets,
-      totalPages: Math.ceil(count / limit),
-      currentPage: page,
+      totalPages: Math.ceil(count / limitNum),
+      currentPage: pageNum,
       totalTickets: count
     });
   } catch (error) {
     console.error("Fetch all tickets error:", error.message);
-    res.status(500).json({ message: "Unable to fetch tickets" });
+    res.status(500).json({ message: "Unable to load support requests right now." });
   }
 });
 
 // Update ticket status (admin/staff only)
-router.patch("/tickets-admin/:id/status", auth, admin, async (req, res) => {
+router.patch("/tickets-admin/:id/status", auth, staff, async (req, res) => {
   try {
     const { status, resolution } = req.body;
+    const allowedStatuses = ["open", "in_progress", "resolved", "closed"];
+    if (status && !allowedStatuses.includes(status)) {
+      return res.status(400).json({ message: "Please select a valid ticket status." });
+    }
 
     const ticket = await Ticket.findById(req.params.id);
 
     if (!ticket) {
-      return res.status(404).json({ message: "Ticket not found" });
+      return res.status(404).json({ message: "Support request not found." });
     }
 
     ticket.status = status || ticket.status;
@@ -115,15 +121,15 @@ router.patch("/tickets-admin/:id/status", auth, admin, async (req, res) => {
 
     await ticket.save();
 
-    res.json({ message: "Ticket updated successfully", ticket });
+    res.json({ message: "Support request updated.", ticket });
   } catch (error) {
     console.error("Update ticket error:", error.message);
-    res.status(500).json({ message: "Unable to update ticket" });
+    res.status(500).json({ message: "Unable to update support request." });
   }
 });
 
 // Assign ticket to staff (admin/staff only)
-router.patch("/tickets-admin/:id/assign", auth, admin, async (req, res) => {
+router.patch("/tickets-admin/:id/assign", auth, staff, async (req, res) => {
   try {
     const { assignedTo } = req.body;
 

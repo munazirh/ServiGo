@@ -105,6 +105,7 @@ export default function LoginPanel({
   const [phone, setPhone] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [accepted, setAccepted] = useState(true);
+  const [legalDoc, setLegalDoc] = useState<"terms" | "privacy" | null>(null);
 
   // Technician registration extra fields
   const [techCity, setTechCity] = useState("Godda");
@@ -251,7 +252,7 @@ export default function LoginPanel({
       labelledBy={titleId}
       className="center-modal"
     >
-      <main className="login-modal">
+      <div className="login-modal">
         <section className="login-visual">
           <img
             src="/assets/servigo-technician.png"
@@ -267,14 +268,14 @@ export default function LoginPanel({
           </div>
           <div className="login-visual-copy">
             <span>TRUSTED HOME CARE</span>
-            <h1>
+            <p className="login-visual-headline">
               Expert care,
               <br />
               <em>made effortless.</em>
-            </h1>
+            </p>
             <p>
               Book verified appliance experts, track every visit and manage
-              services in one seamless mobile experience.
+              services in one seamless experience.
             </p>
           </div>
           <div className="login-proof">
@@ -318,7 +319,7 @@ export default function LoginPanel({
                 : "SECURE MEMBER ACCESS"}
             </div>
 
-            <h2 id={titleId}>
+            <h2 id={titleId} className="auth-modal-heading">
               {forgot
                 ? "Reset your password."
                 : mode === "register"
@@ -571,14 +572,14 @@ export default function LoginPanel({
                       </div>
                     </div>
                     <div style={{ gridColumn: "1 / -1" }}>
-                      <label htmlFor="reg-skills">Skills (comma separated)</label>
+                      <label htmlFor="reg-skills">Service specialties</label>
                       <div className="auth-field">
                         <input
                           id="reg-skills"
                           name="skills"
                           value={techSkills}
                           onChange={(e) => setTechSkills(e.target.value)}
-                          placeholder="AC Repair, Fridge, Geyser"
+                          placeholder="e.g. AC Repair, Fridge, Geyser"
                         />
                       </div>
                     </div>
@@ -637,20 +638,37 @@ export default function LoginPanel({
                   </small>
                 </div>
 
-                <label className="terms-check">
+                <div className="terms-check">
                   <button
                     type="button"
-                    aria-pressed={accepted}
-                    className={accepted ? "checked" : ""}
+                    role="checkbox"
+                    aria-checked={accepted}
+                    aria-label="Agree to Terms of Service and Privacy Policy"
+                    className={`terms-checkbox-btn ${accepted ? "checked" : ""}`}
                     onClick={() => setAccepted(!accepted)}
                   >
                     {accepted && "✓"}
                   </button>
                   <span>
-                    I agree to the <b>Terms of Service</b> and{" "}
-                    <b>Privacy Policy</b>.
+                    I agree to the{" "}
+                    <button
+                      type="button"
+                      className="terms-link-btn"
+                      onClick={() => setLegalDoc(legalDoc === "terms" ? null : "terms")}
+                    >
+                      Terms of Service
+                    </button>{" "}
+                    and{" "}
+                    <button
+                      type="button"
+                      className="terms-link-btn"
+                      onClick={() => setLegalDoc(legalDoc === "privacy" ? null : "privacy")}
+                    >
+                      Privacy Policy
+                    </button>
+                    .
                   </span>
-                </label>
+                </div>
 
                 {error && <div className="auth-error-premium" role="alert">{error}</div>}
 
@@ -758,15 +776,48 @@ export default function LoginPanel({
               </span>
               <div>
                 <b>Your data stays private</b>
-                <small>Live JWT verification · Encrypted session</small>
+                <small>256-bit encrypted · Your account stays safe</small>
               </div>
             </div>
             <div className="auth-footer">
-              <span>By continuing, you agree to ServiGo's Terms & Privacy Policy.</span>
+              <span>
+                By continuing, you agree to ServiGo&apos;s{" "}
+                <button
+                  type="button"
+                  className="terms-link-btn"
+                  onClick={() => setLegalDoc(legalDoc === "terms" ? null : "terms")}
+                >
+                  Terms
+                </button>{" "}
+                &amp;{" "}
+                <button
+                  type="button"
+                  className="terms-link-btn"
+                  onClick={() => setLegalDoc(legalDoc === "privacy" ? null : "privacy")}
+                >
+                  Privacy Policy
+                </button>
+                .
+              </span>
             </div>
+            {legalDoc && (
+              <div className="policy-box" role="region" aria-label={legalDoc === "terms" ? "Terms of Service" : "Privacy Policy"}>
+                <div>
+                  <b>{legalDoc === "terms" ? "Terms of Service" : "Privacy Policy"}</b>
+                  <button type="button" onClick={() => setLegalDoc(null)} aria-label="Close policy">
+                    Close
+                  </button>
+                </div>
+                <p>
+                  {legalDoc === "terms"
+                    ? "ServiGo connects you with verified appliance experts with upfront pricing and a 30-day service warranty on completed repairs. Cancellations are free before a technician is dispatched."
+                    : "Your phone number, address, and booking details are encrypted and shared only with your assigned ServiGo technician and support team to complete your visit."}
+                </p>
+              </div>
+            )}
           </div>
         </section>
-      </main>
+      </div>
     </NativeDialog>
   );
 }
