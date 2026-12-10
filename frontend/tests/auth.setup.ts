@@ -43,8 +43,8 @@ const ROLES: RoleSpec[] = [
     role: "admin",
     emailEnv: "ROLE_ADMIN_EMAIL",
     passEnv: "ROLE_ADMIN_PASSWORD",
-    expectedHeading: /Control center/i,
-    expectedMarker: /BUSINESS OVERVIEW|Needs your attention/i,
+    expectedHeading: /Operations Overview/i,
+    expectedMarker: /PERFORMANCE PULSE/i,
   },
 ];
 
@@ -78,10 +78,19 @@ for (const spec of ROLES) {
     await page.locator("#login-password").fill(password);
     await page.locator("button.auth-submit").click();
 
-    await expect(page.locator(".topbar h1")).toContainText(spec.expectedHeading, {
+    const headingLoc =
+      spec.role === "admin"
+        ? page.locator("#admin-main-content h1")
+        : page.locator(".topbar h1");
+    const contentLoc =
+      spec.role === "admin"
+        ? page.locator("#admin-main-content")
+        : page.locator(".content");
+
+    await expect(headingLoc).toContainText(spec.expectedHeading, {
       timeout: 15000,
     });
-    await expect(page.locator(".content")).toContainText(spec.expectedMarker, {
+    await expect(contentLoc).toContainText(spec.expectedMarker, {
       timeout: 15000,
     });
 

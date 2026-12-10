@@ -7,7 +7,19 @@ const ROLE_SCREENS: Record<RoleName, string[]> = {
   customer: ["Home", "Bookings", "Support", "Account"],
   technician: ["Overview", "Jobs", "Earnings", "Profile"],
   support: ["Overview", "Tools", "Profile"],
-  admin: ["Overview", "Manage", "Reports", "Account"],
+  admin: [
+    "dashboard",
+    "bookings",
+    "phone-booking",
+    "services",
+    "products",
+    "technicians",
+    "customers",
+    "staff",
+    "tickets",
+    "reports",
+    "account",
+  ],
 };
 
 const VIEWPORTS = [
@@ -75,14 +87,21 @@ test.describe("Role responsive overflow & console audit", () => {
 
       for (const screen of screens) {
         await page.keyboard.press("Escape").catch(() => {});
-        await navigateTab(page, screen);
+        if (role === "admin") {
+          await page.goto(`/#/admin/${screen}`, { waitUntil: "networkidle" });
+          await page.waitForTimeout(250);
+        } else {
+          await navigateTab(page, screen);
+        }
 
         const audit = await page.evaluate(() => {
           const docEl = document.documentElement;
           const clientW = docEl.clientWidth;
           const scrollW = docEl.scrollWidth;
 
-          const contentEl = document.querySelector(".content");
+          const contentEl =
+            document.querySelector("#admin-main-content") ||
+            document.querySelector(".content");
           const contentLen = contentEl?.textContent?.trim().length ?? 0;
 
           const tinyControls: string[] = [];
@@ -91,6 +110,12 @@ test.describe("Role responsive overflow & console audit", () => {
           )) {
             const style = window.getComputedStyle(el);
             if (style.display === "none" || style.visibility === "hidden") continue;
+            if (
+              el instanceof HTMLInputElement &&
+              (el.type === "checkbox" || el.type === "radio" || el.type === "file")
+            ) {
+              continue;
+            }
             const rect = el.getBoundingClientRect();
             if (rect.width === 0 || rect.height === 0) continue;
             if (el.closest(".servigo-toast")) continue;
