@@ -1,9 +1,10 @@
 const Product = require("../models/product");
 const { AppError, asyncHandler } = require("../middleware/resilience");
 const { recordAudit } = require("../utils/audit");
+const { deleteFromCloudinaryBestEffort } = require("../services/cloudinaryService");
 
 exports.addProduct = asyncHandler(async (req, res) => {
-  const { name, price, description, category, stock, images, isFeatured } = req.body;
+  const { name, price, description, category, stock, images, imagePublicId, isFeatured } = req.body;
 
   const newProduct = await Product.create({
     name,
@@ -12,6 +13,7 @@ exports.addProduct = asyncHandler(async (req, res) => {
     category,
     stock: stock ?? 0,
     images: Array.isArray(images) ? images : [],
+    imagePublicId: imagePublicId || "",
     isFeatured: Boolean(isFeatured),
     isDeleted: false,
   });
@@ -46,6 +48,10 @@ exports.getProductById = asyncHandler(async (req, res) => {
   if (!product) {
     throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found");
   }
+
+  if (product.imagePublicId) {
+    void deleteFromCloudinaryBestEffort(product.imagePublicId);
+  }
   res.json(product);
 });
 
@@ -59,7 +65,7 @@ exports.updateProduct = asyncHandler(async (req, res) => {
   }
 
   const allowedUpdate = {};
-  for (const field of ["name", "description", "price", "category", "stock", "images", "isFeatured"]) {
+  for (const field of ["name", "description", "price", "category", "stock", "images", "imagePublicId", "isFeatured"]) {
     if (req.body[field] !== undefined) allowedUpdate[field] = req.body[field];
   }
 
@@ -68,6 +74,14 @@ exports.updateProduct = asyncHandler(async (req, res) => {
     { $set: allowedUpdate },
     { new: true, runValidators: true }
   );
+
+  if (
+    existing.imagePublicId &&
+    ((req.body.imagePublicId !== undefined && req.body.imagePublicId !== existing.imagePublicId) ||
+      (Array.isArray(req.body.images) && req.body.images[0] !== existing.images?.[0]))
+  ) {
+    void deleteFromCloudinaryBestEffort(existing.imagePublicId);
+  }
 
   await recordAudit({
     req,
@@ -90,6 +104,10 @@ exports.deleteProduct = asyncHandler(async (req, res) => {
 
   if (!product) {
     throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found");
+  }
+
+  if (product.imagePublicId) {
+    void deleteFromCloudinaryBestEffort(product.imagePublicId);
   }
 
   await recordAudit({

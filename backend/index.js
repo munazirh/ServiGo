@@ -3,6 +3,7 @@ require("dotenv").config();
 const { validateEnv } = require("./config/env");
 const { logger } = require("./config/logger");
 const { connectDatabase, closeDatabase } = require("./config/db");
+const { isCloudinaryConfigured } = require("./services/cloudinaryService");
 const { createApp } = require("./app");
 
 let server = null;
@@ -60,6 +61,9 @@ process.on("SIGINT", () => void shutdown("SIGINT", 0));
 
 async function start() {
   const cfg = validateEnv(process.env);
+  if (!isCloudinaryConfigured()) {
+    logger.warn("Cloudinary env vars missing — falling back to local /uploads disk storage for admin images.");
+  }
   await connectDatabase(cfg.MONGO_URI);
 
   const app = createApp();

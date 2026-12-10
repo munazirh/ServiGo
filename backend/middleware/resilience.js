@@ -255,6 +255,13 @@ const searchLimiter = makeRateLimiter({
   message: "Too many search requests. Please wait a moment.",
 });
 
+const uploadLimiter = makeRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: isTest ? 200 : 40,
+  code: "UPLOAD_RATE_LIMITED",
+  message: "Too many image uploads. Please try again shortly.",
+});
+
 module.exports = {
   AppError,
   asyncHandler,
@@ -267,4 +274,5 @@ module.exports = {
   authLimiter,
   resetLimiter,
   searchLimiter,
+  uploadLimiter,
 };

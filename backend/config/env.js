@@ -20,6 +20,9 @@ const envSchema = z.object({
   MAX_LOGIN_ATTEMPTS: z.coerce.number().int().min(3).max(50).default(8),
   LOGIN_LOCKOUT_MS: z.coerce.number().int().min(10000).default(15 * 60 * 1000),
   ADMIN_DASHBOARD_CACHE_TTL_MS: z.coerce.number().int().min(0).max(300000).default(45000),
+  CLOUDINARY_CLOUD_NAME: z.string().trim().optional().default(""),
+  CLOUDINARY_API_KEY: z.string().trim().optional().default(""),
+  CLOUDINARY_API_SECRET: z.string().trim().optional().default(""),
 });
 
 let cachedConfig = null;

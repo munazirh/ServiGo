@@ -31,6 +31,10 @@ const serviceSchema = new mongoose.Schema({
     type: String,
     default: ""
   },
+  imagePublicId: {
+    type: String,
+    default: ""
+  },
   // Estimated duration shown to customer.
   etaMinutes: {
     type: Number,

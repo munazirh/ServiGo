@@ -15,7 +15,13 @@ const AuditLog = require("../models/AuditLog");
 
 const auth = require("../middleware/auth");
 const requireRole = require("../middleware/requireRole");
-const { AppError, asyncHandler } = require("../middleware/resilience");
+const { AppError, asyncHandler, uploadLimiter } = require("../middleware/resilience");
+const {
+  isCloudinaryConfigured,
+  verifyImageMagicBytes,
+  uploadBufferToCloudinary,
+  deleteFromCloudinaryBestEffort,
+} = require("../services/cloudinaryService");
 const {
   validate,
   objectIdSchema,
@@ -99,7 +105,79 @@ function csvCell(val) {
 
 const idParamSchema = z.object({ id: objectIdSchema });
 
-// File upload endpoint
+const imageUploadMemory = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 5 },
+  fileFilter: (_req, file, cb) => {
+    const allowedExts = new Set([".jpg", ".jpeg", ".png", ".webp", ".avif"]);
+    const allowedMimes = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/avif"]);
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    const mime = String(file.mimetype || "").toLowerCase();
+    if (allowedExts.has(ext) && allowedMimes.has(mime)) {
+      return cb(null, true);
+    }
+    cb(new Error("Only image or PDF files are allowed (jpeg, png, webp, avif)"));
+  },
+});
+
+// Admin image upload with Cloudinary (falls back to local /uploads when keys are unset)
+router.post(
+  "/uploads/image",
+  auth,
+  adminOnly,
+  uploadLimiter,
+  imageUploadMemory.single("image"),
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      throw new AppError(400, "NO_FILE", "No image file uploaded.");
+    }
+    if (!verifyImageMagicBytes(req.file.buffer, req.file.mimetype)) {
+      throw new AppError(400, "INVALID_IMAGE_CONTENT", "Uploaded file content does not match allowed image format.");
+    }
+
+    const kindRaw = String(req.query.kind || req.body?.kind || "services").toLowerCase();
+    const kind = ["services", "products", "avatars"].includes(kindRaw) ? kindRaw : "services";
+
+    let result;
+    if (isCloudinaryConfigured()) {
+      result = await uploadBufferToCloudinary({ buffer: req.file.buffer, kind });
+    } else {
+      const extMap = {
+        "image/jpeg": ".jpg",
+        "image/jpg": ".jpg",
+        "image/png": ".png",
+        "image/webp": ".webp",
+        "image/avif": ".avif",
+      };
+      const ext = extMap[String(req.file.mimetype).toLowerCase()] || ".jpg";
+      const randomName = `${Date.now()}-${crypto.randomBytes(12).toString("hex")}${ext}`;
+      await fs.promises.writeFile(path.join(uploadsDir, randomName), req.file.buffer);
+      const host = req.get("host") || "";
+      const isLocalHost = host.includes("localhost") || host.includes("127.0.0.1");
+      const proto = isLocalHost ? req.protocol : "https";
+      const url = `${proto}://${host}/uploads/${randomName}`;
+      result = {
+        url,
+        secureUrl: url,
+        publicId: "",
+        bytes: req.file.size,
+        storage: "local",
+      };
+    }
+
+    await recordAudit({
+      req,
+      action: "upload.image",
+      entity: "upload",
+      entityId: result.publicId || path.basename(result.url),
+      meta: { kind, storage: result.storage, publicId: result.publicId || undefined },
+    });
+
+    res.json(result);
+  })
+);
+
+// Legacy file upload endpoint (preserves technician document PDFs & Support fallback)
 router.post(
   "/upload",
   auth,
@@ -189,6 +267,7 @@ const serviceCreateSchema = z.object({
   price: z.coerce.number().min(0, "Price must be >= 0"),
   etaMinutes: z.coerce.number().int().min(5).max(1440).default(60),
   image: z.string().trim().max(500).optional().default(""),
+  imagePublicId: z.string().trim().max(260).optional().default(""),
 });
 
 const serviceUpdateSchema = serviceCreateSchema.partial();
@@ -259,6 +338,7 @@ router.post(
       price: req.body.price,
       etaMinutes: req.body.etaMinutes,
       image: req.body.image || "",
+      imagePublicId: req.body.imagePublicId || "",
       isDeleted: false,
     });
 
@@ -292,12 +372,22 @@ router.put(
     if (req.body.price !== undefined) updateDoc.price = req.body.price;
     if (req.body.etaMinutes !== undefined) updateDoc.etaMinutes = req.body.etaMinutes;
     if (req.body.image !== undefined) updateDoc.image = req.body.image;
+    if (req.body.imagePublicId !== undefined) updateDoc.imagePublicId = req.body.imagePublicId;
 
     const service = await Service.findByIdAndUpdate(
       req.params.id,
       { $set: updateDoc },
       { new: true, runValidators: true }
     );
+
+    // Best-effort cleanup of replaced Cloudinary asset after DB save succeeds
+    if (
+      existing.imagePublicId &&
+      ((req.body.image !== undefined && req.body.image !== existing.image) ||
+        (req.body.imagePublicId !== undefined && req.body.imagePublicId !== existing.imagePublicId))
+    ) {
+      void deleteFromCloudinaryBestEffort(existing.imagePublicId);
+    }
 
     clearDashboardCache();
     await recordAudit({
@@ -356,6 +446,10 @@ router.delete(
 
     if (!service) {
       throw new AppError(404, "SERVICE_NOT_FOUND", "Service not found");
+    }
+
+    if (service.imagePublicId) {
+      void deleteFromCloudinaryBestEffort(service.imagePublicId);
     }
 
     clearDashboardCache();

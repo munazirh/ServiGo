@@ -14,6 +14,7 @@ const createProductSchema = z.object({
   category: z.string().trim().min(1, "Category is required").max(80),
   stock: z.coerce.number().int().min(0).default(0),
   images: z.array(z.string().trim().max(500)).max(8).optional(),
+  imagePublicId: z.string().trim().max(260).optional(),
   isFeatured: z.boolean().optional(),
 });
 
