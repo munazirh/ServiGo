@@ -241,6 +241,17 @@ export function CustomerHome({
   const activeCategoryPreset =
     activeCategory === "all" ? null : getCategoryPreset(activeCategory);
 
+  useEffect(() => {
+    BRANDS_CATALOG.forEach((b) => {
+      const img = new Image();
+      img.decoding = "sync";
+      img.src = b.logo;
+      if (typeof img.decode === "function") {
+        img.decode().catch(() => {});
+      }
+    });
+  }, []);
+
   const activeBooking = useMemo(
     () =>
       bookings.find((b) => b.status === "assigned" || b.status === "pending") ||
@@ -790,7 +801,8 @@ export function CustomerHome({
                         src={brand.logo}
                         alt={`${brand.name} logo`}
                         className={brand.logo.endsWith(".jpg") ? "brand-logo-photo" : ""}
-                        loading="lazy"
+                        loading="eager"
+                        decoding="sync"
                       />
                     </div>
                     <span>{brand.name}</span>
@@ -804,7 +816,8 @@ export function CustomerHome({
                           src={brand.logo}
                           alt=""
                           className={brand.logo.endsWith(".jpg") ? "brand-logo-photo" : ""}
-                          loading="lazy"
+                          loading="eager"
+                          decoding="sync"
                         />
                       </div>
                       <span>{brand.name}</span>
