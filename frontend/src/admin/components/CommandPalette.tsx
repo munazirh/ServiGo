@@ -1,0 +1,301 @@
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Icon, type IconName } from "../../components/Icons";
+import type {
+  AuthUser,
+  BookingItem,
+  ProductItem,
+  ServiceItem,
+  TicketItem,
+} from "../../types";
+import type { AdminNavParams, AdminRoute } from "../types";
+import { formatINRFull } from "../utils/format";
+
+interface PaletteItem {
+  id: string;
+  group: "Quick Actions" | "Navigate" | "Bookings" | "Customers" | "Technicians" | "Services" | "Products" | "Tickets";
+  label: string;
+  sublabel: string;
+  icon: IconName;
+  route: AdminRoute;
+  params?: AdminNavParams;
+}
+
+interface CommandPaletteProps {
+  open: boolean;
+  onClose: () => void;
+  onNavigate: (route: AdminRoute, params?: AdminNavParams) => void;
+  bookings: BookingItem[];
+  users: AuthUser[];
+  providers: AuthUser[];
+  services: ServiceItem[];
+  products: ProductItem[];
+  tickets: TicketItem[];
+}
+
+export function CommandPalette({
+  open,
+  onClose,
+  onNavigate,
+  bookings,
+  users,
+  providers,
+  services,
+  products,
+  tickets,
+}: CommandPaletteProps) {
+  const titleId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const [activeIdx, setActiveIdx] = useState(0);
+
+  useEffect(() => {
+    const handleGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (open) onClose();
+      }
+    };
+    window.addEventListener("keydown", handleGlobalKey);
+    return () => window.removeEventListener("keydown", handleGlobalKey);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) {
+      setQuery("");
+      setActiveIdx(0);
+      return;
+    }
+    const raf = window.requestAnimationFrame(() => inputRef.current?.focus());
+    return () => window.cancelAnimationFrame(raf);
+  }, [open]);
+
+  const allItems = useMemo<PaletteItem[]>(() => {
+    const quickActions: PaletteItem[] = [
+      {
+        id: "qa-phone-booking",
+        group: "Quick Actions",
+        label: "New phone booking",
+        sublabel: "Book a repair for a customer on call",
+        icon: "phone",
+        route: "phone-booking",
+      },
+      {
+        id: "qa-add-service",
+        group: "Quick Actions",
+        label: "Add service",
+        sublabel: "Create a new appliance service listing",
+        icon: "plus",
+        route: "services",
+        params: { action: "new" },
+      },
+      {
+        id: "qa-add-product",
+        group: "Quick Actions",
+        label: "Add product",
+        sublabel: "Add spare parts to inventory",
+        icon: "plus",
+        route: "products",
+        params: { action: "new" },
+      },
+      {
+        id: "qa-verify-tech",
+        group: "Quick Actions",
+        label: "Verify & add technician",
+        sublabel: "Verify ID documents and onboard a technician",
+        icon: "shield",
+        route: "technicians",
+        params: { action: "new" },
+      },
+    ];
+
+    const navRoutes: PaletteItem[] = [
+      { id: "nav-dash", group: "Navigate", label: "Dashboard overview", sublabel: "Revenue, KPIs & today's dispatch", icon: "home", route: "dashboard" },
+      { id: "nav-book", group: "Navigate", label: "Bookings", sublabel: "Table, Kanban board & calendar", icon: "calendar", route: "bookings" },
+      { id: "nav-srv", group: "Navigate", label: "Services catalog", sublabel: `${services.length} services configured`, icon: "grid", route: "services" },
+      { id: "nav-prd", group: "Navigate", label: "Products & spares", sublabel: `${products.length} inventory items`, icon: "wallet", route: "products" },
+      { id: "nav-tech", group: "Navigate", label: "Technicians", sublabel: `${providers.length} technicians`, icon: "tools", route: "technicians" },
+      { id: "nav-cust", group: "Navigate", label: "Customers & history", sublabel: "Customer profiles & order history", icon: "user", route: "customers" },
+      { id: "nav-staff", group: "Navigate", label: "Support staff", sublabel: "Manage support desk agents", icon: "headset", route: "staff" },
+      { id: "nav-tkt", group: "Navigate", label: "Support tickets", sublabel: `${tickets.length} tickets`, icon: "ticket", route: "tickets" },
+      { id: "nav-rep", group: "Navigate", label: "Reports & exports", sublabel: "Deep-dive analytics & CSV exports", icon: "arrow", route: "reports" },
+    ];
+
+    const bookingItems: PaletteItem[] = bookings.slice(0, 40).map((b) => {
+      const custName = typeof b.user === "object" ? b.user?.name || "Customer" : "Customer";
+      return {
+        id: `bk-${b._id}`,
+        group: "Bookings",
+        label: `${b.serviceName} · ${custName}`,
+        sublabel: `#${b._id.slice(-6).toUpperCase()} · ${b.date} · ${formatINRFull(b.price)} · ${b.status}`,
+        icon: "calendar",
+        route: "bookings",
+        params: { id: b._id, search: b._id.slice(-6) },
+      };
+    });
+
+    const customerItems: PaletteItem[] = users
+      .filter((u) => u.role === "customer" || u.role === "user")
+      .slice(0, 40)
+      .map((u) => ({
+        id: `cust-${u._id || u.email}`,
+        group: "Customers",
+        label: u.name,
+        sublabel: `${u.phone || ""} · ${u.email}`,
+        icon: "user",
+        route: "customers",
+        params: { id: u._id, search: u.phone || u.email },
+      }));
+
+    const techItems: PaletteItem[] = providers.slice(0, 30).map((t) => ({
+      id: `tech-${t._id || t.email}`,
+      group: "Technicians",
+      label: t.name,
+      sublabel: `${t.technicianProfile?.city || "Local"} · ${(t.technicianProfile?.skills || []).slice(0, 3).join(", ")}`,
+      icon: "tools",
+      route: "technicians",
+      params: { id: t._id, search: t.name },
+    }));
+
+    const serviceItems: PaletteItem[] = services.slice(0, 40).map((s) => ({
+      id: `srv-${s._id}`,
+      group: "Services",
+      label: s.name,
+      sublabel: `${s.category.toUpperCase()} · ${formatINRFull(s.price)}`,
+      icon: "grid",
+      route: "services",
+      params: { search: s.name },
+    }));
+
+    const ticketItems: PaletteItem[] = tickets.slice(0, 30).map((tk) => ({
+      id: `tk-${tk._id}`,
+      group: "Tickets",
+      label: tk.title,
+      sublabel: `#${tk._id.slice(-6).toUpperCase()} · ${tk.priority.toUpperCase()} · ${tk.status}`,
+      icon: "ticket",
+      route: "tickets",
+      params: { id: tk._id },
+    }));
+
+    return [
+      ...quickActions,
+      ...navRoutes,
+      ...bookingItems,
+      ...customerItems,
+      ...techItems,
+      ...serviceItems,
+      ...ticketItems,
+    ];
+  }, [bookings, users, providers, services, products.length, tickets]);
+
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      return allItems.filter(
+        (i) => i.group === "Quick Actions" || i.group === "Navigate"
+      );
+    }
+    return allItems
+      .filter((i) => `${i.label} ${i.sublabel} ${i.group}`.toLowerCase().includes(q))
+      .slice(0, 24);
+  }, [allItems, query]);
+
+  useEffect(() => {
+    setActiveIdx(0);
+  }, [query]);
+
+  if (!open) return null;
+
+  const selectItem = (item: PaletteItem) => {
+    onNavigate(item.route, item.params);
+    onClose();
+  };
+
+  return (
+    <div
+      className="adm-palette-backdrop"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="adm-palette-box"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            onClose();
+          } else if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setActiveIdx((i) => Math.min(Math.max(0, results.length - 1), i + 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setActiveIdx((i) => Math.max(0, i - 1));
+          } else if (e.key === "Enter" && results[activeIdx]) {
+            e.preventDefault();
+            selectItem(results[activeIdx]);
+          }
+        }}
+      >
+        <div className="adm-palette-input-row">
+          <Icon name="search" size={18} />
+          <input
+            ref={inputRef}
+            id={titleId}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search bookings, customers, technicians, services, or run action..."
+            aria-label="Global admin search"
+          />
+          <button
+            type="button"
+            className="adm-kbd-esc"
+            onClick={onClose}
+            aria-label="Close command palette"
+          >
+            Esc
+          </button>
+        </div>
+
+        <div className="adm-palette-list" role="listbox">
+          {results.length === 0 ? (
+            <div className="adm-palette-empty">
+              No matching records or commands for &ldquo;{query}&rdquo;.
+            </div>
+          ) : (
+            results.map((item, idx) => {
+              const prevGroup = idx > 0 ? results[idx - 1].group : "";
+              const showGroup = item.group !== prevGroup;
+              return (
+                <div key={item.id}>
+                  {showGroup && (
+                    <div className="adm-palette-group">{item.group}</div>
+                  )}
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={idx === activeIdx}
+                    className={`adm-palette-item ${idx === activeIdx ? "is-active" : ""}`}
+                    onMouseEnter={() => setActiveIdx(idx)}
+                    onClick={() => selectItem(item)}
+                  >
+                    <span className="adm-palette-icon">
+                      <Icon name={item.icon} size={16} />
+                    </span>
+                    <span className="adm-palette-copy">
+                      <b>{item.label}</b>
+                      <small>{item.sublabel}</small>
+                    </span>
+                    <span className="adm-palette-jump">Jump</span>
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
