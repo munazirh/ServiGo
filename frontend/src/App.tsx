@@ -95,6 +95,8 @@ function getRoleNavItems(role: Role): [IconName, string][] {
 
 function Header({
   role,
+  tab,
+  manageModule,
   userName,
   unreadCount,
   drawerOpen,
@@ -103,6 +105,8 @@ function Header({
   onProfile,
 }: {
   role: Role;
+  tab: string;
+  manageModule?: string;
   userName?: string;
   unreadCount: number;
   drawerOpen: boolean;
@@ -111,6 +115,27 @@ function Header({
   onProfile: () => void;
 }) {
   const firstName = userName?.split(" ")[0] || "";
+  const adminHeader =
+    tab === "Manage"
+      ? {
+          title: manageModule ? `Manage · ${manageModule}` : "Manage workspace",
+          subtitle: "Dispatch bookings, pricing, verified team & customer directory",
+        }
+      : tab === "Reports"
+      ? {
+          title: "Reports & analytics",
+          subtitle: "Revenue performance, booking flow & exportable metrics",
+        }
+      : tab === "Account"
+      ? {
+          title: "Admin account",
+          subtitle: "Profile details, alerts & desk contacts",
+        }
+      : {
+          title: "Control center",
+          subtitle: "Business pulse & daily operations",
+        };
+
   const title =
     role === "customer"
       ? firstName
@@ -122,7 +147,9 @@ function Header({
         : "Technician Hub"
       : role === "support"
       ? "Support desk"
-      : "Control center";
+      : adminHeader.title;
+
+  const subtitle = role === "admin" ? adminHeader.subtitle : roleMeta[role].subtitle;
 
   return (
     <header className="topbar">
@@ -144,7 +171,7 @@ function Header({
             <span>Godda, Jharkhand</span>
           </div>
           <h1>{title}</h1>
-          <p>{roleMeta[role].subtitle}</p>
+          <p>{subtitle}</p>
         </div>
       </div>
       <div className="header-actions">
@@ -438,12 +465,16 @@ function BottomNav({
       ))}
       <div className="desktop-help">
         <span>
-          <Icon name="headset" />
+          <Icon name={role === "admin" ? "ticket" : "headset"} />
         </span>
-        <b>Need assistance?</b>
-        <small>Our operations team is available.</small>
+        <b>{role === "admin" ? "Operations queue" : "Need assistance?"}</b>
+        <small>
+          {role === "admin"
+            ? "Jump straight to customer support tickets."
+            : "Our operations team is available."}
+        </small>
         <button type="button" onClick={onSupportClick}>
-          Get support
+          {role === "admin" ? "Open tickets" : "Get support"}
         </button>
       </div>
     </nav>
@@ -912,6 +943,7 @@ export default function App() {
         <WorkspaceModules
           role={role}
           initialModule={manageModule}
+          onModuleChange={setManageModule}
           bookings={staffBookings}
           services={staffServices}
           providers={staffProviders}
@@ -930,6 +962,7 @@ export default function App() {
         <WorkspaceModules
           role={role}
           initialModule={manageModule}
+          onModuleChange={setManageModule}
           bookings={staffBookings}
           services={staffServices}
           providers={staffProviders}
@@ -984,6 +1017,8 @@ export default function App() {
       <main className="phone-canvas">
         <Header
           role={role}
+          tab={tab}
+          manageModule={manageModule}
           userName={session?.user?.name}
           unreadCount={unreadCount}
           drawerOpen={drawerOpen}

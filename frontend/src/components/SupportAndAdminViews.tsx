@@ -95,7 +95,7 @@ export function AdminPortal({
   ).length;
 
   const weeklyBars = useMemo(() => {
-    const labels = ["S", "M", "T", "W", "T", "F", "S"];
+    const labels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const counts = [0, 0, 0, 0, 0, 0, 0];
     bookings.forEach((b) => {
       if (b.status === "cancelled") return;
@@ -111,9 +111,13 @@ export function AdminPortal({
     const max = Math.max(1, ...ordered.map((d) => d.count));
     return ordered.map((d) => ({
       ...d,
-      pct: d.count === 0 ? 12 : Math.max(18, Math.round((d.count / max) * 100)),
+      pct: d.count === 0 ? 10 : Math.max(18, Math.round((d.count / max) * 100)),
     }));
   }, [bookings]);
+
+  const totalCount = analytics?.totalBookings ?? bookings.length;
+  const completedCount = analytics?.completedBookings ?? bookings.filter((b) => b.status === "completed").length;
+  const completionPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
   return (
     <>
@@ -125,14 +129,15 @@ export function AdminPortal({
             <small>paid revenue</small>
           </h2>
           <p>
-            <b>{analytics?.completedBookings || 0} completed</b> ·{" "}
+            <b>{completedCount} completed</b> ·{" "}
             {analytics?.pendingBookings || 0} pending ·{" "}
             {analytics?.assignedBookings || 0} assigned
           </p>
         </div>
         <div className="chart" aria-label="Weekly bookings distribution">
           {weeklyBars.map((bar, index) => (
-            <div key={index} title={`${bar.count} bookings`}>
+            <div key={index} title={`${bar.label}: ${bar.count} bookings`}>
+              <em className="admin-bar-count">{bar.count}</em>
               <span style={{ height: `${bar.pct}%` }} />
               <small>{bar.label}</small>
             </div>
@@ -142,15 +147,15 @@ export function AdminPortal({
 
       <section className="metric-grid admin-metrics">
         <Metric
-          value={String(analytics?.totalBookings ?? bookings.length)}
+          value={String(totalCount)}
           label="Total bookings"
           change={`${analytics?.pendingBookings || 0} pending`}
           icon="calendar"
         />
         <Metric
-          value={String(analytics?.completedBookings ?? 0)}
+          value={String(completedCount)}
           label="Completed"
-          change="Services"
+          change={`${completionPct}% rate`}
           icon="check"
         />
         <Metric
@@ -162,7 +167,7 @@ export function AdminPortal({
         <Metric
           value={String(analytics?.totalCustomers ?? 0)}
           label="Customers"
-          change={`${analytics?.blockedUsers || 0} blocked`}
+          change={`${analytics?.blockedUsers || 0} suspended`}
           icon="star"
         />
       </section>
@@ -491,6 +496,7 @@ export function SupportPortal({
 export function WorkspaceModules({
   role,
   initialModule,
+  onModuleChange,
   bookings,
   services,
   providers,
@@ -502,6 +508,7 @@ export function WorkspaceModules({
 }: {
   role: Role;
   initialModule?: string;
+  onModuleChange?: (name: string) => void;
   bookings: BookingItem[];
   services: ServiceItem[];
   providers: AuthUser[];
@@ -617,7 +624,6 @@ export function WorkspaceModules({
   const [moduleName, setModuleName] = useState(
     normalizeModuleAlias(initialModule) || modulesList[0].name
   );
-  const [searchText, setSearchText] = useState("");
   const [busy, setBusy] = useState(false);
   const activeModuleRef = useRef<HTMLDivElement>(null);
 
@@ -693,8 +699,15 @@ export function WorkspaceModules({
     bookings: BookingItem[];
   } | null>(null);
 
-  // User role filter & Ticket admin state
+  // Filter & search states across Admin modules
+  const [bookingFilter, setBookingFilter] = useState("all");
+  const [bookingQuery, setBookingQuery] = useState("");
+  const [serviceCatFilter, setServiceCatFilter] = useState("all");
+  const [serviceQuery, setServiceQuery] = useState("");
+  const [techFilter, setTechFilter] = useState("all");
+  const [techQuery, setTechQuery] = useState("");
   const [userRoleFilter, setUserRoleFilter] = useState("all");
+  const [userQuery, setUserQuery] = useState("");
   const [ticketFilter, setTicketFilter] = useState("");
   const [adminTickets, setAdminTickets] = useState<TicketItem[]>(tickets);
   const [resolvingTicket, setResolvingTicket] = useState<string | null>(null);
@@ -714,10 +727,48 @@ export function WorkspaceModules({
   }, [tickets]);
 
   const approvedTechs = providers.filter((p) => p.isApproved && !p.isBlocked);
+  const filteredBookings = useMemo(() => {
+    const q = bookingQuery.trim().toLowerCase();
+    return bookings.filter((bk) => {
+      if (bookingFilter !== "all" && bk.status !== bookingFilter) return false;
+      if (!q) return true;
+      const cust = typeof bk.user === "object" ? `${bk.user?.name || ""} ${bk.user?.phone || ""}` : "";
+      return `${bk.serviceName} ${bk.location} ${cust}`.toLowerCase().includes(q);
+    });
+  }, [bookings, bookingFilter, bookingQuery]);
 
-  const visibleModules = modulesList.filter((m) =>
-    m.name.toLowerCase().includes(searchText.trim().toLowerCase())
-  );
+  const filteredServices = useMemo(() => {
+    const q = serviceQuery.trim().toLowerCase();
+    return services.filter((s) => {
+      if (serviceCatFilter !== "all" && s.category.toLowerCase() !== serviceCatFilter) return false;
+      if (!q) return true;
+      return `${s.name} ${s.description} ${s.category}`.toLowerCase().includes(q);
+    });
+  }, [services, serviceCatFilter, serviceQuery]);
+
+  const filteredProviders = useMemo(() => {
+    const q = techQuery.trim().toLowerCase();
+    return [...providers]
+      .sort((a, b) => Number(a.isApproved) - Number(b.isApproved))
+      .filter((p) => {
+        if (techFilter === "approved" && !p.isApproved) return false;
+        if (techFilter === "pending" && p.isApproved) return false;
+        if (!q) return true;
+        return `${p.name} ${p.phone || ""} ${p.technicianProfile?.city || ""} ${(p.technicianProfile?.skills || []).join(" ")}`.toLowerCase().includes(q);
+      });
+  }, [providers, techFilter, techQuery]);
+
+  const filteredUsers = useMemo(() => {
+    const q = userQuery.trim().toLowerCase();
+    return users.filter((u) => {
+      if (userRoleFilter === "customer" && u.role !== "customer" && u.role !== "user") return false;
+      if (userRoleFilter !== "all" && userRoleFilter !== "customer" && u.role !== userRoleFilter) return false;
+      if (!q) return true;
+      return `${u.name} ${u.email} ${u.phone || ""}`.toLowerCase().includes(q);
+    });
+  }, [users, userRoleFilter, userQuery]);
+
+  const visibleModules = modulesList;
 
   // Handlers
   const handleServiceImageUpload = async (
@@ -991,40 +1042,24 @@ export function WorkspaceModules({
 
   return (
     <section className="page-section workspace-page">
-      <div className="page-heading">
-        <span className="kicker">{role === "admin" ? "ADMINISTRATION" : "SUPPORT DESK"}</span>
-        <h2>Operations center.</h2>
-        <p>Select a section below to manage bookings, services, and your team.</p>
-      </div>
-
-      <div className="workspace-search">
-        <Icon name="search" size={17} />
-        <input
-          aria-label="Search workspace sections"
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-          placeholder="Search sections (e.g. Bookings, Services)..."
-        />
-      </div>
-
-      <div className="module-grid">
+      <div className="module-grid" role="tablist" aria-label="Workspace sections">
         {visibleModules.map((item) => (
           <button
             type="button"
+            role="tab"
+            aria-selected={moduleName === item.name}
             className={moduleName === item.name ? "active" : ""}
             onClick={() => {
               setModuleName(item.name);
-              window.requestAnimationFrame(() => {
-                activeModuleRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-              });
+              onModuleChange?.(item.name);
             }}
             key={item.name}
           >
             <span>
               <Icon name={item.icon} />
             </span>
-            {item.count !== undefined && <em>{item.count}</em>}
             <b>{item.name}</b>
+            {item.count !== undefined && <em>{item.count}</em>}
             <small>{item.detail}</small>
           </button>
         ))}
@@ -1032,7 +1067,7 @@ export function WorkspaceModules({
 
       <div className="section-title workspace-title" id="workspace-active-module" ref={activeModuleRef}>
         <div>
-          <span className="kicker">ACTIVE SECTION</span>
+          <span className="kicker">ACTIVE WORKSPACE</span>
           <h3>{moduleName}</h3>
         </div>
         <div className="action-row-inline" style={{ marginTop: 0 }}>
@@ -1043,6 +1078,15 @@ export function WorkspaceModules({
               onClick={() => setShowServiceForm((v) => !v)}
             >
               {showServiceForm ? "Close form" : "+ Add service"}
+            </Button>
+          )}
+          {moduleName === "Technicians" && role === "admin" && (
+            <Button
+              size="sm"
+              variant={showTechForm ? "secondary" : "primary"}
+              onClick={() => setShowTechForm((v) => !v)}
+            >
+              {showTechForm ? "Close form" : "+ Verify & add technician"}
             </Button>
           )}
           {moduleName === "Products" && (
@@ -1063,115 +1107,143 @@ export function WorkspaceModules({
       {/* ==================== BOOKINGS MODULE ==================== */}
       {moduleName === "Bookings" && (
         <div>
-          {bookings.length === 0 ? (
+          <div className="admin-filter-bar">
+            <div className="admin-filter-search">
+              <Icon name="search" size={16} />
+              <input
+                aria-label="Search bookings"
+                value={bookingQuery}
+                onChange={(e) => setBookingQuery(e.target.value)}
+                placeholder="Search customer, service, or address..."
+              />
+            </div>
+            <div className="filter-chips">
+              {[
+                ["all", "All"],
+                ["pending", "Pending"],
+                ["assigned", "Assigned"],
+                ["completed", "Completed"],
+                ["cancelled", "Cancelled"],
+              ].map(([val, label]) => (
+                <button
+                  type="button"
+                  key={val}
+                  className={bookingFilter === val ? "active" : ""}
+                  onClick={() => setBookingFilter(val)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredBookings.length === 0 ? (
             <EmptyState
               icon="calendar"
-              title="No bookings found"
+              title="No bookings match"
               description="Customer and phone bookings will appear here for dispatch."
             />
           ) : (
-            bookings.map((bk) => {
-              const custName =
-                typeof bk.user === "object" ? bk.user?.name || "Customer" : "Customer";
-              const custPhone =
-                typeof bk.user === "object" ? bk.user?.phone || "" : "";
-              return (
-                <article
-                  key={bk._id}
-                  className="booking-card"
-                  style={{ padding: 13 }}
-                >
-                  <div className="booking-top">
-                    <div className="appliance-icon">
-                      <Icon name="tools" />
+            <div className="admin-cards-grid">
+              {filteredBookings.map((bk) => {
+                const custName =
+                  typeof bk.user === "object" ? bk.user?.name || "Customer" : "Customer";
+                const custPhone =
+                  typeof bk.user === "object" ? bk.user?.phone || "" : "";
+                return (
+                  <article key={bk._id} className="booking-card">
+                    <div className="booking-top">
+                      <div className="appliance-icon">
+                        <Icon name="tools" />
+                      </div>
+                      <div>
+                        <b>
+                          {bk.serviceName} · ₹{bk.price}
+                        </b>
+                        <small>
+                          {custName} {custPhone ? `(${custPhone})` : ""} · {bk.date}{" "}
+                          {bk.time || ""}
+                        </small>
+                        <small>{bk.location}</small>
+                      </div>
+                      <StatusPill tone={statusToTone(bk.status)}>
+                        {formatBookingStatus(bk.status)}
+                      </StatusPill>
                     </div>
-                    <div>
-                      <b>
-                        {bk.serviceName} · ₹{bk.price}
-                      </b>
-                      <small>
-                        {custName} {custPhone ? `(${custPhone})` : ""} · {bk.date}{" "}
-                        {bk.time || ""}
-                      </small>
-                      <small>{bk.location}</small>
+
+                    <div className="inline-form-grid" style={{ marginTop: 12 }}>
+                      <div className="admin-field-group">
+                        <label className="admin-field-label" htmlFor={`bk-status-${bk._id}`}>
+                          Status
+                        </label>
+                        <select
+                          id={`bk-status-${bk._id}`}
+                          className="ui-select"
+                          aria-label="Booking status"
+                          value={bk.status}
+                          onChange={async (e) => {
+                            try {
+                              await updateAdminBookingStatus(
+                                bk._id,
+                                e.target.value as BookingItem["status"]
+                              );
+                              await onRefreshAll();
+                              onNotify("Booking status updated.");
+                            } catch (err) {
+                              onNotify(
+                                err instanceof Error ? err.message : "Update failed",
+                                true
+                              );
+                            }
+                          }}
+                        >
+                          <option value="pending">Pending</option>
+                          <option value="assigned">Assigned</option>
+                          <option value="completed">Completed</option>
+                          <option value="cancelled">Cancelled</option>
+                        </select>
+                      </div>
+
+                      <div className="admin-field-group">
+                        <label className="admin-field-label" htmlFor={`bk-tech-${bk._id}`}>
+                          Assigned technician
+                        </label>
+                        <select
+                          id={`bk-tech-${bk._id}`}
+                          className="ui-select"
+                          aria-label="Assign technician"
+                          value={bk.technician?._id || ""}
+                          onChange={async (e) => {
+                            if (!e.target.value) return;
+                            try {
+                              await assignTechnicianToBooking(bk._id, e.target.value);
+                              await onRefreshAll();
+                              onNotify("Technician assigned.");
+                            } catch (err) {
+                              onNotify(
+                                err instanceof Error ? err.message : "Assign failed",
+                                true
+                              );
+                            }
+                          }}
+                        >
+                          <option value="">
+                            {bk.technician?.name
+                              ? `Tech: ${bk.technician.name}`
+                              : "Assign technician..."}
+                          </option>
+                          {approvedTechs.map((t) => (
+                            <option key={t._id} value={t._id}>
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </div>
-                    <StatusPill tone={statusToTone(bk.status)}>
-                      {formatBookingStatus(bk.status)}
-                    </StatusPill>
-                  </div>
-
-                  <div className="inline-form-grid" style={{ marginTop: 10 }}>
-                    <select
-                      aria-label="Booking status"
-                      value={bk.status}
-                      onChange={async (e) => {
-                        try {
-                          await updateAdminBookingStatus(
-                            bk._id,
-                            e.target.value as BookingItem["status"]
-                          );
-                          await onRefreshAll();
-                          onNotify("Booking status updated.");
-                        } catch (err) {
-                          onNotify(
-                            err instanceof Error ? err.message : "Update failed",
-                            true
-                          );
-                        }
-                      }}
-                      style={{
-                        height: 36,
-                        borderRadius: 9,
-                        border: "1px solid var(--line)",
-                        padding: "0 8px",
-                        fontSize: 12,
-                      }}
-                    >
-                      <option value="pending">Pending</option>
-                      <option value="assigned">Assigned</option>
-                      <option value="completed">Completed</option>
-                      <option value="cancelled">Cancelled</option>
-                    </select>
-
-                    <select
-                      aria-label="Assign technician"
-                      value={bk.technician?._id || ""}
-                      onChange={async (e) => {
-                        if (!e.target.value) return;
-                        try {
-                          await assignTechnicianToBooking(bk._id, e.target.value);
-                          await onRefreshAll();
-                          onNotify("Technician assigned.");
-                        } catch (err) {
-                          onNotify(
-                            err instanceof Error ? err.message : "Assign failed",
-                            true
-                          );
-                        }
-                      }}
-                      style={{
-                        height: 36,
-                        borderRadius: 9,
-                        border: "1px solid var(--line)",
-                        padding: "0 8px",
-                        fontSize: 12,
-                      }}
-                    >
-                      <option value="">
-                        {bk.technician?.name
-                          ? `Tech: ${bk.technician.name}`
-                          : "Assign technician..."}
-                      </option>
-                      {approvedTechs.map((t) => (
-                        <option key={t._id} value={t._id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </article>
-              );
-            })
+                  </article>
+                );
+              })}
+            </div>
           )}
         </div>
       )}
@@ -1500,8 +1572,41 @@ export function WorkspaceModules({
             </form>
           )}
 
+          <div className="admin-filter-bar">
+            <div className="admin-filter-search">
+              <Icon name="search" size={16} />
+              <input
+                aria-label="Search services"
+                value={serviceQuery}
+                onChange={(e) => setServiceQuery(e.target.value)}
+                placeholder="Search service name or description..."
+              />
+            </div>
+            <div className="filter-chips">
+              <button
+                type="button"
+                className={serviceCatFilter === "all" ? "active" : ""}
+                onClick={() => setServiceCatFilter("all")}
+              >
+                All ({services.length})
+              </button>
+              {CATEGORY_PRESETS.filter((cat) =>
+                services.some((s) => s.category.toLowerCase() === cat.id)
+              ).map((cat) => (
+                <button
+                  type="button"
+                  key={cat.id}
+                  className={serviceCatFilter === cat.id ? "active" : ""}
+                  onClick={() => setServiceCatFilter(cat.id)}
+                >
+                  {cat.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="services-catalog-grid">
-            {services.map((srv) => {
+            {filteredServices.map((srv) => {
               const preset = getCategoryPreset(srv.category);
               const img = resolveMediaUrl(srv.image) || preset.image;
               return (
@@ -1578,16 +1683,33 @@ export function WorkspaceModules({
       {/* ==================== TECHNICIANS MODULE ==================== */}
       {moduleName === "Technicians" && (
         <>
-          {role === "admin" && (
-            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
-              <Button
-                variant={showTechForm ? "secondary" : "primary"}
-                onClick={() => setShowTechForm((v) => !v)}
-              >
-                {showTechForm ? "Close form" : "+ Verify & add technician"}
-              </Button>
+          <div className="admin-filter-bar">
+            <div className="admin-filter-search">
+              <Icon name="search" size={16} />
+              <input
+                aria-label="Search technicians"
+                value={techQuery}
+                onChange={(e) => setTechQuery(e.target.value)}
+                placeholder="Search name, phone, city, or specialty..."
+              />
             </div>
-          )}
+            <div className="filter-chips">
+              {[
+                ["all", `All (${providers.length})`],
+                ["approved", `Approved (${providers.filter((p) => p.isApproved).length})`],
+                ["pending", `Pending (${providers.filter((p) => !p.isApproved).length})`],
+              ].map(([val, label]) => (
+                <button
+                  type="button"
+                  key={val}
+                  className={techFilter === val ? "active" : ""}
+                  onClick={() => setTechFilter(val)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {role === "admin" && showTechForm && (
             <form
@@ -1827,10 +1949,10 @@ export function WorkspaceModules({
             </form>
           )}
 
-          {providers.length === 0 ? (
+          {filteredProviders.length === 0 ? (
             <EmptyState
               icon="tools"
-              title="No technicians added yet"
+              title="No technicians found"
               description={
                 role === "admin"
                   ? "Verify a technician's documents above to create their account."
@@ -1838,12 +1960,10 @@ export function WorkspaceModules({
               }
             />
           ) : (
-            [...providers]
-              .sort((a, b) => Number(a.isApproved) - Number(b.isApproved))
-              .map((prov) => (
+            <div className="admin-cards-grid">
+              {filteredProviders.map((prov) => (
                 <article
                   className="booking-card"
-                  style={{ padding: 13 }}
                   key={prov._id || prov.email}
                 >
                   <div className="booking-top">
@@ -1950,7 +2070,8 @@ export function WorkspaceModules({
                     </div>
                   )}
                 </article>
-              ))
+              ))}
+            </div>
           )}
 
           {role === "admin" && (
@@ -2021,37 +2142,42 @@ export function WorkspaceModules({
       {/* ==================== USERS MODULE ==================== */}
       {moduleName === "Users" && (
         <>
-          <div className="filter-chips">
-            {[
-              ["all", "All"],
-              ["customer", "Customers"],
-              ["technician", "Technicians"],
-              ["support", "Support"],
-            ].map(([val, label]) => (
-              <button
-                type="button"
-                key={val}
-                className={userRoleFilter === val ? "active" : ""}
-                onClick={() => setUserRoleFilter(val)}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="admin-filter-bar">
+            <div className="admin-filter-search">
+              <Icon name="search" size={16} />
+              <input
+                aria-label="Search users"
+                value={userQuery}
+                onChange={(e) => setUserQuery(e.target.value)}
+                placeholder="Search name, mobile, or email..."
+              />
+            </div>
+            <div className="filter-chips">
+              {[
+                ["all", "All"],
+                ["customer", "Customers"],
+                ["technician", "Technicians"],
+                ["support", "Support"],
+              ].map(([val, label]) => (
+                <button
+                  type="button"
+                  key={val}
+                  className={userRoleFilter === val ? "active" : ""}
+                  onClick={() => setUserRoleFilter(val)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
           <DataTable
-            rows={users.filter((u) => {
-              if (userRoleFilter === "all") return true;
-              if (userRoleFilter === "customer") {
-                return u.role === "customer" || u.role === "user";
-              }
-              return u.role === userRoleFilter;
-            })}
+            rows={filteredUsers}
             rowKey={(u) => u._id || u.email}
             empty={
               <EmptyState
                 icon="user"
                 title="No users match this filter"
-                description="Switch tabs above to view other platform roles."
+                description="Try clearing search or switching role tabs."
               />
             }
             columns={[
@@ -2059,9 +2185,11 @@ export function WorkspaceModules({
                 key: "user",
                 header: "User",
                 render: (u) => (
-                  <div>
+                  <div className="ui-user-cell">
                     <b style={{ display: "block" }}>{u.name}</b>
-                    <small style={{ color: "var(--muted)" }}>{u.email}</small>
+                    <small style={{ color: "var(--muted)" }} title={u.email}>
+                      {u.email}
+                    </small>
                   </div>
                 ),
               },
@@ -2511,11 +2639,51 @@ export function ReportsPage({
     return Math.round(sum / bookings.length);
   }, [bookings]);
 
-  const completionRate = useMemo(() => {
-    if (!bookings.length) return "0%";
-    const done = bookings.filter((b) => b.status === "completed").length;
-    return `${Math.round((done / bookings.length) * 100)}%`;
+  const statusBreakdown = useMemo(() => {
+    const total = Math.max(1, bookings.length);
+    const completed = bookings.filter((b) => b.status === "completed").length;
+    const assigned = bookings.filter((b) => b.status === "assigned").length;
+    const pending = bookings.filter((b) => b.status === "pending").length;
+    const cancelled = bookings.filter((b) => b.status === "cancelled").length;
+    const paidTotal = bookings
+      .filter((b) => b.paymentStatus === "paid")
+      .reduce((s, b) => s + (b.price || 0), 0);
+    const pendingCashTotal = bookings
+      .filter((b) => b.paymentStatus !== "paid" && b.status !== "cancelled")
+      .reduce((s, b) => s + (b.price || 0), 0);
+    const totalCashFlow = Math.max(1, paidTotal + pendingCashTotal);
+
+    return {
+      completed,
+      assigned,
+      pending,
+      cancelled,
+      completedPct: Math.round((completed / total) * 100),
+      assignedPct: Math.round((assigned / total) * 100),
+      pendingPct: Math.round((pending / total) * 100),
+      cancelledPct: Math.round((cancelled / total) * 100),
+      paidTotal,
+      pendingCashTotal,
+      paidPct: Math.round((paidTotal / totalCashFlow) * 100),
+      duePct: Math.round((pendingCashTotal / totalCashFlow) * 100),
+    };
   }, [bookings]);
+
+  const categoryBreakdown = useMemo(() => {
+    const map = new Map<string, { count: number; rev: number }>();
+    bookings.forEach((b) => {
+      if (b.status === "cancelled") return;
+      const key = getCategoryPreset(b.category || "other").name;
+      const curr = map.get(key) || { count: 0, rev: 0 };
+      map.set(key, { count: curr.count + 1, rev: curr.rev + (b.price || 0) });
+    });
+    const list = Array.from(map.entries()).map(([name, info]) => ({ name, ...info }));
+    list.sort((a, b) => b.rev - a.rev);
+    const maxRev = Math.max(1, ...list.map((c) => c.rev));
+    return list.map((c) => ({ ...c, pct: Math.max(10, Math.round((c.rev / maxRev) * 100)) }));
+  }, [bookings]);
+
+  const completionRate = `${bookings.length ? statusBreakdown.completedPct : 0}%`;
 
   const downloadCsv = () => {
     const header = "Booking Ref,Service,Category,Customer,Date,Time,Price,Payment,Status\n";
@@ -2551,7 +2719,7 @@ export function ReportsPage({
       <div className="page-heading">
         <span className="kicker">INSIGHTS</span>
         <h2>Business reports.</h2>
-        <p>Real-time performance across bookings, revenue, and completion rates.</p>
+        <p>Live performance across bookings, paid revenue, and category demand.</p>
       </div>
 
       <div className="report-tabs">
@@ -2567,7 +2735,7 @@ export function ReportsPage({
         ))}
       </div>
 
-      <article className="report-chart">
+      <article className="report-chart" style={{ minHeight: "auto", paddingBottom: 20 }}>
         <div>
           <span>LIVE {metric.toUpperCase()}</span>
           <h3>
@@ -2578,31 +2746,88 @@ export function ReportsPage({
               : completionRate}
           </h3>
           <p>
-            <b>{analytics?.completedBookings || 0} completed</b> ·{" "}
-            {analytics?.totalServices || 0} active services
+            {metric === "Revenue" ? (
+              <>
+                <b>₹{statusBreakdown.paidTotal.toLocaleString("en-IN")} settled</b> · ₹
+                {statusBreakdown.pendingCashTotal.toLocaleString("en-IN")} due on visit
+              </>
+            ) : metric === "Bookings" ? (
+              <>
+                <b>{statusBreakdown.completed} completed</b> · {statusBreakdown.assigned} in progress ·{" "}
+                {statusBreakdown.pending} pending
+              </>
+            ) : (
+              <>
+                <b>{analytics?.totalTechnicians || 0} technicians</b> ·{" "}
+                {analytics?.totalServices || 0} active services
+              </>
+            )}
           </p>
         </div>
-        <div className="line-visual">
-          <svg viewBox="0 0 320 120" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#d9f14d" stopOpacity=".35" />
-                <stop offset="1" stopColor="#d9f14d" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M0 94 C38 84 45 63 78 70 S125 99 158 61 S211 54 239 36 S285 44 320 10 L320 120 L0 120Z"
-              fill="url(#chartFill)"
-            />
-            <path
-              d="M0 94 C38 84 45 63 78 70 S125 99 158 61 S211 54 239 36 S285 44 320 10"
-              fill="none"
-              stroke="#d9f14d"
-              strokeWidth="4"
-            />
-          </svg>
+
+        <div className="report-pipeline-bar" aria-label="Booking distribution">
+          {metric === "Revenue" ? (
+            <>
+              <span style={{ width: `${statusBreakdown.paidPct}%`, background: "#d9f14d" }} />
+              <span style={{ width: `${statusBreakdown.duePct}%`, background: "#7dc7ae" }} />
+            </>
+          ) : (
+            <>
+              <span style={{ width: `${statusBreakdown.completedPct}%`, background: "#d9f14d" }} />
+              <span style={{ width: `${statusBreakdown.assignedPct}%`, background: "#68d3b3" }} />
+              <span style={{ width: `${statusBreakdown.pendingPct}%`, background: "#f7c46c" }} />
+              <span style={{ width: `${statusBreakdown.cancelledPct}%`, background: "#ef7a72" }} />
+            </>
+          )}
+        </div>
+
+        <div className="report-legend-grid">
+          {metric === "Revenue" ? (
+            <>
+              <span className="report-legend-item">
+                <i style={{ background: "#d9f14d" }} /> Settled ({statusBreakdown.paidPct}%)
+              </span>
+              <span className="report-legend-item">
+                <i style={{ background: "#7dc7ae" }} /> Pending cash ({statusBreakdown.duePct}%)
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="report-legend-item">
+                <i style={{ background: "#d9f14d" }} /> Completed ({statusBreakdown.completed})
+              </span>
+              <span className="report-legend-item">
+                <i style={{ background: "#68d3b3" }} /> Assigned ({statusBreakdown.assigned})
+              </span>
+              <span className="report-legend-item">
+                <i style={{ background: "#f7c46c" }} /> Pending ({statusBreakdown.pending})
+              </span>
+              <span className="report-legend-item">
+                <i style={{ background: "#ef7a72" }} /> Cancelled ({statusBreakdown.cancelled})
+              </span>
+            </>
+          )}
         </div>
       </article>
+
+      {categoryBreakdown.length > 0 && (
+        <div className="report-breakdown-card">
+          <h4>Revenue &amp; orders by appliance category</h4>
+          {categoryBreakdown.map((cat) => (
+            <div className="performance-row" key={cat.name}>
+              <div>
+                <b>
+                  {cat.name} ({cat.count} {cat.count === 1 ? "order" : "orders"})
+                </b>
+                <span>₹{cat.rev.toLocaleString("en-IN")}</span>
+              </div>
+              <div>
+                <i style={{ width: `${cat.pct}%` }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="insight-grid">
         <div>

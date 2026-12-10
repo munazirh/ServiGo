@@ -530,35 +530,41 @@ export default function ProfilePage({
 
       <div className="profile-menu">
         {(
-          [
-            ["personal", "Personal information", "Name, email and role details", "user"],
-            [
-              "work",
-              role === "technician" ? "Skills & profile" : "Saved addresses",
-              role === "technician"
-                ? "Manage your service skills"
-                : "Home, office and booking addresses",
-              role === "technician" ? "shield" : "location",
-            ],
-            [
-              "payments",
-              "Payments & billing",
-              "UPI QR and cash payment options",
-              "wallet",
-            ],
-            [
-              "notifications",
-              "Notifications",
-              "Booking, job and status updates",
-              "bell",
-            ],
-            [
-              "help",
-              "Help center",
-              "Call helpline or raise support ticket",
-              "headset",
-            ],
-          ] as const
+          role === "admin"
+            ? ([
+                ["personal", "Personal information", "Name, email and account details", "user"],
+                ["notifications", "Notifications", "Booking, ticket and alert updates", "bell"],
+                ["help", "Operations helpline", "Support phone and escalation tickets", "headset"],
+              ] as const)
+            : ([
+                ["personal", "Personal information", "Name, email and role details", "user"],
+                [
+                  "work",
+                  role === "technician" ? "Skills & profile" : "Saved addresses",
+                  role === "technician"
+                    ? "Manage your service skills"
+                    : "Home, office and booking addresses",
+                  role === "technician" ? "shield" : "location",
+                ],
+                [
+                  "payments",
+                  "Payments & billing",
+                  "UPI QR and cash payment options",
+                  "wallet",
+                ],
+                [
+                  "notifications",
+                  "Notifications",
+                  "Booking, job and status updates",
+                  "bell",
+                ],
+                [
+                  "help",
+                  "Help center",
+                  "Call helpline or raise support ticket",
+                  "headset",
+                ],
+              ] as const)
         ).map(([key, title, detail, icon]) => (
           <button type="button" key={key} onClick={() => setPanel(key)}>
             <span>

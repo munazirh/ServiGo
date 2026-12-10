@@ -836,6 +836,285 @@
   border-radius: 9px;
 }
 
+/* ==================== ADMIN PANEL PRINCIPAL REDESIGN ==================== */
+.phone-canvas .topbar {
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  border-bottom: 1px solid var(--border);
+}
+
+.phone-canvas select.ui-select {
+  width: 100%;
+  height: 44px !important;
+  min-height: 44px !important;
+  padding: 0 32px 0 12px !important;
+  line-height: 42px;
+  background-color: #fbfdfc;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--ink);
+  box-sizing: border-box;
+}
+
+.admin-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.admin-field-label {
+  font: 700 12px/1.2 var(--font-sans);
+  color: var(--muted);
+}
+
+/* Compact 8-section command switcher keeping workspace cleanly above the fold */
+.phone-canvas.role-admin .module-grid,
+.workspace-page .module-grid {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  scrollbar-width: none;
+  gap: 8px !important;
+  margin-bottom: 14px !important;
+  padding-bottom: 2px;
+}
+
+.workspace-page .module-grid::-webkit-scrollbar {
+  display: none;
+}
+
+.workspace-page .module-grid button {
+  flex: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-height: 46px !important;
+  padding: 6px 12px !important;
+  border-radius: 12px !important;
+  text-align: left !important;
+  white-space: nowrap;
+}
+
+@media (min-width: 960px) {
+  .phone-canvas.role-admin .module-grid,
+  .workspace-page .module-grid {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    overflow: visible !important;
+    gap: 10px !important;
+    margin-bottom: 16px !important;
+  }
+  .workspace-page .module-grid button {
+    display: grid !important;
+    grid-template-columns: 34px minmax(0, 1fr) auto !important;
+    gap: 10px !important;
+    min-height: 52px !important;
+    padding: 9px 12px !important;
+  }
+}
+
+.workspace-page .module-grid button > span {
+  width: 34px !important;
+  height: 34px !important;
+  margin: 0 !important;
+  border-radius: 9px !important;
+}
+
+.workspace-page .module-grid button > b {
+  font-size: 13px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workspace-page .module-grid button > small {
+  display: none !important;
+}
+
+.workspace-page .module-grid button > em {
+  position: static !important;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 99px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 12px !important;
+  font-style: normal;
+  font-weight: 700;
+}
+
+/* Balanced 2-column grids on Desktop for Admin Bookings & Technicians */
+.admin-cards-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 960px) {
+  .admin-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+.admin-cards-grid .booking-card {
+  margin-bottom: 0 !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 15px !important;
+}
+
+/* Inline search + filter toolbar inside modules */
+.admin-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.admin-filter-search {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--muted);
+}
+
+.admin-filter-search input {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.admin-filter-bar .filter-chips {
+  margin: 0 !important;
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  scrollbar-width: none;
+  max-width: 100%;
+  gap: 8px !important;
+}
+
+.admin-filter-bar .filter-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.admin-filter-bar .filter-chips button {
+  flex: none !important;
+  width: auto !important;
+  white-space: nowrap !important;
+  padding: 0 14px !important;
+}
+
+/* Fix Desktop Users DataTable right-edge clipping */
+.ui-table thead th,
+.ui-table tbody td {
+  padding: 11px 12px !important;
+}
+
+.ui-table thead th:last-child,
+.ui-table tbody td:last-child {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.ui-user-cell {
+  min-width: 0;
+  max-width: 230px;
+}
+
+.ui-user-cell small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+/* Real Data Visualization Cards for Overview & Reports */
+.admin-bar-count {
+  display: block;
+  font: 700 12px/1 var(--font-mono);
+  color: rgba(255, 255, 255, 0.9);
+  margin-bottom: 4px;
+  text-align: center;
+}
+
+.report-pipeline-bar {
+  display: flex;
+  height: 12px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+  margin: 16px 0 12px;
+}
+
+.report-pipeline-bar > span {
+  display: block;
+  height: 100%;
+  transition: width 200ms var(--ease-out);
+}
+
+.report-legend-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+@media (min-width: 768px) {
+  .report-legend-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.report-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #dbe8e3;
+  font-size: 12px;
+}
+
+.report-legend-item i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.report-breakdown-card {
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.report-breakdown-card h4 {
+  margin: 0 0 12px;
+  font: 700 15px/1.3 var(--font-display);
+  color: var(--ink);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
