@@ -65,7 +65,12 @@
   /* Typography Families & Exact Type Scale (12 / 13 / 14 / 16 / 20 / 24 / 32 / 48) */
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-display: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "DM Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-num: "Manrope", "Inter", system-ui, -apple-system, sans-serif;
+
+  /* Unified Control Heights */
+  --control-h-compact: 40px;
+  --control-h: 44px;
+  --control-h-mobile: 52px;
 
   --fs-12: 12px;
   --fs-13: 13px;

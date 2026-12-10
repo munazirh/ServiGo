@@ -235,20 +235,34 @@
 .ui-textarea {
   width: 100%;
   box-sizing: border-box;
-  min-height: 44px;
-  padding: 10px 12px;
+  height: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--ink);
-  font-family: var(--font-sans);
+  font: inherit;
   font-size: var(--text-base);
+  line-height: 1.25;
   transition: border-color var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out);
 }
 
+.ui-select {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23596a64' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px;
+  text-overflow: ellipsis;
+}
+
 .ui-textarea {
+  height: auto;
   min-height: 92px;
+  padding: 10px 12px;
   resize: vertical;
   line-height: 1.5;
 }
@@ -357,7 +371,8 @@
   background: var(--surface-subtle);
   border-bottom: 1px solid var(--border);
   color: var(--muted);
-  font: 700 var(--text-xs) / 1.2 var(--font-mono);
+  font: 700 var(--text-xs) / 1.2 var(--font-num);
+  font-variant-numeric: tabular-nums lining-nums;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   white-space: nowrap;
@@ -1053,7 +1068,8 @@
 /* Real Data Visualization Cards for Overview & Reports */
 .admin-bar-count {
   display: block;
-  font: 700 12px/1 var(--font-mono);
+  font: 700 12px/1 var(--font-num);
+  font-variant-numeric: tabular-nums lining-nums;
   color: rgba(255, 255, 255, 0.9);
   margin-bottom: 4px;
   text-align: center;
