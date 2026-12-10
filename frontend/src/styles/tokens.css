@@ -1,40 +1,56 @@
 :root {
-  /* Core Neutral Palette */
-  --canvas: #f6f9f7;
+  /* Core Neutral & Brand Tokens */
+  --canvas: #f7faf8;
   --surface: #ffffff;
-  --surface-subtle: #f2f6f4;
-  --line: #dde6e2;
-  --border: #dde6e2;
-  --border-strong: #c5d4ce;
-  --ink: #12221e;
-  --muted: #4c5e58;
+  --surface-subtle: #f1f5f3;
+  --line: #e7ecea;
+  --border: #e7ecea;
+  --border-strong: #cbd5d0;
+  --ink: #13231f;
+  --muted: #596a64;
 
-  /* Single ServiGo Emerald Accent System */
+  /* Neutral Slate Scale */
+  --slate-50: #f8faf9;
+  --slate-100: #f1f5f3;
+  --slate-200: #e2e8e5;
+  --slate-300: #cbd5d0;
+  --slate-400: #94a39e;
+  --slate-500: #64746f;
+  --slate-600: #475550;
+  --slate-700: #33413d;
+  --slate-800: #1e2926;
+  --slate-900: #13231f;
+
+  /* Forest Emerald & Lime Theme */
   --brand: #0a6c5b;
   --brand-dark: #073d35;
   --accent: #0a6c5b;
   --accent-strong: #073d35;
-  --soft-green: #e8f4ef;
-  --accent-soft: #e8f4ef;
+  --soft-green: #e8f5ef;
+  --accent-soft: #e8f5ef;
   --lime: #d9f14d;
   --orange: #ee7b42;
 
   /* Semantic Status Tokens */
   --status-success-fg: #0f6d4e;
-  --status-success-bg: #e7f6f0;
-  --status-success-bd: #bde3d4;
+  --status-success-bg: #e8f5ef;
+  --status-success-bd: #b7dfd0;
 
-  --status-warning-fg: #8f540c;
-  --status-warning-bg: #fff4df;
-  --status-warning-bd: #f1d69c;
+  --status-assigned-fg: #0e7490;
+  --status-assigned-bg: #ecfeff;
+  --status-assigned-bd: #a5f3fc;
 
-  --status-danger-fg: #b3352b;
-  --status-danger-bg: #ffecea;
-  --status-danger-bd: #f2c2bd;
+  --status-warning-fg: #92400e;
+  --status-warning-bg: #fef3c7;
+  --status-warning-bd: #fde68a;
 
-  --status-info-fg: #1d568f;
-  --status-info-bg: #ebf3fc;
-  --status-info-bd: #c3daf4;
+  --status-danger-fg: #b42318;
+  --status-danger-bg: #fef2f2;
+  --status-danger-bd: #fecaca;
+
+  --status-info-fg: #0e7490;
+  --status-info-bg: #ecfeff;
+  --status-info-bd: #a5f3fc;
 
   /* 4/8px Spacing Scale */
   --space-1: 4px;
@@ -46,17 +62,27 @@
   --space-8: 32px;
   --space-10: 40px;
 
-  /* Typography Scale */
+  /* Typography Families & Exact Type Scale (12 / 13 / 14 / 16 / 20 / 24 / 32 / 48) */
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-display: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "DM Mono", ui-monospace, SFMono-Regular, monospace;
-  --text-xs: 12px;
-  --text-sm: 13px;
-  --text-base: 14px;
-  --text-md: 15.5px;
-  --text-lg: 18px;
-  --text-xl: 22px;
-  --text-2xl: 28px;
+
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-20: 20px;
+  --fs-24: 24px;
+  --fs-32: 32px;
+  --fs-48: 48px;
+
+  --text-xs: var(--fs-12);
+  --text-sm: var(--fs-13);
+  --text-base: var(--fs-14);
+  --text-md: var(--fs-16);
+  --text-lg: var(--fs-20);
+  --text-xl: var(--fs-24);
+  --text-2xl: var(--fs-32);
 
   /* Radii & Elevation */
   --radius-sm: 8px;

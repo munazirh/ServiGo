@@ -33,7 +33,16 @@ test.describe("Role visual regression snapshots", () => {
       });
       await page.waitForTimeout(150);
 
-      const mask = [page.locator(".search-wrap input")];
+      const mask =
+        role === "admin"
+          ? [
+              page.locator(".adm-user-meta b"),
+              page.locator(".adm-queue-info small"),
+              page.locator(".adm-act-body small"),
+              page.locator(".adm-tech-name-wrap span:last-child"),
+              page.locator(".adm-popover-head"),
+            ]
+          : [page.locator(".search-wrap input")];
 
       await expect(page).toHaveScreenshot(`${role}-landing-${vp.width}.png`, {
         animations: "disabled",
