@@ -94,4 +94,8 @@ const customerSchema = new mongoose.Schema({
   },
 }, { timestamps: true });
 
+customerSchema.index({ role: 1, isApproved: 1, isBlocked: 1, createdAt: -1 });
+customerSchema.index({ "technicianProfile.city": 1, role: 1 });
+customerSchema.index({ createdAt: -1 });
+
 module.exports = mongoose.model("Customer", customerSchema);
