@@ -1,45 +1,68 @@
 const express = require("express");
+const { z } = require("zod");
 const Booking = require("../models/Booking");
 const Customer = require("../models/customer");
 const auth = require("../middleware/auth");
-const technician = require("../middleware/technician");
+const requireRole = require("../middleware/requireRole");
+const { AppError, asyncHandler } = require("../middleware/resilience");
+const { validate, objectIdSchema } = require("../middleware/validate");
 
 const router = express.Router();
 
-router.use("/technician", auth, technician);
+router.use("/technician", auth, requireRole("technician"));
 
-// Dashboard summary + active queue.
-router.get("/technician/dashboard", async (req, res) => {
-  try {
-    const tech = await Customer.findById(req.user.id);
+const skillsSchema = z.object({
+  skills: z.array(z.string().trim().min(1).max(60)).max(30),
+});
+
+const availabilitySchema = z.object({
+  availability: z.record(z.string().trim().max(24), z.boolean()),
+});
+
+const actionSchema = z.object({
+  action: z.enum(["accept", "reject", "complete"]),
+});
+
+const idParamSchema = z.object({ id: objectIdSchema });
+
+router.get(
+  "/technician/dashboard",
+  asyncHandler(async (req, res) => {
+    const tech = await Customer.findById(req.user.id)
+      .select("name email phone isApproved isBlocked technicianProfile")
+      .lean();
     if (!tech || !tech.isApproved) {
-      return res.status(403).json({ message: "Technician is not approved by admin" });
+      throw new AppError(403, "TECHNICIAN_UNAPPROVED", "Technician is not approved by admin");
     }
     if (tech.isBlocked) {
-      return res.status(403).json({ message: "Technician account is blocked" });
+      throw new AppError(403, "ACCOUNT_BLOCKED", "Technician account is blocked");
     }
 
     const [assignedJobs, historyJobs] = await Promise.all([
       Booking.find({
         technician: req.user.id,
-        status: { $in: ["assigned", "pending"] }
-      })
-        .populate("user", "name phone")
-        .populate("service", "name category")
-        .sort({ createdAt: -1 }),
-      Booking.find({
-        technician: req.user.id,
-        status: { $in: ["completed", "cancelled"] }
+        status: { $in: ["assigned", "pending"] },
       })
         .populate("user", "name phone")
         .populate("service", "name category")
         .sort({ createdAt: -1 })
+        .limit(100)
+        .lean(),
+      Booking.find({
+        technician: req.user.id,
+        status: { $in: ["completed", "cancelled"] },
+      })
+        .populate("user", "name phone")
+        .populate("service", "name category")
+        .sort({ createdAt: -1 })
+        .limit(100)
+        .lean(),
     ]);
 
-    const completedCount = historyJobs.filter((job) => job.status === "completed").length;
+    const completedCount = historyJobs.filter((j) => j.status === "completed").length;
     const earnings = historyJobs
-      .filter((job) => job.status === "completed")
-      .reduce((sum, job) => sum + (job.price || 0), 0);
+      .filter((j) => j.status === "completed")
+      .reduce((sum, j) => sum + (j.price || 0), 0);
 
     res.json({
       profile: {
@@ -58,94 +81,84 @@ router.get("/technician/dashboard", async (req, res) => {
       assignedJobs,
       historyJobs,
     });
-  } catch (error) {
-    console.error("Technician dashboard error:", error.message);
-    res.status(500).json({ message: "Unable to load technician dashboard" });
-  }
-});
+  })
+);
 
-// Update technician service skills.
-router.patch("/technician/services", async (req, res) => {
-  try {
-    const { skills } = req.body;
-    if (!Array.isArray(skills)) {
-      return res.status(400).json({ message: "skills must be an array" });
+router.patch(
+  "/technician/services",
+  validate({ body: skillsSchema }),
+  asyncHandler(async (req, res) => {
+    const tech = await Customer.findByIdAndUpdate(
+      req.user.id,
+      { $set: { "technicianProfile.skills": req.body.skills } },
+      { new: true }
+    )
+      .select("technicianProfile.skills")
+      .lean();
+
+    if (!tech) {
+      throw new AppError(404, "TECHNICIAN_NOT_FOUND", "Technician not found");
     }
 
-    const tech = await Customer.findById(req.user.id);
-    if (!tech) return res.status(404).json({ message: "Technician not found" });
+    res.json({ message: "Skills updated", skills: tech.technicianProfile?.skills || [] });
+  })
+);
 
-    tech.technicianProfile = tech.technicianProfile || {};
-    tech.technicianProfile.skills = skills;
-    await tech.save();
+router.patch(
+  "/technician/availability",
+  validate({ body: availabilitySchema }),
+  asyncHandler(async (req, res) => {
+    const tech = await Customer.findByIdAndUpdate(
+      req.user.id,
+      { $set: { "technicianProfile.availability": req.body.availability } },
+      { new: true }
+    )
+      .select("technicianProfile.availability")
+      .lean();
 
-    res.json({ message: "Skills updated", skills: tech.technicianProfile.skills });
-  } catch (error) {
-    console.error("Technician skill update error:", error.message);
-    res.status(500).json({ message: "Unable to update skills" });
-  }
-});
-
-// Availability calendar preferences.
-router.patch("/technician/availability", async (req, res) => {
-  try {
-    const { availability } = req.body;
-    if (!availability || typeof availability !== "object") {
-      return res.status(400).json({ message: "availability object required" });
+    if (!tech) {
+      throw new AppError(404, "TECHNICIAN_NOT_FOUND", "Technician not found");
     }
 
-    const tech = await Customer.findById(req.user.id);
-    if (!tech) return res.status(404).json({ message: "Technician not found" });
+    res.json({
+      message: "Availability updated",
+      availability: tech.technicianProfile?.availability || {},
+    });
+  })
+);
 
-    tech.technicianProfile = tech.technicianProfile || {};
-    tech.technicianProfile.availability = availability;
-    await tech.save();
-
-    res.json({ message: "Availability updated", availability });
-  } catch (error) {
-    console.error("Technician availability error:", error.message);
-    res.status(500).json({ message: "Unable to update availability" });
-  }
-});
-
-// Accept / reject / complete assigned jobs.
-router.patch("/technician/bookings/:id/action", async (req, res) => {
-  try {
+router.patch(
+  "/technician/bookings/:id/action",
+  validate({ params: idParamSchema, body: actionSchema }),
+  asyncHandler(async (req, res) => {
     const { action } = req.body;
-    const allowed = ["accept", "reject", "complete"];
-    if (!allowed.includes(action)) {
-      return res.status(400).json({ message: "Invalid action" });
+    const updateDoc =
+      action === "accept"
+        ? { $set: { technicianAction: "accepted", status: "assigned" } }
+        : action === "reject"
+          ? { $set: { technicianAction: "rejected", technician: null, status: "pending" } }
+          : { $set: { technicianAction: "accepted", status: "completed" } };
+
+    // Atomic precondition: assigned only, owned by requesting technician
+    const booking = await Booking.findOneAndUpdate(
+      { _id: req.params.id, technician: req.user.id, status: "assigned" },
+      updateDoc,
+      { new: true }
+    );
+
+    if (!booking) {
+      const existing = await Booking.findById(req.params.id).select("technician status").lean();
+      if (!existing) {
+        throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found");
+      }
+      if (!existing.technician || String(existing.technician) !== String(req.user.id)) {
+        throw new AppError(403, "FORBIDDEN", "This job is not assigned to you");
+      }
+      throw new AppError(409, "INVALID_BOOKING_STATE", `Cannot perform action "${action}" while booking is "${existing.status}".`);
     }
 
-    const booking = await Booking.findById(req.params.id);
-    if (!booking) return res.status(404).json({ message: "Booking not found" });
-
-    if (!booking.technician || String(booking.technician) !== String(req.user.id)) {
-      return res.status(403).json({ message: "This job is not assigned to you" });
-    }
-
-    if (action === "accept") {
-      booking.technicianAction = "accepted";
-      booking.status = "assigned";
-    }
-
-    if (action === "reject") {
-      booking.technicianAction = "rejected";
-      booking.technician = null;
-      booking.status = "pending";
-    }
-
-    if (action === "complete") {
-      booking.technicianAction = "accepted";
-      booking.status = "completed";
-    }
-
-    await booking.save();
     res.json({ message: "Job action updated", booking });
-  } catch (error) {
-    console.error("Technician job action error:", error.message);
-    res.status(500).json({ message: "Unable to update job action" });
-  }
-});
+  })
+);
 
 module.exports = router;

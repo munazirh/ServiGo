@@ -1,186 +1,189 @@
 const Customer = require("../models/customer");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-
-const normalizePhone = (value = "") => {
-  const digits = String(value).replace(/\D/g, "");
-  if (digits.length === 10) return `+91${digits}`;
-  if (digits.length === 12 && digits.startsWith("91")) return `+${digits}`;
-  if (digits.length === 13 && digits.startsWith("091")) return `+91${digits.slice(3)}`;
-  return value.trim();
-};
-
-const toLegacy10Digit = (value = "") => String(value).replace(/\D/g, "").slice(-10);
-
-const isValidIndianPhone = (value = "") => /^(\+91\d{10}|\d{10})$/.test(value);
+const { AppError, asyncHandler } = require("../middleware/resilience");
+const {
+  normalizePhone,
+  toLegacy10Digit,
+  isValidIndianPhone,
+  sanitizeUser,
+} = require("../utils/sanitize");
+const {
+  checkLoginAllowed,
+  recordFailedLogin,
+  clearLoginFailures,
+} = require("../utils/loginGuard");
 
 // ================= REGISTER =================
-exports.register = async (req, res) => {
-  try {
-    const { name, email, password } = req.body;
-    const phone = normalizePhone(req.body.phone);
+exports.register = asyncHandler(async (req, res) => {
+  const name = String(req.body.name || "").trim();
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const password = String(req.body.password || "");
+  const phone = normalizePhone(req.body.phone);
 
-    if (!name || !email || !phone || !password) {
-      return res.status(400).json({ message: "All fields are required" });
-    }
-
-    if (!isValidIndianPhone(phone)) {
-      return res.status(400).json({ message: "Phone must be 10 digits or +91 followed by 10 digits" });
-    }
-
-    const existingUser = await Customer.findOne({
-      $or: [{ email }, { phone }, { phone: toLegacy10Digit(phone) }],
-    });
-
-    if (existingUser) {
-      return res.status(400).json({ message: "User already exists" });
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    const newUser = new Customer({
-      name,
-      email,
-      phone,
-      password: hashedPassword,
-      role: "customer",
-      isApproved: true
-    });
-
-    await newUser.save();
-
-    const token = jwt.sign(
-      {
-        id: newUser._id,
-        role: newUser.role
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: "7d" }
+  if (!isValidIndianPhone(phone)) {
+    throw new AppError(
+      400,
+      "INVALID_PHONE",
+      "Phone must be 10 digits or +91 followed by 10 digits"
     );
-
-    res.status(201).json({
-      message: "Account created successfully",
-      token,
-      user: {
-        _id: newUser._id,
-        name: newUser.name,
-        email: newUser.email,
-        phone: newUser.phone,
-        role: newUser.role
-      }
-    });
-
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server error" });
   }
-};
+
+  const existingUser = await Customer.findOne({
+    $or: [{ email }, { phone }, { phone: toLegacy10Digit(phone) }],
+  }).lean();
+
+  if (existingUser) {
+    throw new AppError(409, "USER_EXISTS", "User already exists");
+  }
+
+  const hashedPassword = await bcrypt.hash(password, 10);
+
+  const newUser = await Customer.create({
+    name,
+    email,
+    phone,
+    password: hashedPassword,
+    role: "customer",
+    isApproved: true,
+    isBlocked: false,
+  });
+
+  const token = jwt.sign(
+    { id: newUser._id, role: newUser.role },
+    process.env.JWT_SECRET,
+    { expiresIn: "7d" }
+  );
+
+  res.status(201).json({
+    message: "Account created successfully",
+    token,
+    user: {
+      _id: newUser._id,
+      name: newUser.name,
+      email: newUser.email,
+      phone: newUser.phone,
+      role: newUser.role,
+    },
+  });
+});
 
 // ================= TECHNICIAN REGISTER (DISABLED PUBLIC SIGNUP) =================
-exports.registerTechnician = async (_req, res) => {
-  return res.status(403).json({
+exports.registerTechnician = asyncHandler(async (_req, res) => {
+  res.status(403).json({
+    success: false,
+    code: "TECHNICIAN_SIGNUP_DISABLED",
     message:
       "Technician accounts are created only by ServiGo Admin after document verification.",
   });
-};
+});
 
 // ================= LOGIN =================
-exports.login = async (req, res) => {
-  try {
-    const { identifier, password } = req.body;
+exports.login = asyncHandler(async (req, res) => {
+  const identifier = String(req.body.identifier || "").trim();
+  const password = String(req.body.password || "");
 
-    if (!identifier || !password) {
-      return res.status(400).json({ message: "Please enter your email or mobile number and password." });
-    }
+  const normalizedIdentifier = identifier.includes("@")
+    ? identifier.toLowerCase()
+    : normalizePhone(identifier);
 
-    const normalizedIdentifier = String(identifier).includes("@")
-      ? String(identifier).trim()
-      : normalizePhone(identifier);
-
-    const user = await Customer.findOne({
-      $or: [
-        { email: normalizedIdentifier },
-        { phone: normalizedIdentifier },
-        { phone: toLegacy10Digit(normalizedIdentifier) }
-      ],
-    });
-
-    if (!user) {
-      return res.status(400).json({ message: "Incorrect email, mobile number, or password." });
-    }
-
-    if (user.isBlocked) {
-      return res.status(403).json({ message: "Your account is blocked. Contact support." });
-    }
-
-    if (user.role === "technician" && !user.isApproved) {
-      return res.status(403).json({ message: "Technician account pending admin approval" });
-    }
-
-    const isMatch = await bcrypt.compare(password, user.password);
-
-    if (!isMatch) {
-      return res.status(400).json({ message: "Incorrect email, mobile number, or password." });
-    }
-
-    const token = jwt.sign(
-      {
-        id: user._id,
-        role: user.role
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: "7d" }
+  const lock = checkLoginAllowed(normalizedIdentifier);
+  if (!lock.allowed) {
+    throw new AppError(
+      429,
+      "ACCOUNT_LOCKED",
+      `Too many failed login attempts. Try again in ${lock.retryAfterSec} seconds.`
     );
-
-    res.json({
-      message: "Signed in successfully",
-      token,
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-        role: user.role
-      }
-    });
-
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server error" });
   }
-};
+
+  const user = await Customer.findOne({
+    $or: [
+      { email: normalizedIdentifier },
+      { phone: normalizedIdentifier },
+      { phone: toLegacy10Digit(normalizedIdentifier) },
+    ],
+  });
+
+  if (!user) {
+    recordFailedLogin(normalizedIdentifier);
+    throw new AppError(
+      400,
+      "INVALID_CREDENTIALS",
+      "Incorrect email, mobile number, or password."
+    );
+  }
+
+  if (user.isBlocked) {
+    throw new AppError(403, "ACCOUNT_BLOCKED", "Your account is blocked. Contact support.");
+  }
+
+  if (user.role === "technician" && !user.isApproved) {
+    throw new AppError(403, "TECHNICIAN_UNAPPROVED", "Technician account pending admin approval");
+  }
+
+  const isMatch = await bcrypt.compare(password, user.password);
+  if (!isMatch) {
+    recordFailedLogin(normalizedIdentifier);
+    throw new AppError(
+      400,
+      "INVALID_CREDENTIALS",
+      "Incorrect email, mobile number, or password."
+    );
+  }
+
+  clearLoginFailures(normalizedIdentifier);
+
+  const token = jwt.sign(
+    { id: user._id, role: user.role },
+    process.env.JWT_SECRET,
+    { expiresIn: "7d" }
+  );
+
+  res.json({
+    message: "Signed in successfully",
+    token,
+    user: sanitizeUser({
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      role: user.role,
+    }),
+  });
+});
 
 // ================= RESET PASSWORD =================
-exports.resetPassword = async (req, res) => {
-  try {
-    const { newPassword } = req.body;
-    const phone = normalizePhone(req.body.phone);
+exports.resetPassword = asyncHandler(async (req, res) => {
+  const newPassword = String(req.body.newPassword || "");
+  const phone = normalizePhone(req.body.phone);
 
-    if (!phone || !newPassword) {
-      return res.status(400).json({ message: "All fields are required" });
-    }
-
-    if (!isValidIndianPhone(phone)) {
-      return res.status(400).json({ message: "Phone must be 10 digits or +91 followed by 10 digits" });
-    }
-
-    const user = await Customer.findOne({
-      $or: [{ phone }, { phone: toLegacy10Digit(phone) }]
-    });
-
-    if (!user) {
-      return res.status(400).json({ message: "User not found" });
-    }
-
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-    user.password = hashedPassword;
-
-    await user.save();
-
-    res.json({ message: "Password updated successfully" });
-
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server error" });
+  if (!isValidIndianPhone(phone)) {
+    throw new AppError(
+      400,
+      "INVALID_PHONE",
+      "Phone must be 10 digits or +91 followed by 10 digits"
+    );
   }
-};
+
+  const user = await Customer.findOne({
+    $or: [{ phone }, { phone: toLegacy10Digit(phone) }],
+  });
+
+  if (!user) {
+    throw new AppError(404, "USER_NOT_FOUND", "User not found");
+  }
+
+  // Prevent unauthenticated privilege account takeover on privileged roles
+  if (["admin", "support", "technician"].includes(user.role)) {
+    throw new AppError(
+      403,
+      "PRIVILEGED_RESET_FORBIDDEN",
+      "Password reset for staff and technician accounts requires administrator verification."
+    );
+  }
+
+  user.password = await bcrypt.hash(newPassword, 10);
+  await user.save();
+
+  res.json({ message: "Password updated successfully" });
+});

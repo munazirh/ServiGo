@@ -1,34 +1,44 @@
-// routes/customer.js
 const express = require("express");
-const router = express.Router();
+const { z } = require("zod");
 const customerController = require("../controllers/customerController");
-const auth = require("../middleware/auth"); // JWT auth middleware
+const auth = require("../middleware/auth");
+const { authLimiter, resetLimiter, asyncHandler } = require("../middleware/resilience");
+const { validate, indianPhoneSchema } = require("../middleware/validate");
 
-// ================= PUBLIC ROUTES =================
+const router = express.Router();
 
-// Register a new customer
-router.post("/customer/register", customerController.register);
+const registerSchema = z.object({
+  name: z.string().trim().min(2, "Name is required").max(80),
+  email: z.string().trim().email("Valid email is required").max(120),
+  phone: indianPhoneSchema,
+  password: z.string().min(6, "Password must be at least 6 characters").max(128),
+});
+
+const loginSchema = z.object({
+  identifier: z.string().trim().min(3, "Email or phone is required").max(120),
+  password: z.string().min(1, "Password is required").max(128),
+});
+
+const resetSchema = z.object({
+  phone: indianPhoneSchema,
+  newPassword: z.string().min(6, "New password must be at least 6 characters").max(128),
+});
+
+router.post("/customer/register", authLimiter, validate({ body: registerSchema }), customerController.register);
 router.post("/technician/register", customerController.registerTechnician);
+router.post("/customer/login", authLimiter, validate({ body: loginSchema }), customerController.login);
+router.post("/customer/reset-password", resetLimiter, validate({ body: resetSchema }), customerController.resetPassword);
 
-// Login with email or phone
-router.post("/customer/login", customerController.login);
-
-// Reset password (requires phone + newPassword)
-router.post("/customer/reset-password", customerController.resetPassword);
-
-// ================= PROTECTED ROUTES =================
-
-// Example protected route: Get customer profile
-router.get("/customer/profile", auth, async (req, res) => {
-  try {
+router.get(
+  "/customer/profile",
+  auth,
+  asyncHandler(async (req, res) => {
     res.json({
       message: "This is a protected profile route",
       userId: req.user.id,
+      role: req.user.role,
     });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error" });
-  }
-});
+  })
+);
 
 module.exports = router;

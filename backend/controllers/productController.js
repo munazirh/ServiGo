@@ -1,103 +1,105 @@
 const Product = require("../models/product");
+const { AppError, asyncHandler } = require("../middleware/resilience");
+const { recordAudit } = require("../utils/audit");
 
-// ================= ADD PRODUCT =================
-exports.addProduct = async (req, res) => {
-  try {
-    console.log("BODY RECEIVED:", req.body); // 👈 important debug
+exports.addProduct = asyncHandler(async (req, res) => {
+  const { name, price, description, category, stock, images, isFeatured } = req.body;
 
-    const { name, price, description, category, stock, images, isFeatured } = req.body;
+  const newProduct = await Product.create({
+    name,
+    price,
+    description: description || "",
+    category,
+    stock: stock ?? 0,
+    images: Array.isArray(images) ? images : [],
+    isFeatured: Boolean(isFeatured),
+    isDeleted: false,
+  });
 
-    if (!name || !price || !category) {
-      return res.status(400).json({
-        message: "Name, price and category are required",
-      });
-    }
+  await recordAudit({
+    req,
+    action: "product.create",
+    entity: "product",
+    entityId: newProduct._id,
+    after: { name: newProduct.name, price: newProduct.price, stock: newProduct.stock },
+  });
 
-    const newProduct = new Product({
-      name,
-      price,
-      description,
-      category,
-      stock,
-      images,
-      isFeatured,
-    });
+  res.status(201).json({
+    message: "Product added successfully",
+    product: newProduct,
+  });
+});
 
-    await newProduct.save();
+exports.getProducts = asyncHandler(async (_req, res) => {
+  const products = await Product.find({ isDeleted: { $ne: true } })
+    .sort({ createdAt: -1 })
+    .limit(200)
+    .lean();
+  res.json(products);
+});
 
-    res.status(201).json({
-      message: "Product added successfully",
-      product: newProduct,
-    });
-
-  } catch (error) {
-    console.error("ADD PRODUCT ERROR:", error);
-    res.status(500).json({ message: error.message });
+exports.getProductById = asyncHandler(async (req, res) => {
+  const product = await Product.findOne({
+    _id: req.params.id,
+    isDeleted: { $ne: true },
+  }).lean();
+  if (!product) {
+    throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found");
   }
-};
+  res.json(product);
+});
 
-
-
-
-// ================= GET ALL PRODUCTS =================
-exports.getProducts = async (req, res) => {
-  try {
-    const products = await Product.find();
-    res.json(products);
-
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server error" });
+exports.updateProduct = asyncHandler(async (req, res) => {
+  const existing = await Product.findOne({
+    _id: req.params.id,
+    isDeleted: { $ne: true },
+  }).lean();
+  if (!existing) {
+    throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found");
   }
-};
 
-// ================= GET SINGLE PRODUCT =================
-exports.getProductById = async (req, res) => {
-  try {
-    const product = await Product.findById(req.params.id);
-    if (!product) {
-      return res.status(404).json({ message: "Product not found" });
-    }
-    res.json(product);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server error" });
+  const allowedUpdate = {};
+  for (const field of ["name", "description", "price", "category", "stock", "images", "isFeatured"]) {
+    if (req.body[field] !== undefined) allowedUpdate[field] = req.body[field];
   }
-};
 
-// ================= UPDATE PRODUCT =================
-exports.updateProduct = async (req, res) => {
-  try {
-    const product = await Product.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true }
-    );
+  const product = await Product.findByIdAndUpdate(
+    req.params.id,
+    { $set: allowedUpdate },
+    { new: true, runValidators: true }
+  );
 
-    if (!product) {
-      return res.status(404).json({ message: "Product not found" });
-    }
+  await recordAudit({
+    req,
+    action: "product.update",
+    entity: "product",
+    entityId: product._id,
+    before: { price: existing.price, stock: existing.stock },
+    after: { price: product.price, stock: product.stock },
+  });
 
-    res.json({ message: "Product updated", product });
+  res.json({ message: "Product updated", product });
+});
 
-  } catch (error) {
-    res.status(500).json({ message: "Server error" });
+exports.deleteProduct = asyncHandler(async (req, res) => {
+  const product = await Product.findOneAndUpdate(
+    { _id: req.params.id, isDeleted: { $ne: true } },
+    { $set: { isDeleted: true, deletedAt: new Date() } },
+    { new: true }
+  );
+
+  if (!product) {
+    throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found");
   }
-};
 
+  await recordAudit({
+    req,
+    action: "product.soft_delete",
+    entity: "product",
+    entityId: product._id,
+    before: { name: product.name },
+    after: { isDeleted: true },
+  });
 
-// ================= DELETE PRODUCT =================
-exports.deleteProduct = async (req, res) => {
-  try {
-    const product = await Product.findByIdAndDelete(req.params.id);
-
-    if (!product) {
-      return res.status(404).json({ message: "Product not found" });
-    }
-
-    res.json({ message: "Product deleted successfully" });
-
-  } catch (error) {
-    res.status(500).json({ message: "Server error" });
-  }
-};
+  res.json({ message: "Product deleted successfully" });
+});

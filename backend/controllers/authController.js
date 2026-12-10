@@ -1,34 +1,58 @@
+const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const User = require("../models/customer"); // check name correct hai
+const User = require("../models/customer");
+const { AppError, asyncHandler } = require("../middleware/resilience");
+const { sanitizeUser } = require("../utils/sanitize");
+const {
+  checkLoginAllowed,
+  recordFailedLogin,
+  clearLoginFailures,
+} = require("../utils/loginGuard");
 
-exports.loginUser = async (req, res) => {
-  try {
-    const { email, password } = req.body;
+exports.loginUser = asyncHandler(async (req, res) => {
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const password = String(req.body.password || "");
 
-    const user = await User.findOne({ email });
-
-    if (!user) {
-      return res.status(400).json({ message: "User not found" });
-    }
-
-    // Simple password check (agar bcrypt nahi use kar rahe)
-    if (user.password !== password) {
-      return res.status(400).json({ message: "Invalid credentials" });
-    }
-
-    const token = jwt.sign(
-      { id: user._id, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: "7d" }
+  const lock = checkLoginAllowed(email);
+  if (!lock.allowed) {
+    throw new AppError(
+      429,
+      "ACCOUNT_LOCKED",
+      `Too many failed attempts. Try again in ${lock.retryAfterSec} seconds.`
     );
-
-    res.json({
-      message: "Login successful",
-      token,
-      user
-    });
-
-  } catch (error) {
-    res.status(500).json({ message: "Server error" });
   }
-};
+
+  const user = await User.findOne({ email });
+  if (!user) {
+    recordFailedLogin(email);
+    throw new AppError(401, "INVALID_CREDENTIALS", "Invalid credentials.");
+  }
+
+  if (user.isBlocked) {
+    throw new AppError(403, "ACCOUNT_BLOCKED", "Your account is blocked. Contact support.");
+  }
+
+  if (user.role === "technician" && !user.isApproved) {
+    throw new AppError(403, "TECHNICIAN_UNAPPROVED", "Technician account pending admin approval.");
+  }
+
+  const isMatch = await bcrypt.compare(password, user.password);
+  if (!isMatch) {
+    recordFailedLogin(email);
+    throw new AppError(401, "INVALID_CREDENTIALS", "Invalid credentials.");
+  }
+
+  clearLoginFailures(email);
+
+  const token = jwt.sign(
+    { id: user._id, role: user.role },
+    process.env.JWT_SECRET,
+    { expiresIn: "7d" }
+  );
+
+  res.json({
+    message: "Login successful",
+    token,
+    user: sanitizeUser(user),
+  });
+});

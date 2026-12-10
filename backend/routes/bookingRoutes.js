@@ -1,58 +1,93 @@
 const express = require("express");
+const { z } = require("zod");
 const Booking = require("../models/Booking");
 const Service = require("../models/Service");
-const Customer = require("../models/customer");
 const auth = require("../middleware/auth");
+const { AppError, asyncHandler } = require("../middleware/resilience");
+const { validate, objectIdSchema } = require("../middleware/validate");
 const { sendBookingConfirmation } = require("../utils/notify");
+const { isValidBookingTransition, getTransitionError } = require("../utils/bookingTransitions");
+const { recordAudit } = require("../utils/audit");
+
 const router = express.Router();
 
+const createBookingSchema = z.object({
+  serviceId: objectIdSchema,
+  location: z.string().trim().max(300).optional(),
+  address: z
+    .object({
+      fullName: z.string().trim().max(80).optional(),
+      phone: z.string().trim().max(20).optional(),
+      addressLine1: z.string().trim().max(180).optional(),
+      addressLine2: z.string().trim().max(180).optional(),
+      landmark: z.string().trim().max(120).optional(),
+      city: z.string().trim().max(80).optional(),
+      state: z.string().trim().max(80).optional(),
+      pincode: z.string().trim().max(12).optional(),
+      googleMapsLink: z.string().trim().max(500).optional(),
+    })
+    .optional(),
+  date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD"),
+  time: z.string().trim().min(2).max(20),
+  paymentMethod: z.enum(["upi", "card", "cash"]).default("upi"),
+});
+
+const reviewSchema = z.object({
+  rating: z.coerce.number().int().min(1).max(5),
+  review: z.string().trim().max(500).optional().default(""),
+});
+
+const statusUpdateSchema = z.object({
+  status: z.enum(["pending", "assigned", "completed", "cancelled"]),
+});
+
+const idParamSchema = z.object({ id: objectIdSchema });
+
 // Create booking for logged-in customer.
-router.post("/bookings", auth, async (req, res) => {
-  try {
+router.post(
+  "/bookings",
+  auth,
+  validate({ body: createBookingSchema }),
+  asyncHandler(async (req, res) => {
     const { serviceId, location, address, date, time, paymentMethod } = req.body;
 
-    if (!serviceId || !date || !time) {
-      return res.status(400).json({ message: "Please choose a service, date, and time slot." });
+    const service = await Service.findOne({
+      _id: serviceId,
+      isDeleted: { $ne: true },
+      isActive: true,
+    }).lean();
+    if (!service) {
+      throw new AppError(404, "SERVICE_NOT_AVAILABLE", "Service not available");
     }
 
-    const service = await Service.findById(serviceId);
-    if (!service || !service.isActive) {
-      return res.status(404).json({ message: "Service not available" });
-    }
-
-    // Prevent booking in the past even if frontend validation is bypassed.
     const requestedDateTime = new Date(`${date}T${time}`);
     if (Number.isNaN(requestedDateTime.getTime())) {
-      return res.status(400).json({ message: "Invalid date/time format" });
+      throw new AppError(400, "INVALID_DATETIME", "Invalid date/time format");
     }
     if (requestedDateTime < new Date()) {
-      return res.status(400).json({ message: "Past date/time booking is not allowed" });
+      throw new AppError(400, "PAST_BOOKING", "Past date/time booking is not allowed");
     }
 
-    // Basic estimate logic (can be expanded later with distance/time rules).
-    const estimatedPrice = service.price;
-    const isOnlinePayment = paymentMethod === "upi" || paymentMethod === "card";
-
-    // Build a normalized full location string from structured address if provided.
     const locationFromAddress = [
       address?.addressLine1,
       address?.addressLine2,
       address?.landmark,
       address?.city,
       address?.state,
-      address?.pincode
+      address?.pincode,
     ]
       .filter(Boolean)
       .join(", ");
 
     const resolvedLocation = (locationFromAddress || location || "").trim();
     if (!resolvedLocation) {
-      return res.status(400).json({ message: "Location or full address is required" });
+      throw new AppError(400, "LOCATION_REQUIRED", "Location or full address is required");
     }
     if (address?.phone && !/^\+91\d{10}$/.test(String(address.phone))) {
-      return res.status(400).json({ message: "Address phone must be +91 followed by 10 digits" });
+      throw new AppError(400, "INVALID_PHONE", "Address phone must be +91 followed by 10 digits");
     }
 
+    const isOnlinePayment = paymentMethod === "upi" || paymentMethod === "card";
     const booking = await Booking.create({
       user: req.user.id,
       service: service._id,
@@ -62,18 +97,18 @@ router.post("/bookings", auth, async (req, res) => {
       address: address || {},
       date,
       time,
-      price: estimatedPrice,
-      paymentMethod: paymentMethod || "upi",
+      price: service.price,
+      paymentMethod,
       paymentStatus: isOnlinePayment ? "paid" : "pending",
-      status: "pending"
+      status: "pending",
     });
 
     const populatedBooking = await Booking.findById(booking._id)
       .populate("service")
-      .populate("user", "name email phone");
+      .populate("user", "name email phone")
+      .lean();
 
-    // Send email and SMS confirmation
-    const customer = populatedBooking.user;
+    const customer = populatedBooking?.user;
     if (customer) {
       sendBookingConfirmation({
         customerEmail: customer.email,
@@ -83,96 +118,110 @@ router.post("/bookings", auth, async (req, res) => {
         date,
         time,
         location: resolvedLocation,
-        price: estimatedPrice,
-        bookingId: booking._id
-      }).catch(err => console.error("Booking confirmation notification error:", err.message));
+        price: service.price,
+        bookingId: booking._id,
+      }).catch(() => {});
     }
 
     res.status(201).json(populatedBooking);
-  } catch (err) {
-    console.error("Create booking error:", err.message);
-    res.status(500).json({ message: "Booking failed" });
-  }
-});
+  })
+);
 
 // Get bookings for logged-in customer.
-router.get("/bookings/me", auth, async (req, res) => {
-  try {
+router.get(
+  "/bookings/me",
+  auth,
+  asyncHandler(async (req, res) => {
     const bookings = await Booking.find({ user: req.user.id })
       .populate("service")
       .populate("technician", "name phone")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
 
     res.json(bookings);
-  } catch (err) {
-    console.error("My bookings error:", err.message);
-    res.status(500).json({ message: "Unable to fetch bookings" });
-  }
-});
+  })
+);
 
 // Update rating/review after completion.
-router.patch("/bookings/:id/review", auth, async (req, res) => {
-  try {
-    const { rating, review } = req.body;
+router.patch(
+  "/bookings/:id/review",
+  auth,
+  validate({ params: idParamSchema, body: reviewSchema }),
+  asyncHandler(async (req, res) => {
+    const booking = await Booking.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id, status: "completed" },
+      { $set: { rating: req.body.rating, review: req.body.review } },
+      { new: true }
+    );
 
-    if (!rating || rating < 1 || rating > 5) {
-      return res.status(400).json({ message: "Rating must be between 1 and 5" });
-    }
-
-    const booking = await Booking.findOne({ _id: req.params.id, user: req.user.id });
     if (!booking) {
-      return res.status(404).json({ message: "Booking not found" });
+      const exists = await Booking.findOne({ _id: req.params.id, user: req.user.id })
+        .select("status")
+        .lean();
+      if (!exists) {
+        throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found");
+      }
+      throw new AppError(400, "INVALID_BOOKING_STATE", "Rating allowed only for completed bookings");
     }
-
-    if (booking.status !== "completed") {
-      return res.status(400).json({ message: "Rating allowed only for completed bookings" });
-    }
-
-    booking.rating = Number(rating);
-    booking.review = review || "";
-    await booking.save();
 
     res.json({ message: "Review submitted successfully", booking });
-  } catch (err) {
-    console.error("Review update error:", err.message);
-    res.status(500).json({ message: "Unable to submit review" });
-  }
-});
+  })
+);
 
-// Update booking status (customers may cancel their own booking; staff/admin may update any status).
-router.patch("/bookings/:id/status", auth, async (req, res) => {
-  try {
+// Update booking status (customers may cancel their own pending booking; staff/admin may update valid transitions).
+router.patch(
+  "/bookings/:id/status",
+  auth,
+  validate({ params: idParamSchema, body: statusUpdateSchema }),
+  asyncHandler(async (req, res) => {
     const { status } = req.body;
-    const allowed = ["pending", "assigned", "completed", "cancelled"];
-    if (!allowed.includes(status)) {
-      return res.status(400).json({ message: "Please select a valid booking status." });
-    }
-
-    const booking = await Booking.findById(req.params.id);
+    const booking = await Booking.findById(req.params.id).lean();
     if (!booking) {
-      return res.status(404).json({ message: "Booking not found." });
+      throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found.");
     }
 
     const isStaff = req.user.role === "admin" || req.user.role === "support";
     if (!isStaff) {
       if (String(booking.user) !== String(req.user.id)) {
-        return res.status(403).json({ message: "You can only update your own bookings." });
+        throw new AppError(403, "FORBIDDEN", "You can only update your own bookings.");
       }
       if (status !== "cancelled") {
-        return res.status(403).json({ message: "Customers can only cancel pending bookings." });
+        throw new AppError(403, "FORBIDDEN", "Customers can only cancel pending bookings.");
       }
       if (booking.status !== "pending") {
-        return res.status(400).json({ message: "Only pending bookings can be cancelled online. Please call support for help." });
+        throw new AppError(
+          400,
+          "INVALID_TRANSITION",
+          "Only pending bookings can be cancelled online. Please call support for help."
+        );
       }
+    } else if (!isValidBookingTransition(booking.status, status)) {
+      throw new AppError(400, "INVALID_TRANSITION", getTransitionError(booking.status, status));
     }
 
-    booking.status = status;
-    await booking.save();
-    res.json({ message: "Booking status updated.", booking });
-  } catch (err) {
-    console.error("Status update error:", err.message);
-    res.status(500).json({ message: "Unable to update booking status right now." });
-  }
-});
+    const updated = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: booking.status },
+      { $set: { status } },
+      { new: true }
+    );
+    if (!updated) {
+      throw new AppError(409, "CONCURRENT_MODIFICATION", "Booking status changed concurrently. Refresh and retry.");
+    }
+
+    if (isStaff) {
+      await recordAudit({
+        req,
+        action: "booking.status",
+        entity: "booking",
+        entityId: booking._id,
+        before: { status: booking.status },
+        after: { status },
+      });
+    }
+
+    res.json({ message: "Booking status updated.", booking: updated });
+  })
+);
 
 module.exports = router;
