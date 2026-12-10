@@ -141,7 +141,7 @@ export function NumberInput({
             inputMode={decimal ? "decimal" : "numeric"}
             required={required}
             aria-invalid={Boolean(error) || undefined}
-            className={`adm-ctrl-input is-num ${className}`}
+            className={`adm-ctrl-input is-num adm-inner-input ${className}`}
             {...rest}
           />
         </div>
@@ -286,6 +286,7 @@ export function SearchField({
       </span>
       <input
         type="search"
+        className="adm-inner-input"
         aria-label={ariaLabel}
         placeholder={placeholder}
         value={value}
@@ -450,6 +451,7 @@ export function Combobox({
                   <input
                     ref={searchInputRef}
                     type="search"
+                    className="adm-inner-input"
                     placeholder={searchPlaceholder}
                     value={query}
                     onChange={(e) => {

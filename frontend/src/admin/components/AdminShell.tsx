@@ -10,6 +10,7 @@ import type {
   DateRangeState,
 } from "../types";
 import { DATE_PRESET_LABELS } from "../utils/format";
+import { SelectInput } from "./FormControls";
 
 interface NavItem {
   route: AdminRoute;
@@ -362,9 +363,8 @@ export function AdminShell({
 
           <div className="adm-topbar-right">
             <div className="adm-date-controls">
-              <select
+              <SelectInput
                 aria-label="Global date range"
-                className="adm-date-select"
                 value={dateRange.preset}
                 onChange={(e) =>
                   onDateRangeChange({
@@ -378,7 +378,7 @@ export function AdminShell({
                     {DATE_PRESET_LABELS[key]}
                   </option>
                 ))}
-              </select>
+              </SelectInput>
 
               <button
                 type="button"

@@ -28,6 +28,7 @@ import { formatBookingStatus } from "../../utils/catalog";
 import { AdminPageHeader } from "../components/AdminShell";
 import { ChartCard } from "../components/ChartCard";
 import { SectionErrorBoundary } from "../components/ErrorBoundary";
+import { SelectInput } from "../components/FormControls";
 import type { BackendDashboardPayload } from "../services/adminApiClient";
 import type {
   ActivityEvent,
@@ -1166,9 +1167,9 @@ export function DashboardScreen({
                       {formatINRFull(bk.price || 0)}
                     </small>
                   </div>
-                  <select
+                  <SelectInput
                     aria-label={`Assign technician for ${bk.serviceName}`}
-                    className="adm-inline-select"
+                    controlSize="compact"
                     defaultValue=""
                     disabled={assigningId === bk._id || approvedTechList.length === 0}
                     onChange={(e) => handleQuickAssignChange(bk._id, e.target.value)}
@@ -1185,7 +1186,7 @@ export function DashboardScreen({
                         </option>
                       );
                     })}
-                  </select>
+                  </SelectInput>
                 </li>
               ))}
             </ul>

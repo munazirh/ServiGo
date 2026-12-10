@@ -241,6 +241,49 @@ test.describe("Admin redesigned workspace comprehensive checks", () => {
     });
     expect(numFont.toLowerCase()).toContain("manrope");
 
+    // Verify topbar controls stay on one aligned row at 1280x800 + no inner focus box in CommandPalette
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/#/admin/dashboard", { waitUntil: "networkidle" });
+    await page.locator("#admin-main-content h1").waitFor({ state: "visible", timeout: 12000 });
+
+    const topbarCenters = await page.evaluate(() => {
+      const selectors = [
+        ".adm-search-trigger",
+        ".adm-date-controls .adm-ctrl-select",
+        ".adm-compare-btn",
+        ".adm-new-btn",
+        ".adm-bell-btn",
+        ".adm-avatar-btn",
+      ];
+      return selectors.map((sel) => {
+        const el = document.querySelector<HTMLElement>(sel);
+        const r = el?.getBoundingClientRect();
+        return {
+          sel,
+          height: r?.height ?? 0,
+          cy: r ? r.top + r.height / 2 : 0,
+        };
+      });
+    });
+
+    const baseCy = topbarCenters[0].cy;
+    for (const item of topbarCenters) {
+      expect(item.height, `Topbar height >= 44px (${item.sel})`).toBeGreaterThanOrEqual(43);
+      expect(Math.abs(item.cy - baseCy), `Topbar vertical alignment (${item.sel})`).toBeLessThanOrEqual(3);
+    }
+
+    await maskPii(page);
+    await page.screenshot({ path: `${ARTIFACT_SHOTS_DIR}/fix_topbar_1280.png` });
+
+    await page.locator(".adm-search-trigger").click();
+    const palInput = page.getByLabel("Global admin search");
+    await expect(palInput).toBeVisible();
+    await palInput.focus();
+    const outlineStyle = await palInput.evaluate((el) => window.getComputedStyle(el).outlineStyle);
+    expect(outlineStyle).toBe("none");
+    await page.screenshot({ path: `${ARTIFACT_SHOTS_DIR}/fix_palette_focus.png` });
+    await page.keyboard.press("Escape");
+
     // Verify 16px font on mobile inputs + drawer opens as bottom sheet with handle
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/#/admin/services", {

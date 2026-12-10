@@ -5,7 +5,7 @@ import { updateTicketStatus } from "../../services/api";
 import type { BookingItem, TicketItem, TicketStatus } from "../../types";
 import { AdminPageHeader } from "../components/AdminShell";
 import { AdminEmptyCard } from "../components/ErrorBoundary";
-import { SearchField, TextareaInput } from "../components/FormControls";
+import { SearchField, SelectInput, TextareaInput } from "../components/FormControls";
 import type { AdminNavParams, AdminRoute } from "../types";
 import {
   copyTextToClipboard,
@@ -173,9 +173,9 @@ export function TicketsScreen({
               ariaLabel="Search tickets"
             />
             <div className="adm-inbox-selects">
-              <select
+              <SelectInput
                 aria-label="Filter by ticket status"
-                className="adm-filter-select"
+                controlSize="compact"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
@@ -184,10 +184,10 @@ export function TicketsScreen({
                 <option value="in_progress">In progress</option>
                 <option value="resolved">Resolved</option>
                 <option value="closed">Closed</option>
-              </select>
-              <select
+              </SelectInput>
+              <SelectInput
                 aria-label="Filter by ticket priority"
-                className="adm-filter-select"
+                controlSize="compact"
                 value={priorityFilter}
                 onChange={(e) => setPriorityFilter(e.target.value)}
               >
@@ -196,7 +196,7 @@ export function TicketsScreen({
                 <option value="high">High</option>
                 <option value="medium">Medium</option>
                 <option value="low">Low</option>
-              </select>
+              </SelectInput>
             </div>
           </div>
 
