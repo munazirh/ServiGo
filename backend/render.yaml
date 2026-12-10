@@ -6,10 +6,15 @@ services:
     buildCommand: npm install
     startCommand: npm start
     envVars:
-      # Set this in Render dashboard to your MongoDB Atlas connection string.
+      # Configure secret values in the Render dashboard; never commit credentials.
       - key: MONGO_URI
-value: "mongodb+srv://servigoUser:Munazir123@cluster0.ucmzqtu.mongodb.net/?appName=Cluster0"
+        sync: false
+      - key: JWT_SECRET
+        sync: false
       - key: NODE_ENV
         value: production
-        # Add JWT_SECRET, EMAIL_PASS etc. manually in Render dashboard
+      - key: CORS_ORIGINS
+        sync: false
+      - key: FRONTEND_URL
+        value: https://servigo.me
     autoDeploy: true
