@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icons";
+import { GearLoader, LazyImage } from "../../components/loading";
 import { ConfirmDialog } from "../../components/ui";
 import {
   createAdminService,
   createProduct,
   deleteProduct,
-  resolveMediaUrl,
   toggleAdminService,
   updateAdminService,
   updateProduct,
@@ -14,7 +14,16 @@ import type { ProductItem, ServiceItem } from "../../types";
 import { CATEGORY_PRESETS, getCategoryPreset } from "../../utils/catalog";
 import { AdminPageHeader } from "../components/AdminShell";
 import { Drawer } from "../components/Drawer";
-import { ImageDropzone } from "../components/ImageDropzone";
+import { AdminEmptyCard } from "../components/ErrorBoundary";
+import {
+  NumberInput,
+  SearchField,
+  SelectInput,
+  TextareaInput,
+  TextInput,
+} from "../components/FormControls";
+import { ImageUploader } from "../components/ImageUploader";
+import { adminApi } from "../services/adminApiClient";
 import type { AdminNavParams } from "../types";
 import { formatINRFull } from "../utils/format";
 
@@ -40,15 +49,32 @@ export function ServicesScreen({
   const [quickPrice, setQuickPrice] = useState<string>("");
   const [drawerOpen, setDrawerOpen] = useState(params.action === "new");
   const [editingService, setEditingService] = useState<ServiceItem | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<ServiceItem | null>(null);
   const [busy, setBusy] = useState(false);
+  const [imageUploading, setImageUploading] = useState(false);
 
-  // Drawer form state
+  // Drawer form state + snapshot for dirty guard
   const [name, setName] = useState("");
   const [category, setCategory] = useState("ac");
   const [price, setPrice] = useState("");
   const [etaMinutes, setEtaMinutes] = useState("45");
   const [description, setDescription] = useState("");
   const [image, setImage] = useState("");
+  const [imagePublicId, setImagePublicId] = useState("");
+  const [nameErr, setNameErr] = useState("");
+  const [priceErr, setPriceErr] = useState("");
+  const [initialSnapshot, setInitialSnapshot] = useState("");
+
+  const currentSnapshot = JSON.stringify({
+    name,
+    category,
+    price,
+    etaMinutes,
+    description,
+    image,
+    imagePublicId,
+  });
+  const isDirty = drawerOpen && currentSnapshot !== initialSnapshot;
 
   useEffect(() => {
     if (params.search !== undefined) setSearch(params.search);
@@ -83,43 +109,90 @@ export function ServicesScreen({
   );
 
   function openNewDrawer() {
+    const defaultCat = CATEGORY_PRESETS[0]?.id || "ac";
     setEditingService(null);
     setName("");
-    setCategory(CATEGORY_PRESETS[0]?.id || "ac");
+    setCategory(defaultCat);
     setPrice("");
     setEtaMinutes("45");
     setDescription("");
     setImage("");
+    setImagePublicId("");
+    setNameErr("");
+    setPriceErr("");
+    setInitialSnapshot(
+      JSON.stringify({
+        name: "",
+        category: defaultCat,
+        price: "",
+        etaMinutes: "45",
+        description: "",
+        image: "",
+        imagePublicId: "",
+      })
+    );
     setDrawerOpen(true);
   }
 
   function openEditDrawer(srv: ServiceItem) {
+    const sEta = String(srv.etaMinutes || 45);
+    const sDesc = srv.description || "";
+    const sImg = srv.image || "";
+    const sPid = srv.imagePublicId || "";
     setEditingService(srv);
     setName(srv.name);
     setCategory(srv.category);
     setPrice(String(srv.price));
-    setEtaMinutes(String(srv.etaMinutes || 45));
-    setDescription(srv.description || "");
-    setImage(srv.image || "");
+    setEtaMinutes(sEta);
+    setDescription(sDesc);
+    setImage(sImg);
+    setImagePublicId(sPid);
+    setNameErr("");
+    setPriceErr("");
+    setInitialSnapshot(
+      JSON.stringify({
+        name: srv.name,
+        category: srv.category,
+        price: String(srv.price),
+        etaMinutes: sEta,
+        description: sDesc,
+        image: sImg,
+        imagePublicId: sPid,
+      })
+    );
     setDrawerOpen(true);
   }
 
   const handleSaveService = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (imageUploading) return;
+    const trimmedName = name.trim();
     const numericPrice = Number(price);
-    if (!name.trim() || !Number.isFinite(numericPrice) || numericPrice <= 0) {
-      onNotify("Valid service name and positive price are required.", true);
-      return;
+    let invalid = false;
+    if (!trimmedName) {
+      setNameErr("Service name is required.");
+      invalid = true;
+    } else {
+      setNameErr("");
     }
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      setPriceErr("Enter a price greater than ₹0.");
+      invalid = true;
+    } else {
+      setPriceErr("");
+    }
+    if (invalid) return;
+
     setBusy(true);
     try {
       const payload = {
-        name: name.trim(),
+        name: trimmedName,
         category,
         price: numericPrice,
         etaMinutes: Number(etaMinutes) || 45,
-        description: description.trim() || `${name.trim()} service`,
+        description: description.trim() || `${trimmedName} service`,
         image: image.trim() || undefined,
+        imagePublicId: imagePublicId.trim() || undefined,
       };
       if (editingService) {
         await updateAdminService(editingService._id, payload);
@@ -149,6 +222,24 @@ export function ServicesScreen({
     } catch (err) {
       onNotify(
         err instanceof Error ? err.message : "Failed to toggle service",
+        true
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSoftDeleteService = async (srv: ServiceItem) => {
+    setBusy(true);
+    try {
+      await adminApi.softDeleteService(srv._id);
+      onNotify(`Archived service ${srv.name}.`);
+      setConfirmDelete(null);
+      setDrawerOpen(false);
+      await onRefresh();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Failed to archive service",
         true
       );
     } finally {
@@ -205,7 +296,7 @@ export function ServicesScreen({
     <div className="adm-screen">
       <AdminPageHeader
         title="Service Catalog"
-        description={`${services.filter((s) => s.isActive).length} active of ${services.length} total services with inline price & visibility control.`}
+        description={`${services.filter((s) => s.isActive).length} active of ${services.length} total services with inline price and visibility control.`}
         actions={
           <button
             type="button"
@@ -241,16 +332,12 @@ export function ServicesScreen({
         </div>
 
         <div className="adm-toolbar-filters">
-          <div className="adm-search-box">
-            <Icon name="search" size={15} />
-            <input
-              type="search"
-              aria-label="Search services"
-              placeholder="Search service name, description..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            placeholder="Search service name, description..."
+            ariaLabel="Search services"
+          />
         </div>
 
         <div className="adm-status-chips" role="group" aria-label="Category filter">
@@ -301,19 +388,25 @@ export function ServicesScreen({
       )}
 
       {filtered.length === 0 ? (
-        <section className="adm-panel-card">
-          <div className="adm-panel-empty">No services match your search.</div>
-        </section>
+        <AdminEmptyCard
+          title="No matching services"
+          description="Try clearing your search or category filter, or add a new service."
+          ctaLabel="Add service"
+          onCta={openNewDrawer}
+        />
       ) : viewMode === "grid" ? (
         <div className="adm-catalog-grid">
           {filtered.map((srv) => {
-            const imgSrc = resolveMediaUrl(
-              srv.image || getCategoryPreset(srv.category).image
-            );
+            const imgSrc = srv.image || getCategoryPreset(srv.category).image;
             return (
               <article className="adm-catalog-card" key={srv._id}>
                 <div className="adm-cat-media">
-                  <img src={imgSrc} alt={srv.name} />
+                  <LazyImage
+                    src={imgSrc}
+                    alt={srv.name}
+                    width={400}
+                    height={300}
+                  />
                   <label className="adm-card-check">
                     <input
                       type="checkbox"
@@ -332,7 +425,7 @@ export function ServicesScreen({
                   </span>
                 </div>
                 <div className="adm-cat-body">
-                  <span className="adm-mono adm-cat-kicker">{srv.category}</span>
+                  <span className="tnum adm-cat-kicker">{srv.category}</span>
                   <h4>{srv.name}</h4>
                   <p>{srv.description}</p>
                   <div className="adm-cat-price-row">
@@ -340,6 +433,7 @@ export function ServicesScreen({
                       <div className="adm-inline-edit">
                         <input
                           type="number"
+                          inputMode="numeric"
                           aria-label={`Price for ${srv.name}`}
                           value={quickPrice}
                           onChange={(e) => setQuickPrice(e.target.value)}
@@ -384,6 +478,13 @@ export function ServicesScreen({
                     >
                       Edit details
                     </button>
+                    <button
+                      type="button"
+                      className="adm-danger-ghost-btn"
+                      onClick={() => setConfirmDelete(srv)}
+                    >
+                      Archive
+                    </button>
                   </div>
                 </div>
               </article>
@@ -418,19 +519,27 @@ export function ServicesScreen({
                         type="button"
                         role="switch"
                         aria-checked={srv.isActive}
+                        aria-label={`Toggle ${srv.name}`}
                         className={`adm-switch ${srv.isActive ? "is-on" : ""}`}
                         onClick={() => handleToggle(srv)}
                       >
                         <span />
                       </button>
                     </td>
-                    <td>
+                    <td className="adm-row-btns">
                       <button
                         type="button"
                         className="adm-secondary-btn"
                         onClick={() => openEditDrawer(srv)}
                       >
                         Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="adm-danger-ghost-btn"
+                        onClick={() => setConfirmDelete(srv)}
+                      >
+                        Archive
                       </button>
                     </td>
                   </tr>
@@ -444,6 +553,7 @@ export function ServicesScreen({
       {/* Service Add/Edit Drawer */}
       <Drawer
         open={drawerOpen}
+        dirty={isDirty}
         onClose={() => setDrawerOpen(false)}
         title={editingService ? "Edit service" : "Add service"}
         subtitle={
@@ -453,6 +563,16 @@ export function ServicesScreen({
         }
         footer={
           <>
+            {editingService && (
+              <button
+                type="button"
+                className="adm-danger-ghost-btn"
+                disabled={busy || imageUploading}
+                onClick={() => setConfirmDelete(editingService)}
+              >
+                Archive
+              </button>
+            )}
             <button
               type="button"
               className="adm-secondary-btn"
@@ -464,68 +584,106 @@ export function ServicesScreen({
               type="submit"
               form="adm-service-form"
               className="adm-primary-btn"
-              disabled={busy}
+              disabled={busy || imageUploading}
             >
-              {busy ? "Saving..." : editingService ? "Save changes" : "Create service"}
+              {busy ? (
+                <>
+                  <GearLoader size="sm" />
+                  <span>Saving...</span>
+                </>
+              ) : editingService ? (
+                "Save changes"
+              ) : (
+                "Create service"
+              )}
             </button>
           </>
         }
       >
         <form id="adm-service-form" className="adm-form-stack" onSubmit={handleSaveService}>
-          <label className="adm-field">
-            <span>Service name *</span>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Split AC Foam-Jet Servicing"
-            />
-          </label>
+          <TextInput
+            label="Service name"
+            required
+            value={name}
+            error={nameErr}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (nameErr) setNameErr("");
+            }}
+            placeholder="e.g. Split AC Foam-Jet Servicing"
+          />
+
           <div className="adm-form-grid-2">
-            <label className="adm-field">
-              <span>Category *</span>
-              <select value={category} onChange={(e) => setCategory(e.target.value)}>
-                {CATEGORY_PRESETS.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="adm-field">
-              <span>Price (INR) *</span>
-              <input
-                type="number"
-                required
-                min={1}
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-              />
-            </label>
+            <SelectInput
+              label="Category"
+              required
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              {CATEGORY_PRESETS.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </SelectInput>
+            <NumberInput
+              label="Price (INR)"
+              required
+              currencyPrefix="₹"
+              min={1}
+              value={price}
+              error={priceErr}
+              placeholder="499"
+              onChange={(e) => {
+                setPrice(e.target.value);
+                if (priceErr) setPriceErr("");
+              }}
+            />
           </div>
-          <label className="adm-field">
-            <span>Estimated duration (minutes)</span>
-            <input
-              type="number"
-              min={10}
-              value={etaMinutes}
-              onChange={(e) => setEtaMinutes(e.target.value)}
-            />
-          </label>
-          <label className="adm-field">
-            <span>Description</span>
-            <textarea
-              rows={3}
-              className="adm-textarea"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Clear scope of work included in visit..."
-            />
-          </label>
-          <ImageDropzone value={image} onChange={setImage} onNotify={onNotify} />
+
+          <NumberInput
+            label="Estimated duration (minutes)"
+            min={10}
+            value={etaMinutes}
+            onChange={(e) => setEtaMinutes(e.target.value)}
+            helperText="Displayed to customers when choosing time slots."
+          />
+
+          <TextareaInput
+            label="Description"
+            rows={3}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Clear scope of work included in visit..."
+          />
+
+          <ImageUploader
+            kind="services"
+            label="Service cover photo"
+            value={image}
+            publicId={imagePublicId}
+            onChange={(nextUrl, nextPid) => {
+              setImage(nextUrl);
+              if (nextPid !== undefined) setImagePublicId(nextPid);
+            }}
+            onUploadingChange={setImageUploading}
+            onNotify={onNotify}
+          />
         </form>
       </Drawer>
+
+      {confirmDelete && (
+        <ConfirmDialog
+          open={true}
+          title={`Archive ${confirmDelete.name}?`}
+          message="This hides the service from the booking catalog while preserving existing customer orders."
+          confirmLabel="Archive service"
+          danger
+          busy={busy}
+          onCancel={() => setConfirmDelete(null)}
+          onConfirm={() => handleSoftDeleteService(confirmDelete)}
+        />
+      )}
     </div>
   );
 }
@@ -551,6 +709,7 @@ export function ProductsScreen({
   const [editingProduct, setEditingProduct] = useState<ProductItem | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<ProductItem | null>(null);
   const [busy, setBusy] = useState(false);
+  const [imageUploading, setImageUploading] = useState(false);
 
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Spare parts");
@@ -558,7 +717,23 @@ export function ProductsScreen({
   const [stock, setStock] = useState("10");
   const [description, setDescription] = useState("");
   const [image, setImage] = useState("");
+  const [imagePublicId, setImagePublicId] = useState("");
   const [isFeatured, setIsFeatured] = useState(false);
+  const [nameErr, setNameErr] = useState("");
+  const [priceErr, setPriceErr] = useState("");
+  const [initialSnapshot, setInitialSnapshot] = useState("");
+
+  const currentSnapshot = JSON.stringify({
+    name,
+    category,
+    price,
+    stock,
+    description,
+    image,
+    imagePublicId,
+    isFeatured,
+  });
+  const isDirty = drawerOpen && currentSnapshot !== initialSnapshot;
 
   useEffect(() => {
     if (params.status) setStockFilter(params.status);
@@ -590,39 +765,90 @@ export function ProductsScreen({
     setStock("10");
     setDescription("");
     setImage("");
+    setImagePublicId("");
     setIsFeatured(false);
+    setNameErr("");
+    setPriceErr("");
+    setInitialSnapshot(
+      JSON.stringify({
+        name: "",
+        category: "Spare parts",
+        price: "",
+        stock: "10",
+        description: "",
+        image: "",
+        imagePublicId: "",
+        isFeatured: false,
+      })
+    );
     setDrawerOpen(true);
   }
 
   function openEditDrawer(prod: ProductItem) {
+    const pCat = prod.category || "Spare parts";
+    const pPrice = String(prod.price);
+    const pStock = String(prod.stock ?? 0);
+    const pDesc = prod.description || "";
+    const pImg = prod.images?.[0] || "";
+    const pPid = prod.imagePublicId || "";
+    const pFeat = Boolean(prod.isFeatured);
     setEditingProduct(prod);
     setName(prod.name);
-    setCategory(prod.category || "Spare parts");
-    setPrice(String(prod.price));
-    setStock(String(prod.stock ?? 0));
-    setDescription(prod.description || "");
-    setImage(prod.images?.[0] || "");
-    setIsFeatured(Boolean(prod.isFeatured));
+    setCategory(pCat);
+    setPrice(pPrice);
+    setStock(pStock);
+    setDescription(pDesc);
+    setImage(pImg);
+    setImagePublicId(pPid);
+    setIsFeatured(pFeat);
+    setNameErr("");
+    setPriceErr("");
+    setInitialSnapshot(
+      JSON.stringify({
+        name: prod.name,
+        category: pCat,
+        price: pPrice,
+        stock: pStock,
+        description: pDesc,
+        image: pImg,
+        imagePublicId: pPid,
+        isFeatured: pFeat,
+      })
+    );
     setDrawerOpen(true);
   }
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (imageUploading) return;
+    const trimmed = name.trim();
     const numericPrice = Number(price);
     const numericStock = Number(stock);
-    if (!name.trim() || !Number.isFinite(numericPrice) || numericPrice <= 0) {
-      onNotify("Valid product name and positive price are required.", true);
-      return;
+    let invalid = false;
+    if (!trimmed) {
+      setNameErr("Product name is required.");
+      invalid = true;
+    } else {
+      setNameErr("");
     }
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      setPriceErr("Enter a price greater than ₹0.");
+      invalid = true;
+    } else {
+      setPriceErr("");
+    }
+    if (invalid) return;
+
     setBusy(true);
     try {
       const payload = {
-        name: name.trim(),
+        name: trimmed,
         category: category.trim() || "Spare parts",
         price: numericPrice,
         stock: Math.max(0, Number.isFinite(numericStock) ? numericStock : 0),
         description: description.trim(),
         images: image.trim() ? [image.trim()] : [],
+        imagePublicId: imagePublicId.trim() || undefined,
         isFeatured,
       };
       if (editingProduct) {
@@ -718,16 +944,12 @@ export function ProductsScreen({
         </div>
 
         <div className="adm-toolbar-filters">
-          <div className="adm-search-box">
-            <Icon name="search" size={15} />
-            <input
-              type="search"
-              aria-label="Search products"
-              placeholder="Search SKU, part name, category..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            placeholder="Search SKU, part name, category..."
+            ariaLabel="Search products"
+          />
         </div>
 
         <div className="adm-status-chips">
@@ -751,31 +973,32 @@ export function ProductsScreen({
       </section>
 
       {filtered.length === 0 ? (
-        <section className="adm-panel-card">
-          <div className="adm-panel-empty">
-            No products listed yet.
-            <button type="button" className="adm-primary-btn" onClick={openNewDrawer}>
-              Add first product
-            </button>
-          </div>
-        </section>
+        <AdminEmptyCard
+          title="No products listed yet"
+          description="Add spare parts or maintenance kits to track stock levels."
+          ctaLabel="Add first product"
+          onCta={openNewDrawer}
+        />
       ) : viewMode === "grid" ? (
         <div className="adm-catalog-grid">
           {filtered.map((prod) => {
             const isLow = (prod.stock ?? 0) <= 5;
-            const imgSrc = prod.images?.[0]
-              ? resolveMediaUrl(prod.images[0])
-              : "/assets/services/ac.png";
+            const imgSrc = prod.images?.[0] || "/assets/services/ac.png";
             return (
               <article className="adm-catalog-card" key={prod._id}>
                 <div className="adm-cat-media">
-                  <img src={imgSrc} alt={prod.name} />
+                  <LazyImage
+                    src={imgSrc}
+                    alt={prod.name}
+                    width={400}
+                    height={300}
+                  />
                   <span className={`adm-vis-badge ${isLow ? "is-warn" : "is-on"}`}>
                     {isLow ? `Low stock (${prod.stock})` : `${prod.stock} in stock`}
                   </span>
                 </div>
                 <div className="adm-cat-body">
-                  <span className="adm-mono adm-cat-kicker">{prod.category}</span>
+                  <span className="tnum adm-cat-kicker">{prod.category}</span>
                   <h4>{prod.name}</h4>
                   <p>{prod.description || "Genuine appliance spare or kit."}</p>
                   <div className="adm-cat-price-row tnum">
@@ -879,6 +1102,7 @@ export function ProductsScreen({
 
       <Drawer
         open={drawerOpen}
+        dirty={isDirty}
         onClose={() => setDrawerOpen(false)}
         title={editingProduct ? "Edit product" : "Add product"}
         subtitle="Manage price, inventory stock, and media"
@@ -895,63 +1119,87 @@ export function ProductsScreen({
               type="submit"
               form="adm-product-form"
               className="adm-primary-btn"
-              disabled={busy}
+              disabled={busy || imageUploading}
             >
-              {busy ? "Saving..." : editingProduct ? "Save product" : "Create product"}
+              {busy ? (
+                <>
+                  <GearLoader size="sm" />
+                  <span>Saving...</span>
+                </>
+              ) : editingProduct ? (
+                "Save product"
+              ) : (
+                "Create product"
+              )}
             </button>
           </>
         }
       >
         <form id="adm-product-form" className="adm-form-stack" onSubmit={handleSave}>
-          <label className="adm-field">
-            <span>Product name *</span>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
+          <TextInput
+            label="Product name"
+            required
+            value={name}
+            error={nameErr}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (nameErr) setNameErr("");
+            }}
+            placeholder="e.g. Heavy Duty AC Capacitor 35uF"
+          />
+
           <div className="adm-form-grid-2">
-            <label className="adm-field">
-              <span>Category</span>
-              <input
-                type="text"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-              />
-            </label>
-            <label className="adm-field">
-              <span>Price (INR) *</span>
-              <input
-                type="number"
-                required
-                min={1}
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-              />
-            </label>
-          </div>
-          <label className="adm-field">
-            <span>Stock units *</span>
-            <input
-              type="number"
+            <TextInput
+              label="Category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              placeholder="Spare parts"
+            />
+            <NumberInput
+              label="Price (INR)"
               required
-              min={0}
-              value={stock}
-              onChange={(e) => setStock(e.target.value)}
+              currencyPrefix="₹"
+              min={1}
+              value={price}
+              error={priceErr}
+              placeholder="350"
+              onChange={(e) => {
+                setPrice(e.target.value);
+                if (priceErr) setPriceErr("");
+              }}
             />
-          </label>
-          <label className="adm-field">
-            <span>Description</span>
-            <textarea
-              rows={3}
-              className="adm-textarea"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </label>
-          <ImageDropzone value={image} onChange={setImage} onNotify={onNotify} />
+          </div>
+
+          <NumberInput
+            label="Stock units"
+            required
+            min={0}
+            value={stock}
+            onChange={(e) => setStock(e.target.value)}
+            helperText="Low-stock alert appears at 5 units or below."
+          />
+
+          <TextareaInput
+            label="Description"
+            rows={3}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Part specification, compatibility, warranty..."
+          />
+
+          <ImageUploader
+            kind="products"
+            label="Product image"
+            value={image}
+            publicId={imagePublicId}
+            onChange={(nextUrl, nextPid) => {
+              setImage(nextUrl);
+              if (nextPid !== undefined) setImagePublicId(nextPid);
+            }}
+            onUploadingChange={setImageUploading}
+            onNotify={onNotify}
+          />
+
           <label className="adm-check-inline">
             <input
               type="checkbox"

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Icon } from "../../components/Icons";
+import { useEffect, useMemo, useState } from "react";
+import { GearLoader } from "../../components/loading";
 import {
   createSupportCallerBooking,
   fetchSupportCustomerProfile,
@@ -7,6 +7,13 @@ import {
 } from "../../services/api";
 import type { AuthUser, BookingItem, ServiceItem } from "../../types";
 import { AdminPageHeader } from "../components/AdminShell";
+import {
+  Combobox,
+  type ComboboxOption,
+  SearchField,
+  SelectInput,
+  TextInput,
+} from "../components/FormControls";
 import type { AdminNavParams, AdminRoute } from "../types";
 import { formatINRFull } from "../utils/format";
 
@@ -33,7 +40,18 @@ export function PhoneBookingScreen({
   const [selectedCustomer, setSelectedCustomer] = useState<AuthUser | null>(null);
   const [pastBookings, setPastBookings] = useState<BookingItem[]>([]);
 
-  const activeServices = services.filter((s) => s.isActive);
+  const activeServices = useMemo(() => services.filter((s) => s.isActive), [services]);
+  const serviceOptions = useMemo<ComboboxOption[]>(
+    () =>
+      activeServices.map((s) => ({
+        value: s._id,
+        label: `${s.name} — ${formatINRFull(s.price)}`,
+        sublabel: `${s.category.toUpperCase()} · ${s.etaMinutes || 45} min`,
+        keywords: `${s.name} ${s.category} ${s.description || ""}`,
+      })),
+    [activeServices]
+  );
+
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
@@ -44,6 +62,11 @@ export function PhoneBookingScreen({
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "upi" | "card">("cash");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{
+    phone?: string;
+    service?: string;
+    location?: string;
+  }>({});
 
   useEffect(() => {
     if (!serviceId && activeServices[0]?._id) {
@@ -83,7 +106,7 @@ export function PhoneBookingScreen({
       } finally {
         if (!cancelled) setSearching(false);
       }
-    }, 220);
+    }, 240);
 
     return () => {
       cancelled = true;
@@ -96,11 +119,15 @@ export function PhoneBookingScreen({
     setCustomerName(cust.name || "");
     setCustomerPhone(cust.phone || "");
     setCustomerEmail(cust.email || "");
+    setFieldErrors((f) => ({ ...f, phone: undefined }));
     try {
       const profile = await fetchSupportCustomerProfile(cust.phone || cust.email);
       setPastBookings(profile.bookings || []);
       const lastLoc = profile.bookings?.[0]?.location;
-      if (lastLoc && !location) setLocation(lastLoc);
+      if (lastLoc && !location) {
+        setLocation(lastLoc);
+        setFieldErrors((f) => ({ ...f, location: undefined }));
+      }
     } catch {
       setPastBookings([]);
     }
@@ -109,10 +136,22 @@ export function PhoneBookingScreen({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
-    if (!customerPhone.trim() || !serviceId || !date || !location.trim()) {
-      setErrorMsg("Customer phone, service, date, and service address are required.");
+    const nextErrs: { phone?: string; service?: string; location?: string } = {};
+    if (!customerPhone.trim() || customerPhone.replace(/\D/g, "").length < 10) {
+      nextErrs.phone = "Enter a valid 10-digit customer phone number.";
+    }
+    if (!serviceId) {
+      nextErrs.service = "Select a service to book.";
+    }
+    if (!location.trim()) {
+      nextErrs.location = "Enter full street address or landmark.";
+    }
+    setFieldErrors(nextErrs);
+    if (Object.keys(nextErrs).length > 0 || !date) {
+      setErrorMsg("Please review the highlighted booking fields.");
       return;
     }
+
     setSubmitting(true);
     try {
       await createSupportCallerBooking({
@@ -138,6 +177,12 @@ export function PhoneBookingScreen({
   };
 
   const chosenService = activeServices.find((s) => s._id === serviceId);
+  const canSubmit =
+    !submitting &&
+    customerPhone.trim().length > 0 &&
+    serviceId.length > 0 &&
+    date.length > 0 &&
+    location.trim().length > 0;
 
   return (
     <div className="adm-screen">
@@ -165,16 +210,12 @@ export function PhoneBookingScreen({
             </div>
           </div>
 
-          <div className="adm-search-box">
-            <Icon name="search" size={15} />
-            <input
-              type="search"
-              aria-label="Search callers"
-              placeholder="Enter phone number or name..."
-              value={callerQuery}
-              onChange={(e) => setCallerQuery(e.target.value)}
-            />
-          </div>
+          <SearchField
+            value={callerQuery}
+            onChange={setCallerQuery}
+            placeholder="Enter phone number or name..."
+            ariaLabel="Search callers"
+          />
 
           {searching && <small className="adm-muted-sm">Searching customers...</small>}
 
@@ -195,7 +236,7 @@ export function PhoneBookingScreen({
                     onClick={() => selectCaller(m)}
                   >
                     <b>{m.name}</b>
-                    <small className="adm-mono tnum">{m.phone || m.email}</small>
+                    <small className="tnum">{m.phone || m.email}</small>
                   </button>
                 );
               })
@@ -234,100 +275,102 @@ export function PhoneBookingScreen({
 
           <form className="adm-form-stack" onSubmit={handleSubmit}>
             <div className="adm-form-grid-2">
-              <label className="adm-field">
-                <span>Caller phone *</span>
-                <input
-                  type="tel"
-                  required
-                  placeholder="+91 9876543210"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                />
-              </label>
-              <label className="adm-field">
-                <span>Customer name</span>
-                <input
-                  type="text"
-                  placeholder="Full name"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                />
-              </label>
-            </div>
-
-            <label className="adm-field">
-              <span>Customer email (optional)</span>
-              <input
-                type="email"
-                placeholder="customer@example.com"
-                value={customerEmail}
-                onChange={(e) => setCustomerEmail(e.target.value)}
-              />
-            </label>
-
-            <label className="adm-field">
-              <span>Service *</span>
-              <select
-                value={serviceId}
-                onChange={(e) => setServiceId(e.target.value)}
+              <TextInput
+                label="Caller phone"
                 required
-              >
-                {activeServices.map((s) => (
-                  <option key={s._id} value={s._id}>
-                    {s.name} ({s.category}) — {formatINRFull(s.price)}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <div className="adm-form-grid-2">
-              <label className="adm-field">
-                <span>Preferred date *</span>
-                <input
-                  type="date"
-                  required
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                />
-              </label>
-              <label className="adm-field">
-                <span>Time slot</span>
-                <select value={time} onChange={(e) => setTime(e.target.value)}>
-                  <option value="09:00 AM">09:00 AM</option>
-                  <option value="10:00 AM">10:00 AM</option>
-                  <option value="12:00 PM">12:00 PM</option>
-                  <option value="02:00 PM">02:00 PM</option>
-                  <option value="04:00 PM">04:00 PM</option>
-                  <option value="06:00 PM">06:00 PM</option>
-                </select>
-              </label>
-            </div>
-
-            <label className="adm-field">
-              <span>Service address / locality *</span>
-              <input
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="+91 9876543210"
+                value={customerPhone}
+                error={fieldErrors.phone}
+                onChange={(e) => {
+                  setCustomerPhone(e.target.value);
+                  if (fieldErrors.phone) setFieldErrors((f) => ({ ...f, phone: undefined }));
+                }}
+              />
+              <TextInput
+                label="Customer name"
                 type="text"
-                required
-                placeholder="House no, street, landmark, Godda"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
+                autoComplete="name"
+                placeholder="Full name"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
               />
-            </label>
+            </div>
+
+            <TextInput
+              label="Customer email (optional)"
+              type="email"
+              autoComplete="email"
+              placeholder="customer@example.com"
+              value={customerEmail}
+              onChange={(e) => setCustomerEmail(e.target.value)}
+            />
+
+            <Combobox
+              label="Service"
+              required
+              value={serviceId}
+              options={serviceOptions}
+              placeholder="Search and select service..."
+              searchPlaceholder="Filter by appliance or service..."
+              emptyText="No active service found."
+              error={fieldErrors.service}
+              onChange={(nextId) => {
+                setServiceId(nextId);
+                if (fieldErrors.service) setFieldErrors((f) => ({ ...f, service: undefined }));
+              }}
+            />
 
             <div className="adm-form-grid-2">
-              <label className="adm-field">
-                <span>Payment method</span>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) =>
-                    setPaymentMethod(e.target.value as "cash" | "upi" | "card")
-                  }
-                >
-                  <option value="cash">Cash on service</option>
-                  <option value="upi">UPI</option>
-                  <option value="card">Card</option>
-                </select>
-              </label>
+              <TextInput
+                label="Preferred date"
+                required
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+              <SelectInput
+                label="Time slot"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+              >
+                <option value="09:00 AM">09:00 AM</option>
+                <option value="10:00 AM">10:00 AM</option>
+                <option value="12:00 PM">12:00 PM</option>
+                <option value="02:00 PM">02:00 PM</option>
+                <option value="04:00 PM">04:00 PM</option>
+                <option value="06:00 PM">06:00 PM</option>
+              </SelectInput>
+            </div>
+
+            <TextInput
+              label="Service address / locality"
+              required
+              type="text"
+              autoComplete="street-address"
+              placeholder="House no, street, landmark, Godda"
+              value={location}
+              error={fieldErrors.location}
+              onChange={(e) => {
+                setLocation(e.target.value);
+                if (fieldErrors.location) setFieldErrors((f) => ({ ...f, location: undefined }));
+              }}
+            />
+
+            <div className="adm-form-grid-2">
+              <SelectInput
+                label="Payment method"
+                value={paymentMethod}
+                onChange={(e) =>
+                  setPaymentMethod(e.target.value as "cash" | "upi" | "card")
+                }
+              >
+                <option value="cash">Cash on service</option>
+                <option value="upi">UPI</option>
+                <option value="card">Card</option>
+              </SelectInput>
               <div className="adm-price-preview">
                 <span>Estimated charge</span>
                 <strong className="tnum">
@@ -346,9 +389,16 @@ export function PhoneBookingScreen({
               <button
                 type="submit"
                 className="adm-primary-btn"
-                disabled={submitting}
+                disabled={!canSubmit}
               >
-                {submitting ? "Creating booking..." : "Create phone booking"}
+                {submitting ? (
+                  <>
+                    <GearLoader size="sm" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  "Create phone booking"
+                )}
               </button>
             </div>
           </form>

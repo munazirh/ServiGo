@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Icon, type IconName } from "../../components/Icons";
+import { TopProgressBar } from "../../components/loading";
 import type { AuthUser } from "../../types";
 import { getInitials } from "../../utils/catalog";
 import type {
@@ -73,6 +74,13 @@ interface AdminShellProps {
   onOpenNotifications: () => void;
   onOpenCommandPalette: () => void;
   onLogout: () => void;
+  isFetching?: boolean;
+  isOffline?: boolean;
+  backendUnavailable?: boolean;
+  retrySeconds?: number;
+  onRetryBackend?: () => void;
+  onPrefetchRoute?: (route: AdminRoute) => void;
+  mobileFab?: { label: string; onClick: () => void } | null;
   children: React.ReactNode;
 }
 
@@ -89,6 +97,13 @@ export function AdminShell({
   onOpenNotifications,
   onOpenCommandPalette,
   onLogout,
+  isFetching = false,
+  isOffline = false,
+  backendUnavailable = false,
+  retrySeconds = 0,
+  onRetryBackend,
+  onPrefetchRoute,
+  mobileFab = null,
   children,
 }: AdminShellProps) {
   const [newMenuOpen, setNewMenuOpen] = useState(false);
@@ -228,6 +243,8 @@ export function AdminShell({
                     key={item.route}
                     className={`adm-nav-item ${active ? "is-active" : ""}`}
                     onClick={() => handleSelectNav(item.route)}
+                    onMouseEnter={() => onPrefetchRoute?.(item.route)}
+                    onFocus={() => onPrefetchRoute?.(item.route)}
                     title={collapsed ? item.label : undefined}
                     aria-current={active ? "page" : undefined}
                   >
@@ -272,6 +289,38 @@ export function AdminShell({
 
       {/* Main Column */}
       <div className="adm-main-col">
+        <TopProgressBar active={isFetching} label="Updating..." />
+
+        {isOffline && (
+          <div className="adm-status-banner is-offline" role="status">
+            <span className="adm-status-banner-copy">
+              <Icon name="shield" size={16} />
+              <span>You are offline — showing last synced data. Changes will pause until reconnected.</span>
+            </span>
+          </div>
+        )}
+
+        {!isOffline && backendUnavailable && (
+          <div className="adm-status-banner" role="alert">
+            <span className="adm-status-banner-copy">
+              <Icon name="clock" size={16} />
+              <span>
+                Service temporarily unavailable
+                {retrySeconds > 0 ? ` — retrying in ${retrySeconds}s` : "..."}
+              </span>
+            </span>
+            {onRetryBackend && (
+              <button
+                type="button"
+                className="adm-mini-btn"
+                onClick={onRetryBackend}
+              >
+                Retry now
+              </button>
+            )}
+          </div>
+        )}
+
         {/* 64px Topbar */}
         <header className="adm-topbar">
           <div className="adm-topbar-left">
@@ -472,6 +521,18 @@ export function AdminShell({
         <main className="adm-content" id="admin-main-content">
           {children}
         </main>
+
+        {mobileFab && (
+          <button
+            type="button"
+            className="adm-mobile-fab"
+            onClick={mobileFab.onClick}
+            aria-label={mobileFab.label}
+          >
+            <Icon name="plus" size={18} />
+            <span>{mobileFab.label}</span>
+          </button>
+        )}
       </div>
 
       {/* Mobile Fixed Bottom Nav */}

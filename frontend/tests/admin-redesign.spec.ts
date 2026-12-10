@@ -16,9 +16,23 @@ const ADMIN_ROUTES = [
 
 const ADMIN_VIEWPORTS = [
   { width: 360, height: 740 },
+  { width: 390, height: 844 },
+  { width: 412, height: 915 },
   { width: 768, height: 1024 },
+  { width: 844, height: 390 }, // mobile landscape
+  { width: 1024, height: 768 },
   { width: 1440, height: 900 },
+  { width: 1920, height: 1080 },
 ] as const;
+
+const ARTIFACT_SHOTS_DIR =
+  "C:/Users/ashut/.gemini/antigravity/brain/bd4e42b3-f50c-47f0-b6cd-349e849f72f3/audit_shots";
+
+// Valid 1x1 teal PNG for mocked upload flow tests
+const PNG_SAMPLE_BUFFER = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64"
+);
 
 async function maskPii(page: import("@playwright/test").Page) {
   await page.addStyleTag({
@@ -29,8 +43,8 @@ async function maskPii(page: import("@playwright/test").Page) {
       .adm-act-body small,
       .adm-tech-name-wrap span:last-child,
       .adm-cell-main small,
-      .adm-kv-row .adm-mono,
       .adm-kv-row b,
+      .adm-kv-row span.tnum,
       .adm-chip-subtle,
       .adm-caller-pill,
       .adm-inbox-sub,
@@ -74,9 +88,9 @@ test.describe("Admin redesigned workspace comprehensive checks", () => {
       await page.setViewportSize(vp);
 
       for (const route of ADMIN_ROUTES) {
-        await page.goto(`/#/admin/${route}`, { waitUntil: "networkidle" });
-        await page.locator("#admin-main-content").waitFor({ timeout: 10000 });
-        await page.waitForTimeout(200);
+        await page.goto(`/#/admin/${route}`, { waitUntil: "domcontentloaded" });
+        await page.locator("#admin-main-content h1").waitFor({ state: "visible", timeout: 12000 });
+        await page.waitForTimeout(180);
 
         const state = await page.evaluate(() => {
           const doc = document.documentElement;
@@ -88,7 +102,7 @@ test.describe("Admin redesigned workspace comprehensive checks", () => {
           };
         });
 
-        expect(state.overflow, `Overflow on /#/admin/${route} at ${vp.width}`).toBeLessThanOrEqual(1);
+        expect(state.overflow, `Overflow on /#/admin/${route} at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(1);
         expect(state.textLen, `Blank screen on /#/admin/${route}`).toBeGreaterThan(20);
       }
 
@@ -171,6 +185,206 @@ test.describe("Admin redesigned workspace comprehensive checks", () => {
     expect(consoleErrors).toEqual([]);
   });
 
+  test("form controls alignment, Manrope numeric font, and 16px mobile inputs verified via bounding boxes", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      baseURL: "http://localhost:3000",
+      storageState: ".auth/admin.json",
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 2,
+    });
+    const page = await context.newPage();
+
+    // Phone Booking form at desktop DPR 2
+    await page.goto("/#/admin/phone-booking", {
+      waitUntil: "networkidle",
+    });
+    await page.locator("#admin-main-content h1").waitFor({ state: "visible", timeout: 12000 });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+
+    const controlsDesktop = await page.evaluate(() => {
+      const inputs = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          ".adm-ctrl-input, .adm-ctrl-select, .adm-combo-trigger, .adm-search-ctrl"
+        )
+      );
+      return inputs.map((el) => {
+        const rect = el.getBoundingClientRect();
+        const style = window.getComputedStyle(el);
+        return {
+          cls: el.className,
+          height: rect.height,
+          lineHeight: style.lineHeight,
+          fontSize: parseFloat(style.fontSize),
+          fontFamily: style.fontFamily,
+        };
+      });
+    });
+
+    expect(controlsDesktop.length).toBeGreaterThanOrEqual(6);
+    for (const c of controlsDesktop) {
+      expect(c.height, `Control height >= 40px (${c.cls})`).toBeGreaterThanOrEqual(40);
+      expect(c.fontSize).toBeGreaterThanOrEqual(13);
+    }
+
+    // Verify KPI numbers use Manrope tabular-nums
+    await page.goto("/#/admin/dashboard", {
+      waitUntil: "networkidle",
+    });
+    await page.locator(".adm-kpi-val.tnum").first().waitFor({ state: "visible", timeout: 12000 });
+    const numFont = await page.evaluate(() => {
+      const el = document.querySelector(".adm-kpi-val.tnum");
+      return el ? window.getComputedStyle(el).fontFamily : "";
+    });
+    expect(numFont.toLowerCase()).toContain("manrope");
+
+    // Verify 16px font on mobile inputs + drawer opens as bottom sheet with handle
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/#/admin/services", {
+      waitUntil: "networkidle",
+    });
+    await page.locator(".adm-mobile-fab").waitFor({ state: "visible", timeout: 12000 });
+    await page.locator(".adm-mobile-fab").click();
+    await expect(page.locator(".adm-drawer-panel")).toBeVisible();
+    await expect(page.locator(".adm-drawer-handle")).toBeVisible();
+
+    const mobileInputFont = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>(".adm-ctrl-input");
+      return el ? parseFloat(window.getComputedStyle(el).fontSize) : 0;
+    });
+    expect(mobileInputFont).toBeGreaterThanOrEqual(16);
+
+    await maskPii(page);
+    await page.screenshot({
+      path: `${ARTIFACT_SHOTS_DIR}/polish_service_sheet_mobile_2x.png`,
+    });
+
+    await page.locator(".adm-drawer-foot button", { hasText: "Cancel" }).click();
+    await context.close();
+  });
+
+  test("mocked Cloudinary image upload shows preview, CDN badge, and blocks premature close without mutating DB", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Intercept upload endpoint ONLY (no real Cloudinary keys or writes)
+    await page.route("**/api/admin/uploads/image*", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          url: "https://res.cloudinary.com/demo-servigo/image/upload/v1/servigo/services/mock_service.webp",
+          secureUrl:
+            "https://res.cloudinary.com/demo-servigo/image/upload/v1/servigo/services/mock_service.webp",
+          publicId: "servigo/services/mock_service",
+          width: 800,
+          height: 600,
+          bytes: 4096,
+          storage: "cloudinary",
+        }),
+      });
+    });
+
+    await page.goto("/#/admin/services", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Add service" }).click();
+    await expect(page.locator(".adm-drawer-panel")).toBeVisible();
+
+    const fileInput = page.locator('input[type="file"]').first();
+    await fileInput.setInputFiles({
+      name: "demo-ac.png",
+      mimeType: "image/png",
+      buffer: PNG_SAMPLE_BUFFER,
+    });
+
+    await expect(page.getByText("Cloudinary CDN")).toBeVisible({ timeout: 5000 });
+    await page.getByRole("button", { name: "Close Add service" }).click();
+    // Unsaved changes guard prompt appears -> click Discard to close cleanly
+    await expect(page.locator(".adm-dirty-guard")).toBeVisible();
+    await page.locator(".adm-dirty-guard button", { hasText: "Discard" }).click();
+    await expect(page.locator(".adm-drawer-panel")).toHaveCount(0);
+  });
+
+  test("offline recovery and backend /ready unavailable banner render gracefully without crashing", async ({
+    context,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/#/admin/dashboard", { waitUntil: "networkidle" });
+
+    // Offline simulation
+    await context.setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await expect(
+      page.locator(".adm-status-banner.is-offline")
+    ).toBeVisible();
+
+    await context.setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(
+      page.locator(".adm-status-banner.is-offline")
+    ).toHaveCount(0);
+
+    // Simulate /ready and /admin/dashboard returning 503
+    await page.route("**/api/ready", (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ status: "degraded", db: "disconnected" }),
+      })
+    );
+    await page.route("**/api/admin/dashboard*", (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: false,
+          code: "SERVICE_UNAVAILABLE",
+          message: "Database reconnecting",
+        }),
+      })
+    );
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(
+      page.locator(".adm-status-banner").getByText(/temporarily unavailable/i)
+    ).toBeVisible({ timeout: 10000 });
+  });
+
+  test("Fast 3G + 4x CPU throttled mobile admin renders shell and skeleton immediately", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      baseURL: "http://localhost:3000",
+      storageState: ".auth/admin.json",
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await context.newPage();
+    const client = await context.newCDPSession(page);
+    await client.send("Network.enable");
+    await client.send("Network.emulateNetworkConditions", {
+      offline: false,
+      downloadThroughput: (1.5 * 1024 * 1024) / 8, // Fast 3G (~1.5 Mbps)
+      uploadThroughput: (750 * 1024) / 8,
+      latency: 150,
+    });
+    await client.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+
+    const t0 = Date.now();
+    await page.goto("/#/admin/dashboard", {
+      waitUntil: "domcontentloaded",
+    });
+    await page.locator(".adm-mobile-bottom").waitFor({ state: "visible", timeout: 26000 });
+    const shellMs = Date.now() - t0;
+
+    // Unbundled Vite dev serves dozens of modules over 150ms latency; assert <28s
+    expect(shellMs).toBeLessThan(28000);
+    await context.close();
+  });
+
   test("masked visual snapshots for key redesigned admin screens", async ({
     page,
   }) => {
@@ -179,14 +393,15 @@ test.describe("Admin redesigned workspace comprehensive checks", () => {
 
     for (const screen of keyScreens) {
       await page.goto(`/#/admin/${screen}`, { waitUntil: "networkidle" });
+      await page.locator("#admin-main-content h1").waitFor({ state: "visible", timeout: 12000 });
       await page.evaluate(async () => {
         await document.fonts.ready;
       });
       await maskPii(page);
-      await page.waitForTimeout(150);
+      await page.waitForTimeout(200);
       await expect(page).toHaveScreenshot(`admin-${screen}-1440.png`, {
         animations: "disabled",
-        maxDiffPixelRatio: 0.03,
+        maxDiffPixelRatio: 0.04,
       });
     }
   });

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icons";
+import { GearLoader } from "../../components/loading";
 import { ConfirmDialog } from "../../components/ui";
 import {
   createAdminProvider,
@@ -11,6 +12,11 @@ import type { AuthUser, BookingItem } from "../../types";
 import { CATEGORY_PRESETS, getInitials } from "../../utils/catalog";
 import { AdminPageHeader } from "../components/AdminShell";
 import { Drawer } from "../components/Drawer";
+import {
+  NumberInput,
+  SearchField,
+  TextInput,
+} from "../components/FormControls";
 import { ImageDropzone } from "../components/ImageDropzone";
 import type { AdminNavParams } from "../types";
 import { copyTextToClipboard, formatINRFull } from "../utils/format";
@@ -310,16 +316,12 @@ export function TechniciansScreen({
         </div>
 
         <div className="adm-toolbar-filters">
-          <div className="adm-search-box">
-            <Icon name="search" size={15} />
-            <input
-              type="search"
-              aria-label="Search technicians"
-              placeholder="Search name, city, skill, phone..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            placeholder="Search name, city, skill, phone..."
+            ariaLabel="Search technicians"
+          />
         </div>
 
         <div className="adm-status-chips">
@@ -458,7 +460,7 @@ export function TechniciansScreen({
                       <td>
                         <div className="adm-cell-main">
                           <b>{tech.name}</b>
-                          <small className="adm-mono">{tech.phone || tech.email}</small>
+                          <small className="tnum">{tech.phone || tech.email}</small>
                         </div>
                       </td>
                       <td>
@@ -568,7 +570,7 @@ export function TechniciansScreen({
                   <div className="adm-kv-row">
                     <span>Phone</span>
                     <div className="adm-copy-row">
-                      <span className="adm-mono tnum">
+                      <span className="tnum">
                         {drawerTech.phone || "No phone"}
                       </span>
                       {drawerTech.phone && (
@@ -587,7 +589,7 @@ export function TechniciansScreen({
                   </div>
                   <div className="adm-kv-row">
                     <span>Email</span>
-                    <span className="adm-mono">{drawerTech.email}</span>
+                    <span>{drawerTech.email}</span>
                   </div>
                   <div className="adm-kv-row">
                     <span>Experience</span>
@@ -639,11 +641,11 @@ export function TechniciansScreen({
                 <div className="adm-kv-list">
                   <div className="adm-kv-row">
                     <span>ID Reference</span>
-                    <span className="adm-mono">{maskId(tp?.aadhaarNumber)}</span>
+                    <span className="tnum">{maskId(tp?.aadhaarNumber)}</span>
                   </div>
                   <div className="adm-kv-row">
                     <span>Secondary ID</span>
-                    <span className="adm-mono">{maskId(tp?.panNumber)}</span>
+                    <span className="tnum">{maskId(tp?.panNumber)}</span>
                   </div>
                   <div className="adm-kv-row">
                     <span>Document check</span>
@@ -699,6 +701,7 @@ export function TechniciansScreen({
       {/* Multi-Step Verify & Add Technician Drawer */}
       <Drawer
         open={wizardOpen}
+        dirty={Boolean(wName || wPhone || wEmail || wPassword || wAadhaar)}
         onClose={() => setWizardOpen(false)}
         title="Verify & add technician"
         subtitle={`Step ${wizardStep} of 4`}
@@ -741,7 +744,14 @@ export function TechniciansScreen({
                 disabled={busy}
                 onClick={handleCreateTech}
               >
-                {busy ? "Onboarding..." : "Create verified technician"}
+                {busy ? (
+                  <>
+                    <GearLoader size="sm" />
+                    <span>Onboarding...</span>
+                  </>
+                ) : (
+                  "Create verified technician"
+                )}
               </button>
             )}
           </>
@@ -769,68 +779,63 @@ export function TechniciansScreen({
         <div className="adm-form-stack">
           {wizardStep === 1 && (
             <>
-              <label className="adm-field">
-                <span>Full name *</span>
-                <input
-                  type="text"
-                  value={wName}
-                  onChange={(e) => setWName(e.target.value)}
-                  placeholder="Technician full name"
-                />
-              </label>
-              <label className="adm-field">
-                <span>Phone number *</span>
-                <input
-                  type="tel"
-                  value={wPhone}
-                  onChange={(e) => setWPhone(e.target.value)}
-                  placeholder="10-digit mobile number"
-                />
-              </label>
-              <label className="adm-field">
-                <span>Email address *</span>
-                <input
-                  type="email"
-                  value={wEmail}
-                  onChange={(e) => setWEmail(e.target.value)}
-                  placeholder="tech@example.com"
-                />
-              </label>
-              <label className="adm-field">
-                <span>Initial login password *</span>
-                <input
-                  type="password"
-                  value={wPassword}
-                  onChange={(e) => setWPassword(e.target.value)}
-                  placeholder="Minimum 5 characters"
-                />
-              </label>
+              <TextInput
+                label="Full name"
+                required
+                autoComplete="name"
+                value={wName}
+                onChange={(e) => setWName(e.target.value)}
+                placeholder="Technician full name"
+              />
+              <TextInput
+                label="Phone number"
+                required
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={wPhone}
+                onChange={(e) => setWPhone(e.target.value)}
+                placeholder="10-digit mobile number"
+              />
+              <TextInput
+                label="Email address"
+                required
+                type="email"
+                autoComplete="email"
+                value={wEmail}
+                onChange={(e) => setWEmail(e.target.value)}
+                placeholder="tech@example.com"
+              />
+              <TextInput
+                label="Initial login password"
+                required
+                type="password"
+                autoComplete="new-password"
+                value={wPassword}
+                onChange={(e) => setWPassword(e.target.value)}
+                placeholder="Minimum 5 characters"
+              />
             </>
           )}
 
           {wizardStep === 2 && (
             <>
               <div className="adm-form-grid-2">
-                <label className="adm-field">
-                  <span>Primary city *</span>
-                  <input
-                    type="text"
-                    value={wCity}
-                    onChange={(e) => setWCity(e.target.value)}
-                  />
-                </label>
-                <label className="adm-field">
-                  <span>Years of experience</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={wExp}
-                    onChange={(e) => setWExp(e.target.value)}
-                  />
-                </label>
+                <TextInput
+                  label="Primary city"
+                  required
+                  value={wCity}
+                  onChange={(e) => setWCity(e.target.value)}
+                />
+                <NumberInput
+                  label="Years of experience"
+                  min={0}
+                  value={wExp}
+                  onChange={(e) => setWExp(e.target.value)}
+                />
               </div>
-              <div className="adm-field">
-                <span>Assigned service skills *</span>
+              <div className="adm-ctrl-field">
+                <span className="adm-ctrl-label">Assigned service skills *</span>
                 <div className="adm-skill-checks">
                   {CATEGORY_PRESETS.map((cat) => {
                     const checked = wSkills.includes(cat.id);
@@ -860,45 +865,37 @@ export function TechniciansScreen({
           {wizardStep === 3 && (
             <>
               <div className="adm-form-grid-2">
-                <label className="adm-field">
-                  <span>Aadhaar / Gov ID number *</span>
-                  <input
-                    type="text"
-                    value={wAadhaar}
-                    onChange={(e) => setWAadhaar(e.target.value)}
-                    placeholder="ID reference"
-                  />
-                </label>
-                <label className="adm-field">
-                  <span>PAN / Secondary ID</span>
-                  <input
-                    type="text"
-                    value={wPan}
-                    onChange={(e) => setWPan(e.target.value)}
-                  />
-                </label>
+                <TextInput
+                  label="Aadhaar / Gov ID number"
+                  required
+                  value={wAadhaar}
+                  onChange={(e) => setWAadhaar(e.target.value)}
+                  placeholder="ID reference"
+                />
+                <TextInput
+                  label="PAN / Secondary ID"
+                  value={wPan}
+                  onChange={(e) => setWPan(e.target.value)}
+                />
               </div>
               <ImageDropzone
-                label="ID proof document"
+                label="ID proof document (private server upload)"
                 value={wIdUrl}
                 onChange={setWIdUrl}
                 onNotify={onNotify}
               />
               <ImageDropzone
-                label="Skill certificate"
+                label="Skill certificate (private server upload)"
                 value={wCertUrl}
                 onChange={setWCertUrl}
                 onNotify={onNotify}
               />
-              <label className="adm-field">
-                <span>Verification notes</span>
-                <input
-                  type="text"
-                  value={wNotes}
-                  onChange={(e) => setWNotes(e.target.value)}
-                  placeholder="In-person inspection verified"
-                />
-              </label>
+              <TextInput
+                label="Verification notes"
+                value={wNotes}
+                onChange={(e) => setWNotes(e.target.value)}
+                placeholder="In-person inspection verified"
+              />
               <label className="adm-check-inline">
                 <input
                   type="checkbox"

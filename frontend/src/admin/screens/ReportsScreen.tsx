@@ -18,6 +18,9 @@ import {
 import type { AuthUser, BookingItem, TicketItem } from "../../types";
 import { AdminPageHeader } from "../components/AdminShell";
 import { ChartCard } from "../components/ChartCard";
+import { SectionErrorBoundary } from "../components/ErrorBoundary";
+import { useReportQuery } from "../hooks/useAdminQueries";
+import { adminApi } from "../services/adminApiClient";
 import type { DateRangeState } from "../types";
 import {
   computeDeltaPct,
@@ -91,6 +94,7 @@ export function ReportsScreen({
 }: ReportsScreenProps) {
   const [tab, setTab] = useState<ReportTab>("revenue");
   const windowInfo = useMemo(() => resolveDateWindow(dateRange), [dateRange]);
+  const reportQuery = useReportQuery(tab, dateRange);
 
   const { currentBookings, prevBookings } = useMemo(() => {
     const curr: BookingItem[] = [];
@@ -286,23 +290,34 @@ export function ReportsScreen({
     });
   }, [providers, currentBookings]);
 
-  const handleFullExport = () => {
-    exportRowsToCsv(
-      `servigo-full-report-${dateRange.preset}.csv`,
-      ["Booking ID", "Date", "Service", "Category", "City", "Technician", "Payment", "Status", "Price"],
-      currentBookings.map((b) => [
-        b._id,
-        b.date,
-        b.serviceName,
-        b.category,
-        b.address?.city || b.location || "",
-        b.technician?.name || "Unassigned",
-        b.paymentMethod,
-        b.status,
-        b.price,
-      ])
-    );
-    onNotify(`Exported ${currentBookings.length} rows for ${windowInfo.label}.`);
+  const handleFullExport = async () => {
+    try {
+      const from = windowInfo.currentStart.toISOString().slice(0, 10);
+      const to = windowInfo.currentEnd.toISOString().slice(0, 10);
+      await adminApi.downloadExportCsv(
+        `/admin/reports/${tab}/export?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+        `servigo-${tab}-report-${dateRange.preset}.csv`
+      );
+      onNotify(`Exported ${tab} report for ${windowInfo.label}.`);
+      return;
+    } catch {
+      exportRowsToCsv(
+        `servigo-full-report-${dateRange.preset}.csv`,
+        ["Booking ID", "Date", "Service", "Category", "City", "Technician", "Payment", "Status", "Price"],
+        currentBookings.map((b) => [
+          b._id,
+          b.date,
+          b.serviceName,
+          b.category,
+          b.address?.city || b.location || "",
+          b.technician?.name || "Unassigned",
+          b.paymentMethod,
+          b.status,
+          b.price,
+        ])
+      );
+      onNotify(`Exported ${currentBookings.length} rows for ${windowInfo.label}.`);
+    }
   };
 
   return (
@@ -344,6 +359,7 @@ export function ReportsScreen({
       </div>
 
       {tab === "revenue" && (
+        <SectionErrorBoundary scope="Revenue Reports" key={`rev-${reportQuery.dataUpdatedAt}`}>
         <div className="adm-grid-2">
           <ChartCard
             title="Revenue trajectory"
@@ -369,10 +385,10 @@ export function ReportsScreen({
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={bucketSeries}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-mono)" }} />
+                  <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
                   <YAxis
                     width={52}
-                    tick={{ fontSize: 12, fontFamily: "var(--font-mono)" }}
+                    tick={{ fontSize: 12, fontFamily: "var(--font-num)" }}
                     tickFormatter={(v) => formatINRCompact(Number(v))}
                   />
                   <Tooltip content={<ReportTooltip isMoney />} />
@@ -473,8 +489,8 @@ export function ReportsScreen({
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={byCategory}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
-                  <XAxis dataKey="name" tick={{ fontSize: 12, fontFamily: "var(--font-mono)" }} />
-                  <YAxis width={52} tick={{ fontSize: 12, fontFamily: "var(--font-mono)" }} tickFormatter={(v) => formatINRCompact(Number(v))} />
+                  <XAxis dataKey="name" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
+                  <YAxis width={52} tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} tickFormatter={(v) => formatINRCompact(Number(v))} />
                   <Tooltip content={<ReportTooltip isMoney />} />
                   <Bar dataKey="revenue" name="Revenue" fill="#0a6c5b" radius={[6, 6, 0, 0]} isAnimationActive={false} />
                 </BarChart>
@@ -503,7 +519,7 @@ export function ReportsScreen({
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={topServices} layout="vertical" margin={{ left: 16 }}>
                   <CartesianGrid stroke="#e7ecea" horizontal={false} />
-                  <XAxis type="number" tick={{ fontSize: 12, fontFamily: "var(--font-mono)" }} tickFormatter={(v) => formatINRCompact(Number(v))} />
+                  <XAxis type="number" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} tickFormatter={(v) => formatINRCompact(Number(v))} />
                   <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 12 }} />
                   <Tooltip content={<ReportTooltip isMoney />} />
                   <Bar dataKey="revenue" name="Revenue" fill="#0e7490" radius={[0, 6, 6, 0]} isAnimationActive={false} />
@@ -512,9 +528,11 @@ export function ReportsScreen({
             </div>
           </ChartCard>
         </div>
+        </SectionErrorBoundary>
       )}
 
       {tab === "bookings" && (
+        <SectionErrorBoundary scope="Bookings Reports">
         <div className="adm-grid-2">
           <ChartCard
             title="Status distribution over time"
@@ -539,8 +557,8 @@ export function ReportsScreen({
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={bucketSeries}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-mono)" }} />
-                  <YAxis width={36} tick={{ fontSize: 12, fontFamily: "var(--font-mono)" }} />
+                  <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
+                  <YAxis width={36} tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
                   <Tooltip content={<ReportTooltip />} />
                   <Bar dataKey="completed" stackId="s" name="Completed" fill="#0a6c5b" isAnimationActive={false} />
                   <Bar dataKey="assigned" stackId="s" name="Assigned" fill="#0e7490" isAnimationActive={false} />
@@ -564,8 +582,8 @@ export function ReportsScreen({
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={bucketSeries}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-mono)" }} />
-                  <YAxis width={42} unit="%" tick={{ fontSize: 12, fontFamily: "var(--font-mono)" }} />
+                  <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
+                  <YAxis width={42} unit="%" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
                   <Tooltip content={<ReportTooltip suffix="%" />} />
                   <Line
                     type="monotone"
@@ -613,9 +631,11 @@ export function ReportsScreen({
             )}
           </section>
         </div>
+        </SectionErrorBoundary>
       )}
 
       {tab === "quality" && (
+        <SectionErrorBoundary scope="Quality Reports">
         <div className="adm-grid-2">
           <ChartCard
             title="Completion rate over time"
@@ -630,8 +650,8 @@ export function ReportsScreen({
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={bucketSeries}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-mono)" }} />
-                  <YAxis width={42} unit="%" tick={{ fontSize: 12, fontFamily: "var(--font-mono)" }} />
+                  <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
+                  <YAxis width={42} unit="%" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
                   <Tooltip content={<ReportTooltip suffix="%" />} />
                   <Line
                     type="monotone"
@@ -660,7 +680,7 @@ export function ReportsScreen({
                 <BarChart data={qualitySummary.ticketChart}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
                   <XAxis dataKey="status" tick={{ fontSize: 12 }} />
-                  <YAxis width={36} tick={{ fontSize: 12, fontFamily: "var(--font-mono)" }} />
+                  <YAxis width={36} tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
                   <Tooltip content={<ReportTooltip />} />
                   <Bar dataKey="count" name="Tickets" fill="#0e7490" radius={[6, 6, 0, 0]} isAnimationActive={false} />
                 </BarChart>
@@ -668,9 +688,11 @@ export function ReportsScreen({
             </div>
           </ChartCard>
         </div>
+        </SectionErrorBoundary>
       )}
 
       {tab === "technicians" && (
+        <SectionErrorBoundary scope="Technician Reports">
         <div className="adm-grid-2">
           <ChartCard
             title="Technician workload distribution"
@@ -703,7 +725,7 @@ export function ReportsScreen({
                 <BarChart data={techLeaderboard}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
                   <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                  <YAxis width={36} tick={{ fontSize: 12, fontFamily: "var(--font-mono)" }} />
+                  <YAxis width={36} tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
                   <Tooltip content={<ReportTooltip />} />
                   <Bar dataKey="totalJobs" name="Assigned" fill="#0e7490" radius={[6, 6, 0, 0]} isAnimationActive={false} />
                   <Bar dataKey="completedJobs" name="Completed" fill="#0a6c5b" radius={[6, 6, 0, 0]} isAnimationActive={false} />
@@ -751,6 +773,7 @@ export function ReportsScreen({
             )}
           </section>
         </div>
+        </SectionErrorBoundary>
       )}
     </div>
   );

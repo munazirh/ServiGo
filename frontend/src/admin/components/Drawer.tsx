@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../../components/Icons";
 
 interface DrawerProps {
@@ -7,6 +7,7 @@ interface DrawerProps {
   title: string;
   subtitle?: string;
   size?: "md" | "lg";
+  dirty?: boolean;
   children: React.ReactNode;
   footer?: React.ReactNode;
 }
@@ -17,12 +18,30 @@ export function Drawer({
   title,
   subtitle,
   size = "md",
+  dirty = false,
   children,
   footer,
 }: DrawerProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const dragStartYRef = useRef<number | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+  const attemptClose = useCallback(() => {
+    if (dirty && !confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
+    setConfirmDiscard(false);
+    onClose();
+  }, [dirty, confirmDiscard, onClose]);
+
+  useEffect(() => {
+    if (!open) {
+      setConfirmDiscard(false);
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -44,7 +63,7 @@ export function Drawer({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        attemptClose();
         return;
       }
       if (e.key === "Tab" && panel) {
@@ -78,7 +97,7 @@ export function Drawer({
         previousFocusRef.current.focus();
       }
     };
-  }, [open, onClose]);
+  }, [open, attemptClose]);
 
   if (!open) return null;
 
@@ -87,7 +106,7 @@ export function Drawer({
       className="adm-drawer-backdrop"
       role="presentation"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) attemptClose();
       }}
     >
       <aside
@@ -98,6 +117,24 @@ export function Drawer({
         aria-labelledby={titleId}
         tabIndex={-1}
       >
+        <div
+          className="adm-drawer-handle"
+          aria-hidden="true"
+          onTouchStart={(e) => {
+            dragStartYRef.current = e.touches[0]?.clientY ?? null;
+          }}
+          onTouchEnd={(e) => {
+            const startY = dragStartYRef.current;
+            const endY = e.changedTouches[0]?.clientY;
+            dragStartYRef.current = null;
+            if (startY !== null && endY !== undefined && endY - startY > 72) {
+              attemptClose();
+            }
+          }}
+        >
+          <span />
+        </div>
+
         <header className="adm-drawer-head">
           <div>
             <h2 id={titleId}>{title}</h2>
@@ -107,11 +144,37 @@ export function Drawer({
             type="button"
             className="adm-icon-btn"
             aria-label={`Close ${title}`}
-            onClick={onClose}
+            onClick={attemptClose}
           >
             <Icon name="close" size={18} />
           </button>
         </header>
+
+        {confirmDiscard && (
+          <div className="adm-dirty-guard" role="alert">
+            <span>You have unsaved changes. Discard and close?</span>
+            <div className="adm-dirty-guard-actions">
+              <button
+                type="button"
+                className="adm-mini-btn"
+                onClick={() => setConfirmDiscard(false)}
+              >
+                Keep editing
+              </button>
+              <button
+                type="button"
+                className="adm-danger-ghost-btn"
+                onClick={() => {
+                  setConfirmDiscard(false);
+                  onClose();
+                }}
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="adm-drawer-body">{children}</div>
         {footer && <footer className="adm-drawer-foot">{footer}</footer>}
       </aside>

@@ -88,8 +88,9 @@ test.describe("Role responsive overflow & console audit", () => {
       for (const screen of screens) {
         await page.keyboard.press("Escape").catch(() => {});
         if (role === "admin") {
-          await page.goto(`/#/admin/${screen}`, { waitUntil: "networkidle" });
-          await page.waitForTimeout(250);
+          await page.goto(`/#/admin/${screen}`, { waitUntil: "domcontentloaded" });
+          await page.locator("#admin-main-content h1").waitFor({ state: "visible", timeout: 12000 });
+          await page.waitForTimeout(150);
         } else {
           await navigateTab(page, screen);
         }

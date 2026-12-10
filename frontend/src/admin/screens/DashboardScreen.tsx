@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -27,6 +27,8 @@ import type {
 import { formatBookingStatus } from "../../utils/catalog";
 import { AdminPageHeader } from "../components/AdminShell";
 import { ChartCard } from "../components/ChartCard";
+import { SectionErrorBoundary } from "../components/ErrorBoundary";
+import type { BackendDashboardPayload } from "../services/adminApiClient";
 import type {
   ActivityEvent,
   AdminNavParams,
@@ -47,6 +49,7 @@ import {
 
 interface DashboardScreenProps {
   analytics: AdminAnalytics | null;
+  serverDashboard?: BackendDashboardPayload | null;
   bookings: BookingItem[];
   services: ServiceItem[];
   providers: AuthUser[];
@@ -57,6 +60,41 @@ interface DashboardScreenProps {
   loading?: boolean;
   onNavigate: (route: AdminRoute, params?: AdminNavParams) => void;
   onQuickAssign: (bookingId: string, technicianId: string) => Promise<void>;
+}
+
+/** Smooth count-up strictly on initial dashboard mount (disabled on refetches & reduced-motion). */
+function useCountUpOnce(target: number) {
+  const [display, setDisplay] = useState(target);
+  const animatedOnceRef = useRef(false);
+
+  useEffect(() => {
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (animatedOnceRef.current || reduced || target <= 0) {
+      setDisplay(target);
+      return;
+    }
+    animatedOnceRef.current = true;
+    const duration = 360;
+    const start = performance.now();
+    let raf = 0;
+
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(Math.round(target * eased));
+      if (progress < 1) {
+        raf = window.requestAnimationFrame(tick);
+      } else {
+        setDisplay(target);
+      }
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [target]);
+
+  return display;
 }
 
 interface CustomTooltipPayloadItem {
@@ -135,6 +173,7 @@ function parseBookingHour(timeStr?: string, createdAt?: string): number {
 
 export function DashboardScreen({
   analytics,
+  serverDashboard = null,
   bookings,
   services,
   providers,
@@ -561,14 +600,30 @@ export function DashboardScreen({
     }
   };
 
+  const animBookingsCount = useCountUpOnce(
+    serverDashboard?.totals?.bookings ?? metrics.cntCurr
+  );
+  const animCompletionRate = useCountUpOnce(
+    serverDashboard?.totals?.completionRate ?? metrics.completionRateCurr
+  );
+  const animAov = useCountUpOnce(serverDashboard?.totals?.avgOrderValue ?? metrics.aovCurr);
+  const animNewCustomers = useCountUpOnce(
+    serverDashboard?.totals?.newCustomers ?? metrics.newCustCurr
+  );
+  const animApprovedTechs = useCountUpOnce(
+    serverDashboard?.totals?.approvedTechnicians ?? metrics.approvedTechCount
+  );
+
+  const heroRevenueVal = serverDashboard?.totals?.revenue ?? metrics.revCurr;
+  const heroCountVal = serverDashboard?.totals?.bookings ?? metrics.cntCurr;
   const heroHeadline =
     heroMetric === "revenue"
-      ? formatINRCompact(metrics.revCurr)
-      : metrics.cntCurr.toLocaleString("en-IN");
+      ? formatINRCompact(heroRevenueVal)
+      : heroCountVal.toLocaleString("en-IN");
   const heroTooltip =
     heroMetric === "revenue"
-      ? `${formatINRFull(metrics.revCurr)} (${windowInfo.label})`
-      : `${metrics.cntCurr} bookings (${windowInfo.label})`;
+      ? `${formatINRFull(heroRevenueVal)} (${windowInfo.label})`
+      : `${heroCountVal} bookings (${windowInfo.label})`;
   const heroDelta = heroMetric === "revenue" ? metrics.revDelta : metrics.cntDelta;
 
   return (
@@ -624,6 +679,7 @@ export function DashboardScreen({
       </section>
 
       {/* Row 2: Dark Forest-Green Hero Card */}
+      <SectionErrorBoundary scope="Performance Pulse chart">
       <ChartCard
         variant="hero"
         kicker="PERFORMANCE PULSE"
@@ -697,14 +753,14 @@ export function DashboardScreen({
               <XAxis
                 dataKey="label"
                 stroke="#9fd3c4"
-                tick={{ fill: "#cce7df", fontSize: 12, fontFamily: "var(--font-mono)" }}
+                tick={{ fill: "#cce7df", fontSize: 12, fontFamily: "var(--font-num)" }}
                 axisLine={false}
                 tickLine={false}
               />
               <YAxis
                 stroke="#9fd3c4"
                 width={52}
-                tick={{ fill: "#cce7df", fontSize: 12, fontFamily: "var(--font-mono)" }}
+                tick={{ fill: "#cce7df", fontSize: 12, fontFamily: "var(--font-num)" }}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(v) =>
@@ -741,8 +797,10 @@ export function DashboardScreen({
           </ResponsiveContainer>
         </div>
       </ChartCard>
+      </SectionErrorBoundary>
 
       {/* Row 3: 5 KPI Cards with Sparklines & Radial */}
+      <SectionErrorBoundary scope="KPI Summary Cards">
       <section className="adm-kpi-grid" aria-label="Key metrics">
         <article className="adm-kpi-card">
           <div className="adm-kpi-top">
@@ -759,7 +817,7 @@ export function DashboardScreen({
             )}
           </div>
           <div className="adm-kpi-val-row">
-            <strong className="adm-kpi-val tnum">{metrics.cntCurr}</strong>
+            <strong className="adm-kpi-val tnum">{animBookingsCount}</strong>
             <div className="adm-spark-box">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={sparkData}>
@@ -793,7 +851,7 @@ export function DashboardScreen({
             )}
           </div>
           <div className="adm-kpi-val-row">
-            <strong className="adm-kpi-val tnum">{metrics.completionRateCurr}%</strong>
+            <strong className="adm-kpi-val tnum">{animCompletionRate}%</strong>
             <div className="adm-radial-box">
               <ResponsiveContainer width="100%" height="100%">
                 <RadialBarChart
@@ -834,7 +892,7 @@ export function DashboardScreen({
           </div>
           <div className="adm-kpi-val-row">
             <strong className="adm-kpi-val tnum" title={formatINRFull(metrics.aovCurr)}>
-              {formatINRCompact(metrics.aovCurr)}
+              {formatINRCompact(animAov)}
             </strong>
             <div className="adm-spark-box">
               <ResponsiveContainer width="100%" height="100%">
@@ -869,7 +927,7 @@ export function DashboardScreen({
             )}
           </div>
           <div className="adm-kpi-val-row">
-            <strong className="adm-kpi-val tnum">{metrics.newCustCurr}</strong>
+            <strong className="adm-kpi-val tnum">{animNewCustomers}</strong>
             <div className="adm-spark-box">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={sparkData}>
@@ -896,14 +954,16 @@ export function DashboardScreen({
             </span>
           </div>
           <div className="adm-kpi-val-row">
-            <strong className="adm-kpi-val tnum">{metrics.approvedTechCount}</strong>
+            <strong className="adm-kpi-val tnum">{animApprovedTechs}</strong>
             <span className="adm-kpi-pill tnum">of {metrics.totalTechs}</span>
           </div>
           <small className="adm-kpi-foot">Verified roster ready for dispatch</small>
         </article>
       </section>
+      </SectionErrorBoundary>
 
       {/* Row 4: Status Donut + Conversion Funnel + Top Categories */}
+      <SectionErrorBoundary scope="Pipeline & Categories">
       <section className="adm-grid-3" aria-label="Pipeline and categories">
         <ChartCard
           title="Booking status mix"
@@ -1069,6 +1129,7 @@ export function DashboardScreen({
           )}
         </section>
       </section>
+      </SectionErrorBoundary>
 
       {/* Row 5: Today's Operations (Quick Assign + Technician Workload + Demand Heatmap) */}
       <section className="adm-grid-3" aria-label="Today's dispatch and demand">
@@ -1181,6 +1242,7 @@ export function DashboardScreen({
               <p>Booking density by day &amp; time slot</p>
             </div>
           </div>
+          <div className="adm-heatmap-scroll">
           <div className="adm-heatmap-wrap" role="grid" aria-label="Booking demand heatmap">
             <div className="adm-heatmap-header">
               <span />
@@ -1211,6 +1273,7 @@ export function DashboardScreen({
                 })}
               </div>
             ))}
+          </div>
           </div>
         </section>
       </section>

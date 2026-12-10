@@ -7,6 +7,7 @@ import type {
   ServiceItem,
   TicketItem,
 } from "../../types";
+import { adminApi } from "../services/adminApiClient";
 import type { AdminNavParams, AdminRoute } from "../types";
 import { formatINRFull } from "../utils/format";
 
@@ -47,6 +48,8 @@ export function CommandPalette({
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
+  const [remoteItems, setRemoteItems] = useState<PaletteItem[]>([]);
+  const [searchingRemote, setSearchingRemote] = useState(false);
 
   useEffect(() => {
     const handleGlobalKey = (e: KeyboardEvent) => {
@@ -63,11 +66,91 @@ export function CommandPalette({
     if (!open) {
       setQuery("");
       setActiveIdx(0);
+      setRemoteItems([]);
       return;
     }
     const raf = window.requestAnimationFrame(() => inputRef.current?.focus());
     return () => window.cancelAnimationFrame(raf);
   }, [open]);
+
+  // Debounced server-side global search via /api/admin/search?q=
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!open || trimmed.length < 2) {
+      setRemoteItems([]);
+      setSearchingRemote(false);
+      return;
+    }
+
+    const ac = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSearchingRemote(true);
+      try {
+        const res = await adminApi.searchAll(trimmed, ac.signal);
+        const mapped: PaletteItem[] = [
+          ...res.bookings.map((b) => ({
+            id: `bk-${b._id}`,
+            group: "Bookings" as const,
+            label: `${b.serviceName} · ${typeof b.user === "object" ? b.user?.name || "Customer" : "Customer"}`,
+            sublabel: `#${b._id.slice(-6).toUpperCase()} · ${b.date} · ${formatINRFull(b.price)} · ${b.status}`,
+            icon: "calendar" as const,
+            route: "bookings" as const,
+            params: { id: b._id, search: trimmed },
+          })),
+          ...res.customers.map((c) => ({
+            id: `cust-${c._id || c.email}`,
+            group: "Customers" as const,
+            label: c.name,
+            sublabel: `${c.phone || ""} · ${c.email}`,
+            icon: "user" as const,
+            route: "customers" as const,
+            params: { id: c._id, search: c.phone || c.email },
+          })),
+          ...res.technicians.map((t) => ({
+            id: `tech-${t._id || t.email}`,
+            group: "Technicians" as const,
+            label: t.name,
+            sublabel: `${t.technicianProfile?.city || "Local"} · ${(t.technicianProfile?.skills || []).slice(0, 3).join(", ")}`,
+            icon: "tools" as const,
+            route: "technicians" as const,
+            params: { id: t._id, search: t.name },
+          })),
+          ...res.services.map((s) => ({
+            id: `srv-${s._id}`,
+            group: "Services" as const,
+            label: s.name,
+            sublabel: `${s.category.toUpperCase()} · ${formatINRFull(s.price)}`,
+            icon: "grid" as const,
+            route: "services" as const,
+            params: { search: s.name },
+          })),
+          ...res.tickets.map((tk) => ({
+            id: `tk-${tk._id}`,
+            group: "Tickets" as const,
+            label: tk.title,
+            sublabel: `#${tk._id.slice(-6).toUpperCase()} · ${tk.priority.toUpperCase()} · ${tk.status}`,
+            icon: "ticket" as const,
+            route: "tickets" as const,
+            params: { id: tk._id },
+          })),
+        ];
+        if (!ac.signal.aborted) {
+          setRemoteItems(mapped);
+        }
+      } catch {
+        // Fallback silently to local matches when offline or aborted
+      } finally {
+        if (!ac.signal.aborted) {
+          setSearchingRemote(false);
+        }
+      }
+    }, 240);
+
+    return () => {
+      window.clearTimeout(timer);
+      ac.abort();
+    };
+  }, [open, query]);
 
   const allItems = useMemo<PaletteItem[]>(() => {
     const quickActions: PaletteItem[] = [
@@ -194,10 +277,19 @@ export function CommandPalette({
         (i) => i.group === "Quick Actions" || i.group === "Navigate"
       );
     }
-    return allItems
-      .filter((i) => `${i.label} ${i.sublabel} ${i.group}`.toLowerCase().includes(q))
-      .slice(0, 24);
-  }, [allItems, query]);
+    const localMatches = allItems.filter((i) =>
+      `${i.label} ${i.sublabel} ${i.group}`.toLowerCase().includes(q)
+    );
+    const seen = new Set<string>();
+    const merged: PaletteItem[] = [];
+    for (const item of [...remoteItems, ...localMatches]) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        merged.push(item);
+      }
+    }
+    return merged.slice(0, 26);
+  }, [allItems, remoteItems, query]);
 
   useEffect(() => {
     setActiveIdx(0);
@@ -260,6 +352,9 @@ export function CommandPalette({
         </div>
 
         <div className="adm-palette-list" role="listbox">
+          {searchingRemote && (
+            <div className="adm-palette-group">Syncing search results...</div>
+          )}
           {results.length === 0 ? (
             <div className="adm-palette-empty">
               No matching records or commands for &ldquo;{query}&rdquo;.

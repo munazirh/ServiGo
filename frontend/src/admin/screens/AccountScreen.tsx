@@ -69,7 +69,7 @@ export function AccountScreen({
             </div>
             <div className="adm-kv-row">
               <span>Phone</span>
-              <span className="adm-mono tnum">{user?.phone || "—"}</span>
+              <span className="tnum">{user?.phone || "—"}</span>
             </div>
           </div>
 

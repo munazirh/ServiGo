@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icons";
+import { GearLoader } from "../../components/loading";
 import { updateTicketStatus } from "../../services/api";
 import type { BookingItem, TicketItem, TicketStatus } from "../../types";
 import { AdminPageHeader } from "../components/AdminShell";
+import { AdminEmptyCard } from "../components/ErrorBoundary";
+import { SearchField, TextareaInput } from "../components/FormControls";
 import type { AdminNavParams, AdminRoute } from "../types";
 import {
   copyTextToClipboard,
@@ -163,16 +166,12 @@ export function TicketsScreen({
         {/* Left List Pane */}
         <section className="adm-inbox-list-pane" aria-label="Ticket queue">
           <div className="adm-inbox-filters">
-            <div className="adm-search-box">
-              <Icon name="search" size={15} />
-              <input
-                type="search"
-                aria-label="Search tickets"
-                placeholder="Search subject, customer..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
+            <SearchField
+              value={search}
+              onChange={setSearch}
+              placeholder="Search subject, customer..."
+              ariaLabel="Search tickets"
+            />
             <div className="adm-inbox-selects">
               <select
                 aria-label="Filter by ticket status"
@@ -203,7 +202,16 @@ export function TicketsScreen({
 
           <div className="adm-inbox-items">
             {filtered.length === 0 ? (
-              <div className="adm-panel-empty">No tickets match your filters.</div>
+              <AdminEmptyCard
+                title="No matching tickets"
+                description="Try clearing the search query or switching status filter."
+                ctaLabel="Show all"
+                onCta={() => {
+                  setSearch("");
+                  setStatusFilter("all");
+                  setPriorityFilter("all");
+                }}
+              />
             ) : (
               filtered.map((tk) => {
                 const isSelected = activeTicket?._id === tk._id;
@@ -266,7 +274,7 @@ export function TicketsScreen({
 
                   <header className="adm-td-head">
                     <div>
-                      <span className="adm-mono tnum adm-muted-sm">
+                      <span className="tnum adm-muted-sm">
                         #{activeTicket._id.slice(-8).toUpperCase()} ·{" "}
                         {activeTicket.category}
                       </span>
@@ -317,7 +325,7 @@ export function TicketsScreen({
                             <span>Phone</span>
                             <button
                               type="button"
-                              className="adm-mini-btn adm-mono"
+                              className="adm-mini-btn tnum"
                               onClick={async () => {
                                 await copyTextToClipboard(creator.phone);
                                 onNotify("Phone copied.");
@@ -387,9 +395,8 @@ export function TicketsScreen({
                         </button>
                       ))}
                     </div>
-                    <textarea
+                    <TextareaInput
                       rows={4}
-                      className="adm-textarea"
                       aria-label="Resolution note"
                       placeholder="Write internal or customer-facing resolution summary..."
                       value={note}
@@ -416,7 +423,14 @@ export function TicketsScreen({
                         disabled={busy}
                         onClick={() => handleStatusUpdate("resolved")}
                       >
-                        Mark resolved
+                        {busy ? (
+                          <>
+                            <GearLoader size="sm" />
+                            <span>Saving...</span>
+                          </>
+                        ) : (
+                          "Mark resolved"
+                        )}
                       </button>
                     </div>
                   </div>
