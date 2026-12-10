@@ -8,13 +8,18 @@ import type {
   ServiceItem,
   TicketItem,
 } from "../types";
-import ProfilePage from "../components/ProfilePage";
-import { ReportsPage, WorkspaceModules } from "../components/SupportAndAdminViews";
-import { AdminPageHeader, AdminShell } from "./components/AdminShell";
+import { AdminShell } from "./components/AdminShell";
 import { CommandPalette } from "./components/CommandPalette";
 import { useAdminNavigation } from "./hooks/useAdminNavigation";
+import { AccountScreen } from "./screens/AccountScreen";
+import { BookingsScreen } from "./screens/BookingsScreen";
+import { ProductsScreen, ServicesScreen } from "./screens/CatalogScreens";
 import { DashboardScreen } from "./screens/DashboardScreen";
-import type { AdminRoute } from "./types";
+import { CustomersScreen, StaffScreen } from "./screens/PeopleScreens";
+import { PhoneBookingScreen } from "./screens/PhoneBookingScreen";
+import { ReportsScreen } from "./screens/ReportsScreen";
+import { TechniciansScreen } from "./screens/TechniciansScreen";
+import { TicketsScreen } from "./screens/TicketsScreen";
 
 interface AdminWorkspaceProps {
   user: AuthUser | null;
@@ -32,20 +37,6 @@ interface AdminWorkspaceProps {
   onLogout: () => void;
   onNotify: (msg: string, isError?: boolean) => void;
 }
-
-const LEGACY_MODULE_MAP: Record<AdminRoute, string> = {
-  dashboard: "Bookings",
-  bookings: "Bookings",
-  "phone-booking": "Phone Booking",
-  services: "Services",
-  products: "Products",
-  technicians: "Technicians",
-  customers: "Users",
-  staff: "Users",
-  tickets: "Support tickets",
-  reports: "Reports",
-  account: "Account",
-};
 
 export function AdminWorkspace({
   user,
@@ -65,6 +56,7 @@ export function AdminWorkspace({
 }: AdminWorkspaceProps) {
   const {
     route,
+    params,
     navigate,
     collapsed,
     toggleCollapsed,
@@ -99,76 +91,127 @@ export function AdminWorkspace({
   };
 
   const renderScreen = () => {
-    if (route === "dashboard") {
-      return (
-        <DashboardScreen
-          analytics={analytics}
-          bookings={bookings}
-          services={services}
-          providers={providers}
-          users={users}
-          products={products}
-          tickets={tickets}
-          dateRange={dateRange}
-          loading={loading}
-          onNavigate={navigate}
-          onQuickAssign={handleQuickAssign}
-        />
-      );
-    }
-
-    if (route === "reports") {
-      return (
-        <div className="adm-screen">
-          <AdminPageHeader
-            title="Operations Reports"
-            description="Revenue, fulfillment quality and technician analytics."
-          />
-          <ReportsPage
-            analytics={analytics}
+    switch (route) {
+      case "bookings":
+        return (
+          <BookingsScreen
             bookings={bookings}
-            onNotify={(msg) => onNotify(msg)}
-          />
-        </div>
-      );
-    }
-
-    if (route === "account") {
-      return (
-        <div className="adm-screen">
-          <AdminPageHeader
-            title="Account & Settings"
-            description="Admin profile, alerts preferences and workspace session."
-          />
-          <ProfilePage
-            role="admin"
-            user={user}
-            onOpenNotifications={onOpenNotifications}
-            onOpenSupport={() => navigate("tickets")}
-            onLogout={onLogout}
+            providers={providers}
+            dateRange={dateRange}
+            params={params}
+            onNavigate={navigate}
+            onRefresh={onRefreshAll}
             onNotify={onNotify}
           />
-        </div>
-      );
+        );
+      case "phone-booking":
+        return (
+          <PhoneBookingScreen
+            services={services}
+            users={users}
+            params={params}
+            onNavigate={navigate}
+            onCreated={onRefreshAll}
+            onNotify={onNotify}
+          />
+        );
+      case "services":
+        return (
+          <ServicesScreen
+            services={services}
+            params={params}
+            onRefresh={onRefreshAll}
+            onNotify={onNotify}
+          />
+        );
+      case "products":
+        return (
+          <ProductsScreen
+            products={products}
+            params={params}
+            onRefresh={onRefreshAll}
+            onNotify={onNotify}
+          />
+        );
+      case "technicians":
+        return (
+          <TechniciansScreen
+            providers={providers}
+            bookings={bookings}
+            params={params}
+            onRefresh={onRefreshAll}
+            onNotify={onNotify}
+          />
+        );
+      case "customers":
+        return (
+          <CustomersScreen
+            users={users}
+            bookings={bookings}
+            tickets={tickets}
+            params={params}
+            onNavigate={navigate}
+            onRefresh={onRefreshAll}
+            onNotify={onNotify}
+          />
+        );
+      case "staff":
+        return (
+          <StaffScreen
+            users={users}
+            onRefresh={onRefreshAll}
+            onNotify={onNotify}
+          />
+        );
+      case "tickets":
+        return (
+          <TicketsScreen
+            tickets={tickets}
+            bookings={bookings}
+            params={params}
+            onNavigate={navigate}
+            onRefresh={onRefreshAll}
+            onNotify={onNotify}
+          />
+        );
+      case "reports":
+        return (
+          <ReportsScreen
+            bookings={bookings}
+            providers={providers}
+            tickets={tickets}
+            dateRange={dateRange}
+            onNotify={onNotify}
+          />
+        );
+      case "account":
+        return (
+          <AccountScreen
+            user={user}
+            unreadNotifications={unreadNotifications}
+            onOpenNotifications={onOpenNotifications}
+            onNavigate={navigate}
+            onLogout={onLogout}
+          />
+        );
+      case "dashboard":
+      default:
+        return (
+          <DashboardScreen
+            analytics={analytics}
+            bookings={bookings}
+            services={services}
+            providers={providers}
+            users={users}
+            products={products}
+            tickets={tickets}
+            dateRange={dateRange}
+            loading={loading}
+            onNavigate={navigate}
+            onQuickAssign={handleQuickAssign}
+          />
+        );
     }
-
-    return (
-      <div className="adm-screen">
-        <WorkspaceModules
-          key={route}
-          role="admin"
-          initialModule={LEGACY_MODULE_MAP[route]}
-          bookings={bookings}
-          services={services}
-          providers={providers}
-          users={users}
-          products={products}
-          tickets={tickets}
-          onRefreshAll={onRefreshAll}
-          onNotify={onNotify}
-        />
-      </div>
-    );
   };
 
   return (
