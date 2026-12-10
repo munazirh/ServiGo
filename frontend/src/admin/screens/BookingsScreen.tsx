@@ -24,6 +24,7 @@ import {
   Combobox,
   type ComboboxOption,
   SearchField,
+  SelectInput,
   TextareaInput,
 } from "../components/FormControls";
 import { adminApi } from "../services/adminApiClient";
@@ -585,9 +586,8 @@ export function BookingsScreen({
             ariaLabel="Search bookings"
           />
 
-          <select
+          <SelectInput
             aria-label="Filter by technician"
-            className="adm-filter-select"
             value={techFilter}
             onChange={(e) => setTechFilter(e.target.value)}
           >
@@ -601,7 +601,7 @@ export function BookingsScreen({
                 </option>
               );
             })}
-          </select>
+          </SelectInput>
 
           <button
             type="button"
@@ -636,9 +636,9 @@ export function BookingsScreen({
         <div className="adm-bulk-bar" role="region" aria-label="Bulk actions">
           <strong className="tnum">{selectedList.length} selected</strong>
           <div className="adm-bulk-controls">
-            <select
+            <SelectInput
               aria-label="Bulk assign technician"
-              className="adm-inline-select"
+              controlSize="compact"
               value={bulkTechId}
               onChange={(e) => setBulkTechId(e.target.value)}
             >
@@ -648,7 +648,7 @@ export function BookingsScreen({
                   {t.name}
                 </option>
               ))}
-            </select>
+            </SelectInput>
             <button
               type="button"
               className="adm-secondary-btn"
@@ -927,9 +927,9 @@ export function BookingsScreen({
                             <span className="adm-muted-sm">
                               {b.technician?.name || "Unassigned"}
                             </span>
-                            <select
+                            <SelectInput
                               aria-label={`Change status for ${b.serviceName}`}
-                              className="adm-inline-select"
+                              controlSize="compact"
                               value={b.status}
                               onChange={(e) =>
                                 requestStatusChange(
@@ -943,7 +943,7 @@ export function BookingsScreen({
                                   {formatBookingStatus(st)}
                                 </option>
                               ))}
-                            </select>
+                            </SelectInput>
                           </div>
                         </article>
                       );
@@ -1064,9 +1064,9 @@ export function BookingsScreen({
                 <span className={`adm-status-pill st-${drawerBooking.status}`}>
                   Current: {formatBookingStatus(drawerBooking.status)}
                 </span>
-                <select
+                <SelectInput
                   aria-label="Update booking status"
-                  className="adm-inline-select"
+                  controlSize="compact"
                   value={drawerBooking.status}
                   disabled={busyAction}
                   onChange={(e) =>
@@ -1081,7 +1081,7 @@ export function BookingsScreen({
                       Set {formatBookingStatus(st)}
                     </option>
                   ))}
-                </select>
+                </SelectInput>
               </div>
             </div>
 

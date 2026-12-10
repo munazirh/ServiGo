@@ -336,6 +336,7 @@ export function CommandPalette({
           <input
             ref={inputRef}
             id={titleId}
+            className="adm-inner-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search bookings, customers, technicians, services, or run action..."
