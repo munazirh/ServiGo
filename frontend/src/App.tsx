@@ -4,11 +4,13 @@ import { Icon, PortalLoader, ScreenLoaderOverlay, type IconName } from "./compon
 import NotificationsSheet from "./components/NotificationsSheet";
 import ProfilePage from "./components/ProfilePage";
 import {
-  AdminPortal,
-  ReportsPage,
   SupportPortal,
   WorkspaceModules,
 } from "./components/SupportAndAdminViews";
+
+const AdminWorkspace = lazy(() =>
+  import("./admin/AdminWorkspace").then((m) => ({ default: m.AdminWorkspace }))
+);
 import {
   TechnicianEarningsPage,
   TechnicianJobsWorkspace,
@@ -956,58 +958,72 @@ export default function App() {
       );
     }
 
-    // Admin
-    if (tab === "Manage") {
-      return (
-        <WorkspaceModules
-          role={role}
-          initialModule={manageModule}
-          onModuleChange={setManageModule}
-          bookings={staffBookings}
-          services={staffServices}
-          providers={staffProviders}
-          users={staffUsers}
-          products={products}
-          tickets={adminTickets}
-          onRefreshAll={async () => {
-            await Promise.all([loadRoleData(), loadPublicCatalog()]);
-          }}
-          onNotify={notify}
-        />
-      );
-    }
-    if (tab === "Reports") {
-      return (
-        <ReportsPage
-          analytics={analytics}
-          bookings={staffBookings}
-          onNotify={notify}
-        />
-      );
-    }
-    if (tab === "Account") {
-      return (
-        <ProfilePage
-          role={role}
-          user={session?.user || null}
-          onOpenNotifications={() => setNotifOpen(true)}
-          onOpenSupport={() => openModule("Support tickets")}
-          onLogout={logout}
-          onNotify={notify}
-        />
-      );
-    }
-    return (
-      <AdminPortal
-        analytics={analytics}
-        bookings={staffBookings}
-        tickets={adminTickets}
-        onNavigateModule={openModule}
-      />
-    );
+    return null;
   };
 
   const showBlockingLoader = apiActivity.activeMutations > 0;
+
+  if (role === "admin") {
+    return (
+      <div className="app-shell role-admin">
+        {apiActivity.activeRequests > 0 && (
+          <div className="servigo-top-progress" role="progressbar" aria-label="Loading" />
+        )}
+        <Suspense fallback={<PortalLoader label="Loading admin workspace..." />}>
+          <AdminWorkspace
+            user={session?.user || null}
+            analytics={analytics}
+            bookings={staffBookings}
+            services={staffServices}
+            providers={staffProviders}
+            users={staffUsers}
+            products={products}
+            tickets={adminTickets}
+            unreadNotifications={unreadCount}
+            loading={apiActivity.activeRequests > 0 && !analytics}
+            onRefreshAll={async () => {
+              await Promise.all([loadRoleData(), loadPublicCatalog()]);
+            }}
+            onOpenNotifications={() => setNotifOpen(true)}
+            onLogout={logout}
+            onNotify={notify}
+          />
+        </Suspense>
+
+        {toast && (
+          <div
+            className={`servigo-toast ${toast.isError ? "error" : ""}`}
+            role="status"
+            aria-live="polite"
+          >
+            <span>{toast.message}</span>
+            <button
+              type="button"
+              aria-label="Dismiss notification"
+              onClick={() => setToast(null)}
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {notifOpen && (
+          <NotificationsSheet
+            open={notifOpen}
+            notifications={notifications}
+            onClose={() => setNotifOpen(false)}
+            onUpdated={setNotifications}
+            onNotify={notify}
+          />
+        )}
+
+        <ScreenLoaderOverlay
+          open={showBlockingLoader}
+          label={apiActivity.activeLabel || "Please wait..."}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className={`app-shell role-${role}`}>
@@ -1028,11 +1044,7 @@ export default function App() {
           }
           onProfile={() =>
             session
-              ? setTab(
-                  role === "customer" || role === "admin"
-                    ? "Account"
-                    : "Profile"
-                )
+              ? setTab(role === "customer" ? "Account" : "Profile")
               : setLoginOpen(true)
           }
         />
@@ -1049,8 +1061,6 @@ export default function App() {
               setLoginOpen(true);
             } else if (role === "customer") {
               setTab("Support");
-            } else if (role === "admin") {
-              openModule("Support tickets");
             } else if (role === "support") {
               setTab("Inbox");
             } else {
