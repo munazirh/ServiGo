@@ -1,91 +1,144 @@
 const express = require("express");
+const crypto = require("node:crypto");
+const path = require("node:path");
+const fs = require("node:fs");
+const bcrypt = require("bcryptjs");
+const multer = require("multer");
+const { z } = require("zod");
+
 const Customer = require("../models/customer");
 const Booking = require("../models/Booking");
 const Service = require("../models/Service");
-const bcrypt = require("bcryptjs");
-const multer = require("multer");
-const path = require("path");
-const fs = require("fs");
-const { createPortalNotification, sendSms, sendTechnicianAssigned, sendBookingCompleted, sendBookingCancelled } = require("../utils/notify");
+const Product = require("../models/product");
+const Ticket = require("../models/Ticket");
+const AuditLog = require("../models/AuditLog");
+
 const auth = require("../middleware/auth");
-const staff = require("../middleware/staff");
+const requireRole = require("../middleware/requireRole");
+const { AppError, asyncHandler } = require("../middleware/resilience");
+const {
+  validate,
+  objectIdSchema,
+  indianPhoneSchema,
+  paginationQuerySchema,
+} = require("../middleware/validate");
+const {
+  createPortalNotification,
+  sendSms,
+  sendTechnicianAssigned,
+  sendBookingCompleted,
+  sendBookingCancelled,
+} = require("../utils/notify");
+const {
+  normalizePhone,
+  toLegacy10Digit,
+  isValidIndianPhone,
+  sanitizeUser,
+  escapeRegex,
+  resolveIstRange,
+} = require("../utils/sanitize");
+const { isValidBookingTransition, getTransitionError } = require("../utils/bookingTransitions");
+const { recordAudit } = require("../utils/audit");
+const { clearDashboardCache } = require("../services/adminDashboardService");
 
 const router = express.Router();
+const staffOnly = requireRole("admin", "support");
+const adminOnly = requireRole("admin");
 
-// Ensure uploads directory exists
+// ------------------ Upload Hardening ------------------
 const uploadsDir = path.join(__dirname, "..", "uploads");
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-// Configure multer for image uploads
+const MIME_TO_EXT = {
+  "image/jpeg": ".jpg",
+  "image/jpg": ".jpg",
+  "image/png": ".png",
+  "image/gif": ".gif",
+  "image/webp": ".webp",
+  "application/pdf": ".pdf",
+};
+const ALLOWED_EXTS = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf"]);
+
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadsDir);
+  destination: (_req, _file, cb) => cb(null, uploadsDir),
+  filename: (_req, file, cb) => {
+    const safeExt = MIME_TO_EXT[String(file.mimetype || "").toLowerCase()] || ".bin";
+    const randomName = `${Date.now()}-${crypto.randomBytes(12).toString("hex")}${safeExt}`;
+    cb(null, randomName);
   },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1E9);
-    cb(null, uniqueSuffix + path.extname(file.originalname));
-  }
 });
 
 const upload = multer({
   storage,
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
-  fileFilter: (req, file, cb) => {
-    const allowedTypes = /jpeg|jpg|png|gif|webp|pdf/;
-    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-    const mimetype = allowedTypes.test(file.mimetype);
-    if (extname && mimetype) {
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 10 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    const mime = String(file.mimetype || "").toLowerCase();
+    if (ALLOWED_EXTS.has(ext) && Boolean(MIME_TO_EXT[mime])) {
       return cb(null, true);
     }
-    cb(new Error("Only image or PDF files are allowed (jpeg, jpg, png, webp, pdf)"));
-  }
+    cb(new Error("Only image or PDF files are allowed (jpeg, jpg, png, gif, webp, pdf)"));
+  },
 });
 
-const normalizePhone = (value = "") => {
-  const digits = String(value).replace(/\D/g, "");
-  if (digits.length === 10) return `+91${digits}`;
-  if (digits.length === 12 && digits.startsWith("91")) return `+${digits}`;
-  return value.trim();
-};
-const toLegacy10Digit = (value = "") => String(value).replace(/\D/g, "").slice(-10);
-const isValidIndianPhone = (value = "") => /^(\+91\d{10}|\d{10})$/.test(value);
+function hasPaginationParams(query) {
+  return (
+    query.page !== undefined ||
+    query.limit !== undefined ||
+    query.paginated === "true" ||
+    query.paginated === "1"
+  );
+}
 
-// File upload endpoint for service images
-router.post("/upload", auth, staff, upload.single("image"), async (req, res) => {
-  try {
+function csvCell(val) {
+  const s = String(val ?? "");
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+const idParamSchema = z.object({ id: objectIdSchema });
+
+// File upload endpoint
+router.post(
+  "/upload",
+  auth,
+  staffOnly,
+  upload.single("image"),
+  asyncHandler(async (req, res) => {
     if (!req.file) {
-      return res.status(400).json({ message: "No image file uploaded" });
+      throw new AppError(400, "NO_FILE", "No image file uploaded");
     }
-    
-    // Return HTTPS URL on production hosts (Render proxy) so images never trigger mixed-content blocks
+
     const host = req.get("host") || "";
     const isLocalHost = host.includes("localhost") || host.includes("127.0.0.1");
     const proto = isLocalHost ? req.protocol : "https";
-    const baseUrl = `${proto}://${host}`;
-    const imageUrl = `${baseUrl}/uploads/${req.file.filename}`;
-    res.json({ 
+    const imageUrl = `${proto}://${host}/uploads/${req.file.filename}`;
+
+    await recordAudit({
+      req,
+      action: "upload.create",
+      entity: "upload",
+      entityId: req.file.filename,
+      after: { mimetype: req.file.mimetype, size: req.file.size },
+    });
+
+    res.json({
       message: "Image uploaded successfully",
       imageUrl,
-      filename: req.file.filename
+      filename: req.file.filename,
     });
-  } catch (error) {
-    console.error("Upload error:", error.message);
-    res.status(500).json({ message: "Failed to upload image" });
-  }
-});
+  })
+);
 
-// Staff endpoints: admin + support.
-router.use(auth, staff);
+// All remaining /api/admin routes require JWT auth (+ role per route)
+router.use(auth);
 
-// ------------------ Analytics ------------------
-router.get("/analytics", async (req, res) => {
-  if (req.user.role !== "admin") {
-    return res.status(403).json({ message: "Access denied. Admin only." });
-  }
-
-  try {
+// ------------------ Analytics (Legacy + Admin Only) ------------------
+router.get(
+  "/analytics",
+  adminOnly,
+  asyncHandler(async (_req, res) => {
     const [
       totalServices,
       totalBookings,
@@ -95,9 +148,10 @@ router.get("/analytics", async (req, res) => {
       pendingBookings,
       assignedBookings,
       completedBookings,
-      blockedUsers
+      blockedUsers,
+      revenueSummary,
     ] = await Promise.all([
-      Service.countDocuments(),
+      Service.countDocuments({ isDeleted: { $ne: true } }),
       Booking.countDocuments(),
       Customer.countDocuments({ role: { $in: ["customer", "user"] } }),
       Customer.countDocuments({ role: "technician" }),
@@ -105,12 +159,11 @@ router.get("/analytics", async (req, res) => {
       Booking.countDocuments({ status: "pending" }),
       Booking.countDocuments({ status: "assigned" }),
       Booking.countDocuments({ status: "completed" }),
-      Customer.countDocuments({ isBlocked: true })
-    ]);
-
-    const revenueSummary = await Booking.aggregate([
-      { $match: { paymentStatus: "paid" } },
-      { $group: { _id: null, totalRevenue: { $sum: "$price" } } }
+      Customer.countDocuments({ isBlocked: true }),
+      Booking.aggregate([
+        { $match: { paymentStatus: "paid", status: { $ne: "cancelled" } } },
+        { $group: { _id: null, totalRevenue: { $sum: "$price" } } },
+      ]).option({ maxTimeMS: 5000 }),
     ]);
 
     res.json({
@@ -123,651 +176,1432 @@ router.get("/analytics", async (req, res) => {
       assignedBookings,
       completedBookings,
       blockedUsers,
-      totalRevenue: revenueSummary[0]?.totalRevenue || 0
+      totalRevenue: revenueSummary[0]?.totalRevenue || 0,
     });
-  } catch (error) {
-    console.error("Admin analytics error:", error.message);
-    res.status(500).json({ message: "Unable to load analytics" });
-  }
+  })
+);
+
+// ------------------ Services Catalog ------------------
+const serviceCreateSchema = z.object({
+  name: z.string().trim().min(2, "Service name is required").max(120),
+  description: z.string().trim().min(2, "Description is required").max(1000),
+  category: z.string().trim().min(1, "Category is required").max(60),
+  price: z.coerce.number().min(0, "Price must be >= 0"),
+  etaMinutes: z.coerce.number().int().min(5).max(1440).default(60),
+  image: z.string().trim().max(500).optional().default(""),
 });
 
-// ------------------ Services & Pricing ------------------
-router.get("/services", async (req, res) => {
-  try {
-    const services = await Service.find().sort({ createdAt: -1 });
-    res.json(services);
-  } catch (error) {
-    console.error("Admin service list error:", error.message);
-    res.status(500).json({ message: "Unable to fetch services" });
-  }
-});
+const serviceUpdateSchema = serviceCreateSchema.partial();
 
-router.post("/services", async (req, res) => {
-  try {
-    const { name, description, category, price, etaMinutes, image } = req.body;
-
-    if (!name || !description || !category || price === undefined || price === null || price === "") {
-      return res.status(400).json({ message: "Please fill in the service name, description, category, and price." });
+router.get(
+  "/services",
+  staffOnly,
+  validate({
+    query: paginationQuerySchema.partial().extend({
+      category: z.string().trim().max(60).optional(),
+      active: z.enum(["true", "false"]).optional(),
+      includeDeleted: z.enum(["true", "false"]).optional(),
+      paginated: z.enum(["true", "false", "1"]).optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const q = req.validatedQuery;
+    const filter = {};
+    if (q.includeDeleted !== "true") filter.isDeleted = { $ne: true };
+    if (q.category && q.category !== "all") filter.category = q.category.toLowerCase();
+    if (q.active === "true") filter.isActive = true;
+    if (q.active === "false") filter.isActive = false;
+    if (q.search) {
+      const rx = new RegExp(escapeRegex(q.search), "i");
+      filter.$or = [{ name: rx }, { category: rx }, { description: rx }];
     }
-    if (Number.isNaN(Number(price)) || Number(price) < 0) {
-      return res.status(400).json({ message: "Please enter a valid price of ₹0 or more." });
+
+    if (!hasPaginationParams(req.query)) {
+      const services = await Service.find(filter).sort({ createdAt: -1 }).limit(300).lean();
+      return res.json(services);
     }
 
+    const page = q.page || 1;
+    const limit = q.limit || 20;
+    const sortDir = q.order === "asc" ? 1 : -1;
+    const sortField = ["name", "price", "category", "createdAt"].includes(q.sort)
+      ? q.sort
+      : "createdAt";
+
+    const [data, total] = await Promise.all([
+      Service.find(filter)
+        .sort({ [sortField]: sortDir })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Service.countDocuments(filter),
+    ]);
+
+    res.json({
+      data,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    });
+  })
+);
+
+router.post(
+  "/services",
+  adminOnly,
+  validate({ body: serviceCreateSchema }),
+  asyncHandler(async (req, res) => {
     const service = await Service.create({
-      name,
-      description,
-      category: String(category).toLowerCase(),
-      price: Number(price),
-      etaMinutes: Number(etaMinutes || 60),
-      image: image || ""
+      name: req.body.name,
+      description: req.body.description,
+      category: req.body.category.toLowerCase(),
+      price: req.body.price,
+      etaMinutes: req.body.etaMinutes,
+      image: req.body.image || "",
+      isDeleted: false,
+    });
+
+    clearDashboardCache();
+    await recordAudit({
+      req,
+      action: "service.create",
+      entity: "service",
+      entityId: service._id,
+      after: { name: service.name, category: service.category, price: service.price },
     });
 
     res.status(201).json(service);
-  } catch (error) {
-    console.error("Admin add service error:", error.message);
-    res.status(500).json({ message: "Unable to create service" });
-  }
-});
+  })
+);
 
-// Admin creates customer support staff account (mobile-first).
-router.post("/staff/support", async (req, res) => {
-  if (req.user.role !== "admin") {
-    return res.status(403).json({ message: "Access denied. Admin only." });
-  }
-
-  try {
-    const { name, password, email = "" } = req.body;
-    const phone = normalizePhone(req.body.phone);
-
-    if (!name || !phone || !password) {
-      return res.status(400).json({ message: "name, phone and password are required" });
-    }
-    if (!isValidIndianPhone(phone)) {
-      return res.status(400).json({ message: "Phone must be 10 digits or +91 followed by 10 digits" });
+router.put(
+  "/services/:id",
+  adminOnly,
+  validate({ params: idParamSchema, body: serviceUpdateSchema }),
+  asyncHandler(async (req, res) => {
+    const existing = await Service.findOne({ _id: req.params.id, isDeleted: { $ne: true } }).lean();
+    if (!existing) {
+      throw new AppError(404, "SERVICE_NOT_FOUND", "Service not found");
     }
 
-    const existing = await Customer.findOne({ $or: [{ phone }, { email: email || "__none__" }] });
-    if (existing) {
-      return res.status(400).json({ message: "Support account already exists for this phone/email" });
-    }
+    const updateDoc = {};
+    if (req.body.name !== undefined) updateDoc.name = req.body.name;
+    if (req.body.description !== undefined) updateDoc.description = req.body.description;
+    if (req.body.category !== undefined) updateDoc.category = req.body.category.toLowerCase();
+    if (req.body.price !== undefined) updateDoc.price = req.body.price;
+    if (req.body.etaMinutes !== undefined) updateDoc.etaMinutes = req.body.etaMinutes;
+    if (req.body.image !== undefined) updateDoc.image = req.body.image;
 
-    const hashedPassword = await bcrypt.hash(password, 10);
-    const supportUser = await Customer.create({
-      name,
-      email: email || `${phone.replace("+", "")}@support.servigo.local`,
-      phone,
-      password: hashedPassword,
-      role: "support",
-      isApproved: true,
-      isBlocked: false
+    const service = await Service.findByIdAndUpdate(
+      req.params.id,
+      { $set: updateDoc },
+      { new: true, runValidators: true }
+    );
+
+    clearDashboardCache();
+    await recordAudit({
+      req,
+      action: "service.update",
+      entity: "service",
+      entityId: service._id,
+      before: { name: existing.name, price: existing.price },
+      after: { name: service.name, price: service.price },
     });
 
-    res.status(201).json({
-      message: "Support account created",
-      user: {
-        _id: supportUser._id,
-        name: supportUser.name,
-        phone: supportUser.phone,
-        role: supportUser.role
-      }
-    });
-  } catch (error) {
-    console.error("Admin create support error:", error.message);
-    res.status(500).json({ message: "Unable to create support account" });
-  }
-});
-
-router.put("/services/:id", async (req, res) => {
-  try {
-    const updatePayload = {
-      ...req.body,
-    };
-    if (updatePayload.category) updatePayload.category = String(updatePayload.category).toLowerCase();
-    if (updatePayload.price !== undefined) updatePayload.price = Number(updatePayload.price);
-    if (updatePayload.etaMinutes !== undefined) updatePayload.etaMinutes = Number(updatePayload.etaMinutes);
-
-    const service = await Service.findByIdAndUpdate(req.params.id, updatePayload, { new: true });
-    if (!service) return res.status(404).json({ message: "Service not found" });
-
     res.json(service);
-  } catch (error) {
-    console.error("Admin update service error:", error.message);
-    res.status(500).json({ message: "Unable to update service" });
-  }
-});
+  })
+);
 
-router.patch("/services/:id/toggle", async (req, res) => {
-  try {
-    const service = await Service.findById(req.params.id);
-    if (!service) return res.status(404).json({ message: "Service not found" });
-
-    service.isActive = !service.isActive;
-    await service.save();
-
-    res.json(service);
-  } catch (error) {
-    console.error("Admin toggle service error:", error.message);
-    res.status(500).json({ message: "Unable to toggle service" });
-  }
-});
-
-// ------------------ Booking Control ------------------
-router.get("/bookings", async (req, res) => {
-  try {
-    const bookings = await Booking.find()
-      .populate("user", "name email phone role isBlocked")
-      .populate("service", "name category")
-      .populate("technician", "name email technicianProfile.city")
-      .sort({ createdAt: -1 });
-
-    res.json(bookings);
-  } catch (error) {
-    console.error("Admin bookings list error:", error.message);
-    res.status(500).json({ message: "Unable to fetch bookings" });
-  }
-});
-
-router.patch("/bookings/:id/status", async (req, res) => {
-  try {
-    const { status } = req.body;
-    const allowedStatuses = ["pending", "assigned", "completed", "cancelled"];
-    if (!allowedStatuses.includes(status)) {
-      return res.status(400).json({ message: "Invalid status value" });
+router.patch(
+  "/services/:id/toggle",
+  adminOnly,
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const existing = await Service.findOne({ _id: req.params.id, isDeleted: { $ne: true } }).lean();
+    if (!existing) {
+      throw new AppError(404, "SERVICE_NOT_FOUND", "Service not found");
     }
 
-    const booking = await Booking.findById(req.params.id).populate("user", "name email phone");
-    if (!booking) return res.status(404).json({ message: "Booking not found" });
+    const service = await Service.findByIdAndUpdate(
+      req.params.id,
+      { $set: { isActive: !existing.isActive } },
+      { new: true }
+    );
 
-    const previousStatus = booking.status;
-    booking.status = status;
-    await booking.save();
+    clearDashboardCache();
+    await recordAudit({
+      req,
+      action: "service.toggle",
+      entity: "service",
+      entityId: service._id,
+      before: { isActive: existing.isActive },
+      after: { isActive: service.isActive },
+    });
 
-    // Send email and SMS notifications for status changes
-    if (booking.user) {
-      if (status === "completed" && previousStatus !== "completed") {
+    res.json(service);
+  })
+);
+
+router.delete(
+  "/services/:id",
+  adminOnly,
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const service = await Service.findOneAndUpdate(
+      { _id: req.params.id, isDeleted: { $ne: true } },
+      { $set: { isDeleted: true, isActive: false, deletedAt: new Date() } },
+      { new: true }
+    );
+
+    if (!service) {
+      throw new AppError(404, "SERVICE_NOT_FOUND", "Service not found");
+    }
+
+    clearDashboardCache();
+    await recordAudit({
+      req,
+      action: "service.soft_delete",
+      entity: "service",
+      entityId: service._id,
+      before: { name: service.name },
+      after: { isDeleted: true },
+    });
+
+    res.json({ message: "Service deleted successfully", service });
+  })
+);
+
+router.patch(
+  "/services/:id/restore",
+  adminOnly,
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const service = await Service.findOneAndUpdate(
+      { _id: req.params.id, isDeleted: true },
+      { $set: { isDeleted: false, deletedAt: null } },
+      { new: true }
+    );
+    if (!service) {
+      throw new AppError(404, "SERVICE_NOT_FOUND", "Deleted service not found");
+    }
+    clearDashboardCache();
+    await recordAudit({
+      req,
+      action: "service.restore",
+      entity: "service",
+      entityId: service._id,
+      after: { isDeleted: false },
+    });
+    res.json({ message: "Service restored", service });
+  })
+);
+
+// ------------------ Products Management (Admin Only Paginated) ------------------
+router.get(
+  "/products",
+  adminOnly,
+  validate({
+    query: paginationQuerySchema.extend({
+      lowStock: z.enum(["true", "false"]).optional(),
+      category: z.string().trim().max(80).optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { page, limit, search, lowStock, category, sort, order } = req.validatedQuery;
+    const filter = { isDeleted: { $ne: true } };
+    if (lowStock === "true") filter.stock = { $lte: 5 };
+    if (category && category !== "all") filter.category = category;
+    if (search) {
+      const rx = new RegExp(escapeRegex(search), "i");
+      filter.$or = [{ name: rx }, { category: rx }, { description: rx }];
+    }
+
+    const sortDir = order === "asc" ? 1 : -1;
+    const sortField = ["name", "price", "stock", "createdAt"].includes(sort) ? sort : "createdAt";
+
+    const [data, total, lowStockCount] = await Promise.all([
+      Product.find(filter)
+        .sort({ [sortField]: sortDir })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Product.countDocuments(filter),
+      Product.countDocuments({ isDeleted: { $ne: true }, stock: { $lte: 5 } }),
+    ]);
+
+    res.json({
+      data,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      lowStockCount,
+    });
+  })
+);
+
+router.patch(
+  "/products/:id/restore",
+  adminOnly,
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const product = await Product.findOneAndUpdate(
+      { _id: req.params.id, isDeleted: true },
+      { $set: { isDeleted: false, deletedAt: null } },
+      { new: true }
+    );
+    if (!product) {
+      throw new AppError(404, "PRODUCT_NOT_FOUND", "Deleted product not found");
+    }
+    clearDashboardCache();
+    await recordAudit({
+      req,
+      action: "product.restore",
+      entity: "product",
+      entityId: product._id,
+      after: { isDeleted: false },
+    });
+    res.json({ message: "Product restored", product });
+  })
+);
+
+// ------------------ Bookings Control & Bulk Operations ------------------
+const bookingsQuerySchema = paginationQuerySchema.partial().extend({
+  status: z.enum(["all", "pending", "assigned", "completed", "cancelled"]).optional(),
+  technician: z.string().trim().max(40).optional(),
+  customer: objectIdSchema.optional(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  paginated: z.enum(["true", "false", "1"]).optional(),
+});
+
+function buildBookingFilter(q) {
+  const filter = {};
+  if (q.status && q.status !== "all") filter.status = q.status;
+  if (q.technician === "unassigned") {
+    filter.technician = null;
+  } else if (q.technician && q.technician !== "all") {
+    if (!require("mongoose").Types.ObjectId.isValid(q.technician)) {
+      throw new AppError(400, "INVALID_TECHNICIAN_ID", "Invalid technician filter ID");
+    }
+    filter.technician = q.technician;
+  }
+  if (q.customer) filter.user = q.customer;
+  if (q.from || q.to) {
+    const { currentStart, currentEnd } = resolveIstRange({ from: q.from, to: q.to, days: 30 });
+    filter.createdAt = { $gte: currentStart, $lte: currentEnd };
+  }
+  if (q.search) {
+    const rx = new RegExp(escapeRegex(q.search), "i");
+    filter.$or = [{ serviceName: rx }, { category: rx }, { location: rx }, { "address.phone": rx }];
+  }
+  return filter;
+}
+
+router.get(
+  "/bookings",
+  staffOnly,
+  validate({ query: bookingsQuerySchema }),
+  asyncHandler(async (req, res) => {
+    const q = req.validatedQuery;
+    const filter = buildBookingFilter(q);
+
+    if (!hasPaginationParams(req.query)) {
+      const bookings = await Booking.find(filter)
+        .populate("user", "name email phone role isBlocked")
+        .populate("service", "name category")
+        .populate("technician", "name email technicianProfile.city")
+        .sort({ createdAt: -1 })
+        .limit(500)
+        .lean();
+      return res.json(bookings);
+    }
+
+    const page = q.page || 1;
+    const limit = q.limit || 20;
+    const sortDir = q.order === "asc" ? 1 : -1;
+    const sortField = ["date", "price", "status", "createdAt"].includes(q.sort)
+      ? q.sort
+      : "createdAt";
+
+    const [data, total, statusBuckets] = await Promise.all([
+      Booking.find(filter)
+        .populate("user", "name email phone role isBlocked")
+        .populate("service", "name category")
+        .populate("technician", "name email technicianProfile.city")
+        .sort({ [sortField]: sortDir })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Booking.countDocuments(filter),
+      Booking.aggregate([
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]).option({ maxTimeMS: 5000 }),
+    ]);
+
+    const counts = { pending: 0, assigned: 0, completed: 0, cancelled: 0 };
+    for (const s of statusBuckets) counts[s._id] = s.count;
+
+    res.json({
+      data,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      counts,
+    });
+  })
+);
+
+router.get(
+  "/bookings/export",
+  staffOnly,
+  validate({ query: bookingsQuerySchema }),
+  asyncHandler(async (req, res) => {
+    const filter = buildBookingFilter(req.validatedQuery);
+
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="servigo-bookings-export.csv"');
+    res.write("Booking ID,Service,Category,Location,Date,Time,Price,Payment Method,Payment Status,Status\n");
+
+    const cursor = Booking.find(filter)
+      .select("_id serviceName category location date time price paymentMethod paymentStatus status")
+      .sort({ createdAt: -1 })
+      .lean()
+      .cursor();
+
+    for await (const b of cursor) {
+      const line = [
+        b._id,
+        b.serviceName,
+        b.category,
+        b.location,
+        b.date,
+        b.time || "",
+        b.price,
+        b.paymentMethod,
+        b.paymentStatus,
+        b.status,
+      ]
+        .map(csvCell)
+        .join(",");
+      res.write(`${line}\n`);
+    }
+    res.end();
+  })
+);
+
+router.get(
+  "/bookings/:id",
+  staffOnly,
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const [booking, audits] = await Promise.all([
+      Booking.findById(req.params.id)
+        .populate("user", "name email phone role isBlocked")
+        .populate("service", "name category price etaMinutes isDeleted")
+        .populate("technician", "name email phone technicianProfile.city technicianProfile.skills")
+        .lean(),
+      AuditLog.find({ entity: "booking", entityId: req.params.id })
+        .sort({ createdAt: -1 })
+        .limit(25)
+        .lean(),
+    ]);
+
+    if (!booking) {
+      throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found");
+    }
+
+    res.json({ booking, audits });
+  })
+);
+
+router.patch(
+  "/bookings/:id/notes",
+  staffOnly,
+  validate({
+    params: idParamSchema,
+    body: z.object({ internalNotes: z.string().trim().max(1000) }),
+  }),
+  asyncHandler(async (req, res) => {
+    const booking = await Booking.findByIdAndUpdate(
+      req.params.id,
+      { $set: { internalNotes: req.body.internalNotes } },
+      { new: true }
+    ).lean();
+
+    if (!booking) {
+      throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found");
+    }
+
+    await recordAudit({
+      req,
+      action: "booking.notes",
+      entity: "booking",
+      entityId: booking._id,
+      after: { internalNotesLength: req.body.internalNotes.length },
+    });
+
+    res.json({ message: "Internal notes updated", booking });
+  })
+);
+
+router.patch(
+  "/bookings/:id/status",
+  staffOnly,
+  validate({
+    params: idParamSchema,
+    body: z.object({
+      status: z.enum(["pending", "assigned", "completed", "cancelled"]),
+      reason: z.string().trim().max(300).optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { status, reason } = req.body;
+    const current = await Booking.findById(req.params.id).lean();
+    if (!current) {
+      throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found");
+    }
+
+    if (!isValidBookingTransition(current.status, status)) {
+      throw new AppError(400, "INVALID_TRANSITION", getTransitionError(current.status, status));
+    }
+
+    const updated = await Booking.findOneAndUpdate(
+      { _id: current._id, status: current.status },
+      { $set: { status } },
+      { new: true }
+    ).populate("user", "name email phone");
+
+    if (!updated) {
+      throw new AppError(409, "CONCURRENT_MODIFICATION", "Booking status changed concurrently.");
+    }
+
+    clearDashboardCache();
+    await recordAudit({
+      req,
+      action: "booking.status",
+      entity: "booking",
+      entityId: updated._id,
+      before: { status: current.status },
+      after: { status },
+      meta: reason ? { reason } : {},
+    });
+
+    if (updated.user) {
+      if (status === "completed" && current.status !== "completed") {
         const frontendBase = (process.env.FRONTEND_URL || "https://servigo.me").replace(/\/+$/, "");
-        const ratingUrl = `${frontendBase}/bookings?rating=${booking._id}`;
         sendBookingCompleted({
-          customerEmail: booking.user.email,
-          customerName: booking.user.name,
-          customerPhone: booking.user.phone,
-          serviceName: booking.serviceName,
-          price: booking.price,
-          bookingId: booking._id,
-          ratingUrl
-        }).catch(err => console.error("Booking completed notification error:", err.message));
-      } else if (status === "cancelled" && previousStatus !== "cancelled") {
+          customerEmail: updated.user.email,
+          customerName: updated.user.name,
+          customerPhone: updated.user.phone,
+          serviceName: updated.serviceName,
+          price: updated.price,
+          bookingId: updated._id,
+          ratingUrl: `${frontendBase}/bookings?rating=${updated._id}`,
+        }).catch(() => {});
+      } else if (status === "cancelled" && current.status !== "cancelled") {
         sendBookingCancelled({
-          customerEmail: booking.user.email,
-          customerName: booking.user.name,
-          customerPhone: booking.user.phone,
-          serviceName: booking.serviceName,
-          date: booking.date,
-          time: booking.time,
-          bookingId: booking._id,
-          reason: req.body.reason || "Cancelled by admin"
-        }).catch(err => console.error("Booking cancelled notification error:", err.message));
+          customerEmail: updated.user.email,
+          customerName: updated.user.name,
+          customerPhone: updated.user.phone,
+          serviceName: updated.serviceName,
+          date: updated.date,
+          time: updated.time,
+          bookingId: updated._id,
+          reason: reason || "Cancelled by admin",
+        }).catch(() => {});
       }
     }
 
-    res.json(booking);
-  } catch (error) {
-    console.error("Admin booking status update error:", error.message);
-    res.status(500).json({ message: "Unable to update booking status" });
-  }
-});
+    res.json(updated);
+  })
+);
 
-// Assign technician to booking.
-router.patch("/bookings/:id/assign", async (req, res) => {
-  try {
+router.patch(
+  "/bookings/:id/assign",
+  staffOnly,
+  validate({
+    params: idParamSchema,
+    body: z.object({ technicianId: objectIdSchema }),
+  }),
+  asyncHandler(async (req, res) => {
     const { technicianId } = req.body;
-    if (!technicianId) {
-      return res.status(400).json({ message: "technicianId is required" });
-    }
 
     const technician = await Customer.findOne({
       _id: technicianId,
       role: "technician",
       isApproved: true,
-      isBlocked: false
-    });
+      isBlocked: false,
+    })
+      .select("_id name phone email")
+      .lean();
+
     if (!technician) {
-      return res.status(404).json({ message: "Approved technician not found" });
+      throw new AppError(404, "TECHNICIAN_NOT_FOUND", "Approved technician not found");
     }
 
-    const booking = await Booking.findById(req.params.id).populate("user", "name email phone");
-    if (!booking) return res.status(404).json({ message: "Booking not found" });
-
-    booking.technician = technician._id;
-    booking.status = "assigned";
-    booking.technicianAction = "none";
-    await booking.save();
-
-    // Portal notifications
-    await Promise.all([
-      createPortalNotification({
-        recipientId: booking.user._id,
-        title: "Technician Assigned",
-        message: `${technician.name} has been assigned to your ${booking.serviceName} booking.`,
-        type: "booking",
-        meta: { bookingId: booking._id, technicianId: technician._id }
-      }),
-      createPortalNotification({
-        recipientId: technician._id,
-        title: "New Job Assigned",
-        message: `You have a new ${booking.serviceName} job assigned. Please accept or reject.`,
-        type: "job",
-        meta: { bookingId: booking._id, customerId: booking.user._id }
-      })
-    ]);
-
-    // Send email and SMS with technician mobile number
-    if (booking.user && technician.phone) {
-      sendTechnicianAssigned({
-        customerEmail: booking.user.email,
-        customerName: booking.user.name,
-        customerPhone: booking.user.phone,
-        serviceName: booking.serviceName,
-        technicianName: technician.name,
-        technicianPhone: technician.phone,
-        date: booking.date,
-        time: booking.time,
-        location: booking.location,
-        bookingId: booking._id
-      }).catch(err => console.error("Technician assigned notification error:", err.message));
+    const current = await Booking.findById(req.params.id).select("status technician").lean();
+    if (!current) {
+      throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found");
     }
 
-    // SMS to technician
-    sendSms({
-      phone: technician.phone,
-      text: `New job assigned: ${booking.serviceName}. Customer location: ${booking.location}. Date: ${booking.date} at ${booking.time}.`
-    }).catch(err => console.error("SMS error:", err.message));
+    if (current.status === "completed" || current.status === "cancelled") {
+      throw new AppError(
+        409,
+        "INVALID_ASSIGN_STATE",
+        `Cannot assign technician to a ${current.status} booking.`
+      );
+    }
+
+    // Atomic optimistic precondition prevents race double-assignments
+    const precondition =
+      current.status === "pending"
+        ? { _id: current._id, status: "pending" }
+        : { _id: current._id, status: "assigned", technician: current.technician };
+
+    const booking = await Booking.findOneAndUpdate(
+      precondition,
+      {
+        $set: {
+          technician: technician._id,
+          status: "assigned",
+          technicianAction: "none",
+        },
+      },
+      { new: true }
+    ).populate("user", "name email phone");
+
+    if (!booking) {
+      throw new AppError(
+        409,
+        "CONCURRENT_ASSIGNMENT",
+        "Booking was already assigned or modified concurrently."
+      );
+    }
+
+    clearDashboardCache();
+    await recordAudit({
+      req,
+      action: "booking.assign",
+      entity: "booking",
+      entityId: booking._id,
+      before: { status: current.status, technician: current.technician ? String(current.technician) : null },
+      after: { status: "assigned", technician: String(technician._id) },
+    });
+
+    if (booking.user) {
+      await Promise.all([
+        createPortalNotification({
+          recipientId: booking.user._id,
+          title: "Technician Assigned",
+          message: `${technician.name} has been assigned to your ${booking.serviceName} booking.`,
+          type: "booking",
+          meta: { bookingId: booking._id, technicianId: technician._id },
+        }),
+        createPortalNotification({
+          recipientId: technician._id,
+          title: "New Job Assigned",
+          message: `You have a new ${booking.serviceName} job assigned. Please accept or reject.`,
+          type: "job",
+          meta: { bookingId: booking._id, customerId: booking.user._id },
+        }),
+      ]).catch(() => {});
+
+      if (technician.phone) {
+        sendTechnicianAssigned({
+          customerEmail: booking.user.email,
+          customerName: booking.user.name,
+          customerPhone: booking.user.phone,
+          serviceName: booking.serviceName,
+          technicianName: technician.name,
+          technicianPhone: technician.phone,
+          date: booking.date,
+          time: booking.time,
+          location: booking.location,
+          bookingId: booking._id,
+        }).catch(() => {});
+      }
+    }
+
+    if (technician.phone) {
+      sendSms({
+        phone: technician.phone,
+        text: `New job assigned: ${booking.serviceName}. Location: ${booking.location}. Date: ${booking.date} at ${booking.time}.`,
+      }).catch(() => {});
+    }
 
     res.json({ message: "Technician assigned successfully", booking });
-  } catch (error) {
-    console.error("Admin assign technician error:", error.message);
-    res.status(500).json({ message: "Unable to assign technician" });
-  }
-});
+  })
+);
 
-// ------------------ Provider Approval ------------------
-router.get("/providers", async (req, res) => {
-  try {
-    const filter = { role: "technician" };
-    if (req.query.approved === "true") filter.isApproved = true;
-    if (req.query.approved === "false") filter.isApproved = false;
+router.post(
+  "/bookings/bulk",
+  staffOnly,
+  validate({
+    body: z.object({
+      ids: z.array(objectIdSchema).min(1).max(50),
+      action: z.enum(["assign", "status"]),
+      technicianId: objectIdSchema.optional(),
+      status: z.enum(["pending", "assigned", "completed", "cancelled"]).optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { ids, action, technicianId, status } = req.body;
+    if (action === "assign" && !technicianId) {
+      throw new AppError(400, "TECHNICIAN_REQUIRED", "technicianId is required for bulk assign");
+    }
+    if (action === "status" && !status) {
+      throw new AppError(400, "STATUS_REQUIRED", "status is required for bulk status update");
+    }
 
-    const providers = await Customer.find(filter)
-      .select("-password")
-      .sort({ createdAt: -1 });
+    let tech = null;
+    if (action === "assign") {
+      tech = await Customer.findOne({
+        _id: technicianId,
+        role: "technician",
+        isApproved: true,
+        isBlocked: false,
+      })
+        .select("_id name")
+        .lean();
+      if (!tech) {
+        throw new AppError(404, "TECHNICIAN_NOT_FOUND", "Approved technician not found");
+      }
+    }
 
-    res.json(providers);
-  } catch (error) {
-    console.error("Admin provider list error:", error.message);
-    res.status(500).json({ message: "Unable to fetch providers" });
-  }
-});
+    const results = [];
+    for (const id of ids) {
+      const current = await Booking.findById(id).select("status technician").lean();
+      if (!current) {
+        results.push({ id, ok: false, code: "NOT_FOUND", message: "Booking not found" });
+        continue;
+      }
 
-// Admin creates technician account after verifying documents.
-router.post("/providers", async (req, res) => {
-  if (req.user.role !== "admin") {
-    return res.status(403).json({
-      message: "Only an Admin can verify documents and create technician accounts.",
+      if (action === "status") {
+        if (!isValidBookingTransition(current.status, status)) {
+          results.push({
+            id,
+            ok: false,
+            code: "INVALID_TRANSITION",
+            message: getTransitionError(current.status, status),
+          });
+          continue;
+        }
+        const updated = await Booking.findOneAndUpdate(
+          { _id: id, status: current.status },
+          { $set: { status } },
+          { new: true }
+        );
+        if (!updated) {
+          results.push({ id, ok: false, code: "CONFLICT", message: "Concurrent modification" });
+          continue;
+        }
+        results.push({ id, ok: true });
+      } else {
+        if (current.status === "completed" || current.status === "cancelled") {
+          results.push({
+            id,
+            ok: false,
+            code: "INVALID_STATE",
+            message: `Booking is ${current.status}`,
+          });
+          continue;
+        }
+        const updated = await Booking.findOneAndUpdate(
+          { _id: id, status: current.status },
+          { $set: { technician: tech._id, status: "assigned", technicianAction: "none" } },
+          { new: true }
+        );
+        if (!updated) {
+          results.push({ id, ok: false, code: "CONFLICT", message: "Concurrent modification" });
+          continue;
+        }
+        results.push({ id, ok: true });
+      }
+    }
+
+    const succeeded = results.filter((r) => r.ok).length;
+    clearDashboardCache();
+    await recordAudit({
+      req,
+      action: `booking.bulk_${action}`,
+      entity: "booking",
+      entityId: "batch",
+      after: { count: ids.length, succeeded, failed: ids.length - succeeded },
     });
-  }
 
-  try {
-    const {
-      name,
-      email,
-      password,
-      skills = [],
-      city = "",
-      experienceYears = 0,
-      aadhaarNumber = "",
-      panNumber = "",
-      idProofUrl = "",
-      skillCertificateUrl = "",
-      documentsVerified = false,
-      verificationNotes = "",
-    } = req.body;
-    const phone = normalizePhone(req.body.phone);
+    res.json({
+      processed: ids.length,
+      succeeded,
+      failed: ids.length - succeeded,
+      results,
+    });
+  })
+);
 
-    if (!name || !email || !phone || !password) {
-      return res.status(400).json({ message: "Name, email, mobile number, and password are required." });
+// ------------------ Technicians (Providers) ------------------
+router.get(
+  "/providers",
+  staffOnly,
+  validate({
+    query: paginationQuerySchema.partial().extend({
+      approved: z.enum(["true", "false"]).optional(),
+      status: z.enum(["all", "approved", "pending", "suspended"]).optional(),
+      paginated: z.enum(["true", "false", "1"]).optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const q = req.validatedQuery;
+    const filter = { role: "technician" };
+    if (q.approved === "true") filter.isApproved = true;
+    if (q.approved === "false") filter.isApproved = false;
+    if (q.status === "approved") {
+      filter.isApproved = true;
+      filter.isBlocked = false;
+    } else if (q.status === "pending") {
+      filter.isApproved = false;
+    } else if (q.status === "suspended") {
+      filter.isBlocked = true;
     }
+    if (q.search) {
+      const rx = new RegExp(escapeRegex(q.search), "i");
+      filter.$or = [{ name: rx }, { email: rx }, { phone: rx }, { "technicianProfile.city": rx }];
+    }
+
+    if (!hasPaginationParams(req.query)) {
+      const providers = await Customer.find(filter)
+        .select("-password")
+        .sort({ createdAt: -1 })
+        .limit(300)
+        .lean();
+      return res.json(providers);
+    }
+
+    const page = q.page || 1;
+    const limit = q.limit || 20;
+
+    const [data, total, approvedCnt, pendingCnt, suspendedCnt] = await Promise.all([
+      Customer.find(filter)
+        .select("-password")
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Customer.countDocuments(filter),
+      Customer.countDocuments({ role: "technician", isApproved: true, isBlocked: false }),
+      Customer.countDocuments({ role: "technician", isApproved: false }),
+      Customer.countDocuments({ role: "technician", isBlocked: true }),
+    ]);
+
+    res.json({
+      data,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      counts: {
+        all: approvedCnt + pendingCnt + suspendedCnt,
+        approved: approvedCnt,
+        pending: pendingCnt,
+        suspended: suspendedCnt,
+      },
+    });
+  })
+);
+
+router.get(
+  "/providers/:id",
+  adminOnly,
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const provider = await Customer.findOne({ _id: req.params.id, role: "technician" })
+      .select("-password")
+      .lean();
+    if (!provider) {
+      throw new AppError(404, "PROVIDER_NOT_FOUND", "Technician not found");
+    }
+
+    const jobs = await Booking.find({ technician: provider._id })
+      .select("serviceName status price rating date createdAt")
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
+
+    const completed = jobs.filter((j) => j.status === "completed");
+    const rated = completed.filter((j) => typeof j.rating === "number" && j.rating > 0);
+    const earnings = completed.reduce((s, j) => s + (j.price || 0), 0);
+
+    res.json({
+      provider,
+      stats: {
+        totalJobs: jobs.length,
+        completedJobs: completed.length,
+        activeJobs: jobs.filter((j) => j.status === "assigned").length,
+        earnings,
+        avgRating: rated.length
+          ? Number((rated.reduce((s, j) => s + j.rating, 0) / rated.length).toFixed(1))
+          : null,
+      },
+      recentJobs: jobs.slice(0, 15),
+    });
+  })
+);
+
+const createProviderSchema = z.object({
+  name: z.string().trim().min(2, "Name is required").max(80),
+  email: z.string().trim().email("Valid email is required").max(120),
+  phone: indianPhoneSchema,
+  password: z.string().min(5, "Password must be at least 5 characters").max(128),
+  skills: z.array(z.string().trim().min(1).max(60)).max(20).optional().default([]),
+  city: z.string().trim().max(80).optional().default(""),
+  experienceYears: z.coerce.number().min(0).max(70).optional().default(0),
+  aadhaarNumber: z.string().trim().max(30).optional().default(""),
+  panNumber: z.string().trim().max(20).optional().default(""),
+  idProofUrl: z.string().trim().max(500).optional().default(""),
+  skillCertificateUrl: z.string().trim().max(500).optional().default(""),
+  documentsVerified: z.boolean(),
+  verificationNotes: z.string().trim().max(500).optional().default(""),
+});
+
+router.post(
+  "/providers",
+  adminOnly,
+  validate({ body: createProviderSchema }),
+  asyncHandler(async (req, res) => {
+    const b = req.body;
+    const phone = normalizePhone(b.phone);
     if (!isValidIndianPhone(phone)) {
-      return res.status(400).json({ message: "Phone must be 10 digits or +91 followed by 10 digits." });
+      throw new AppError(400, "INVALID_PHONE", "Phone must be 10 digits or +91 followed by 10 digits.");
     }
-    if (!String(aadhaarNumber).trim() && !String(idProofUrl).trim()) {
-      return res.status(400).json({
-        message: "Please provide the technician's Government ID number or upload an ID proof document.",
-      });
+    if (!b.aadhaarNumber && !b.idProofUrl) {
+      throw new AppError(
+        400,
+        "ID_REQUIRED",
+        "Please provide the technician's Government ID number or upload an ID proof document."
+      );
     }
-    if (documentsVerified !== true) {
-      return res.status(400).json({
-        message: "Please confirm all technician documents have been verified before creating the account.",
-      });
+    if (b.documentsVerified !== true) {
+      throw new AppError(
+        400,
+        "VERIFICATION_REQUIRED",
+        "Please confirm all technician documents have been verified before creating the account."
+      );
     }
 
-    const existing = await Customer.findOne({ $or: [{ email }, { phone }] });
+    const email = b.email.toLowerCase();
+    const existing = await Customer.findOne({ $or: [{ email }, { phone }] }).lean();
     if (existing) {
-      return res.status(400).json({ message: "An account with this email or mobile number already exists." });
+      throw new AppError(409, "USER_EXISTS", "An account with this email or mobile number already exists.");
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
-
+    const hashedPassword = await bcrypt.hash(b.password, 10);
     const technician = await Customer.create({
-      name,
+      name: b.name,
       email,
       phone,
       password: hashedPassword,
       role: "technician",
       isApproved: true,
       technicianProfile: {
-        skills,
-        city,
-        experienceYears: Number(experienceYears) || 0,
-        aadhaarNumber: String(aadhaarNumber).trim(),
-        panNumber: String(panNumber).trim(),
-        idProofUrl: String(idProofUrl).trim(),
-        skillCertificateUrl: String(skillCertificateUrl).trim(),
+        skills: b.skills,
+        city: b.city,
+        experienceYears: b.experienceYears,
+        aadhaarNumber: b.aadhaarNumber,
+        panNumber: b.panNumber,
+        idProofUrl: b.idProofUrl,
+        skillCertificateUrl: b.skillCertificateUrl,
         documentsVerified: true,
-        verificationNotes: String(verificationNotes).trim(),
-      }
+        verificationNotes: b.verificationNotes,
+      },
+    });
+
+    clearDashboardCache();
+    await recordAudit({
+      req,
+      action: "provider.create",
+      entity: "provider",
+      entityId: technician._id,
+      after: { name: technician.name, city: b.city },
     });
 
     res.status(201).json({
       message: "Technician documents verified and account created.",
-      technician: {
-        _id: technician._id,
-        name: technician.name,
-        email: technician.email,
-        phone: technician.phone,
-        role: technician.role,
-        isApproved: technician.isApproved,
-        technicianProfile: technician.technicianProfile,
-      }
+      technician: sanitizeUser(technician),
     });
-  } catch (error) {
-    console.error("Admin create technician error:", error.message);
-    res.status(500).json({ message: "Unable to create technician account" });
-  }
+  })
+);
+
+router.patch(
+  "/providers/:id/approval",
+  adminOnly,
+  validate({
+    params: idParamSchema,
+    body: z.object({ isApproved: z.boolean() }),
+  }),
+  asyncHandler(async (req, res) => {
+    const existing = await Customer.findOne({ _id: req.params.id, role: "technician" })
+      .select("-password")
+      .lean();
+    if (!existing) {
+      throw new AppError(404, "PROVIDER_NOT_FOUND", "Provider not found");
+    }
+
+    const provider = await Customer.findByIdAndUpdate(
+      req.params.id,
+      { $set: { isApproved: req.body.isApproved } },
+      { new: true }
+    ).select("-password");
+
+    clearDashboardCache();
+    await recordAudit({
+      req,
+      action: "provider.approval",
+      entity: "provider",
+      entityId: provider._id,
+      before: { isApproved: existing.isApproved },
+      after: { isApproved: provider.isApproved },
+    });
+
+    res.json({
+      message: `Provider ${req.body.isApproved ? "approved" : "rejected"}`,
+      provider: sanitizeUser(provider),
+    });
+  })
+);
+
+// ------------------ Customers & Staff ------------------
+router.get(
+  "/users",
+  staffOnly,
+  validate({
+    query: paginationQuerySchema.partial().extend({
+      role: z.enum(["all", "customer", "user", "technician", "support"]).optional(),
+      blocked: z.enum(["true", "false"]).optional(),
+      paginated: z.enum(["true", "false", "1"]).optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const q = req.validatedQuery;
+    const filter = {};
+    if (q.role && q.role !== "all") {
+      filter.role = q.role === "customer" ? { $in: ["customer", "user"] } : q.role;
+    } else {
+      filter.role = { $in: ["customer", "user", "technician", "support"] };
+    }
+    if (q.blocked === "true") filter.isBlocked = true;
+    if (q.blocked === "false") filter.isBlocked = false;
+    if (q.search) {
+      const rx = new RegExp(escapeRegex(q.search), "i");
+      filter.$or = [{ name: rx }, { email: rx }, { phone: rx }];
+    }
+
+    if (!hasPaginationParams(req.query)) {
+      const users = await Customer.find(filter)
+        .select("-password")
+        .sort({ createdAt: -1 })
+        .limit(300)
+        .lean();
+      return res.json(users);
+    }
+
+    const page = q.page || 1;
+    const limit = q.limit || 20;
+    const [data, total] = await Promise.all([
+      Customer.find(filter)
+        .select("-password")
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Customer.countDocuments(filter),
+    ]);
+
+    res.json({
+      data,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    });
+  })
+);
+
+router.get(
+  "/users/:id/360",
+  staffOnly,
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const user = await Customer.findById(req.params.id).select("-password").lean();
+    if (!user) {
+      throw new AppError(404, "USER_NOT_FOUND", "User not found");
+    }
+
+    const [bookings, tickets] = await Promise.all([
+      Booking.find({ user: user._id })
+        .populate("service", "name category price")
+        .populate("technician", "name phone")
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .lean(),
+      Ticket.find({ createdBy: user._id }).sort({ createdAt: -1 }).limit(30).lean(),
+    ]);
+
+    const lifetimeSpend = bookings
+      .filter((b) => b.status !== "cancelled")
+      .reduce((s, b) => s + (b.price || 0), 0);
+
+    res.json({
+      user: sanitizeUser(user),
+      stats: {
+        totalOrders: bookings.length,
+        lifetimeSpend,
+        lastBookingDate: bookings[0]?.date || null,
+        totalTickets: tickets.length,
+      },
+      bookings,
+      tickets,
+    });
+  })
+);
+
+router.patch(
+  "/users/:id/block",
+  adminOnly,
+  validate({
+    params: idParamSchema,
+    body: z.object({ isBlocked: z.boolean() }),
+  }),
+  asyncHandler(async (req, res) => {
+    const target = await Customer.findById(req.params.id).select("-password").lean();
+    if (!target) {
+      throw new AppError(404, "USER_NOT_FOUND", "User not found");
+    }
+    if (target.role === "admin") {
+      throw new AppError(400, "CANNOT_BLOCK_ADMIN", "Cannot block admin account");
+    }
+
+    const updated = await Customer.findByIdAndUpdate(
+      req.params.id,
+      { $set: { isBlocked: req.body.isBlocked } },
+      { new: true }
+    ).select("-password");
+
+    clearDashboardCache();
+    await recordAudit({
+      req,
+      action: req.body.isBlocked ? "user.block" : "user.unblock",
+      entity: "user",
+      entityId: updated._id,
+      before: { isBlocked: target.isBlocked },
+      after: { isBlocked: updated.isBlocked },
+    });
+
+    res.json({
+      message: `${req.body.isBlocked ? "Blocked" : "Unblocked"} successfully`,
+      user: sanitizeUser(updated),
+    });
+  })
+);
+
+const createSupportSchema = z.object({
+  name: z.string().trim().min(2, "Name is required").max(80),
+  phone: indianPhoneSchema,
+  password: z.string().min(5, "Password must be at least 5 characters").max(128),
+  email: z.string().trim().email().max(120).optional().or(z.literal("")),
 });
 
-// Search customer/caller by phone or email for service desk operations.
-router.get("/support/customers/search", async (req, res) => {
-  try {
+router.post(
+  "/staff/support",
+  adminOnly,
+  validate({ body: createSupportSchema }),
+  asyncHandler(async (req, res) => {
+    const phone = normalizePhone(req.body.phone);
+    if (!isValidIndianPhone(phone)) {
+      throw new AppError(400, "INVALID_PHONE", "Phone must be 10 digits or +91 followed by 10 digits");
+    }
+
+    const email = req.body.email ? req.body.email.toLowerCase() : "";
+    const existing = await Customer.findOne({
+      $or: [{ phone }, ...(email ? [{ email }] : [])],
+    }).lean();
+    if (existing) {
+      throw new AppError(409, "SUPPORT_EXISTS", "Support account already exists for this phone/email");
+    }
+
+    const hashedPassword = await bcrypt.hash(req.body.password, 10);
+    const supportUser = await Customer.create({
+      name: req.body.name,
+      email: email || `${phone.replace("+", "")}@support.servigo.local`,
+      phone,
+      password: hashedPassword,
+      role: "support",
+      isApproved: true,
+      isBlocked: false,
+    });
+
+    await recordAudit({
+      req,
+      action: "staff.support_create",
+      entity: "staff",
+      entityId: supportUser._id,
+      after: { name: supportUser.name, role: "support" },
+    });
+
+    res.status(201).json({
+      message: "Support account created",
+      user: sanitizeUser({
+        _id: supportUser._id,
+        name: supportUser.name,
+        phone: supportUser.phone,
+        email: supportUser.email,
+        role: supportUser.role,
+      }),
+    });
+  })
+);
+
+// ------------------ Support Desk Customer Search & Caller Booking ------------------
+router.get(
+  "/support/customers/search",
+  staffOnly,
+  asyncHandler(async (req, res) => {
     const query = String(req.query.query || "").trim();
-    if (!query) {
+    if (!query || query.length > 80) {
       return res.json([]);
     }
 
     const normalized = query.includes("@") ? query.toLowerCase() : normalizePhone(query);
     const digits = toLegacy10Digit(normalized);
     const filter = query.includes("@")
-      ? { email: { $regex: normalized, $options: "i" } }
+      ? { email: { $regex: escapeRegex(normalized), $options: "i" } }
       : {
           $or: [
             { phone: normalized },
-            { phone: toLegacy10Digit(normalized) },
-            { phone: { $regex: `${digits}$` } }
-          ]
+            { phone: digits },
+            ...(digits.length >= 3 ? [{ phone: { $regex: `${escapeRegex(digits)}$` } }] : []),
+          ],
         };
 
     const users = await Customer.find(filter)
       .select("name email phone role isBlocked isApproved")
       .limit(10)
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
     res.json(users);
-  } catch (error) {
-    console.error("Support customer search error:", error.message);
-    res.status(500).json({ message: "Unable to search customer" });
-  }
-});
+  })
+);
 
-// Full customer profile + booking history by mobile/email for service desk.
-router.get("/support/customers/profile", async (req, res) => {
-  try {
+router.get(
+  "/support/customers/profile",
+  staffOnly,
+  asyncHandler(async (req, res) => {
     const query = String(req.query.query || "").trim();
     if (!query) {
-      return res.status(400).json({ message: "query is required" });
+      throw new AppError(400, "QUERY_REQUIRED", "query is required");
     }
 
     const normalized = query.includes("@") ? query.toLowerCase() : normalizePhone(query);
     const filter = query.includes("@")
       ? { email: normalized }
-      : {
-          $or: [
-            { phone: normalized },
-            { phone: toLegacy10Digit(normalized) }
-          ]
-        };
+      : { $or: [{ phone: normalized }, { phone: toLegacy10Digit(normalized) }] };
 
-    const customer = await Customer.findOne(filter).select("-password");
+    const customer = await Customer.findOne(filter).select("-password").lean();
     if (!customer) {
-      return res.status(404).json({ message: "Customer not found" });
+      throw new AppError(404, "CUSTOMER_NOT_FOUND", "Customer not found");
     }
 
     const bookings = await Booking.find({ user: customer._id })
       .populate("service", "name category price")
       .populate("technician", "name phone")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
 
-    res.json({
-      customer,
-      bookings
-    });
-  } catch (error) {
-    console.error("Support customer profile error:", error.message);
-    res.status(500).json({ message: "Unable to fetch customer profile" });
-  }
+    res.json({ customer, bookings });
+  })
+);
+
+const callerBookingSchema = z.object({
+  customerPhone: indianPhoneSchema,
+  customerEmail: z.string().trim().email().max(120).optional().or(z.literal("")),
+  customerName: z.string().trim().max(80).optional().default(""),
+  serviceId: objectIdSchema,
+  date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD"),
+  time: z.string().trim().max(20).optional().default(""),
+  location: z.string().trim().max(300).optional(),
+  address: z.record(z.string(), z.any()).optional(),
+  paymentMethod: z.enum(["cash", "upi", "card"]).default("cash"),
 });
 
-// Service desk booking flow: allows caller booking with mobile number only.
-router.post("/support/bookings/caller", async (req, res) => {
-  try {
-    const {
-      customerPhone,
-      customerEmail = "",
-      customerName = "",
-      serviceId,
-      date,
-      time = "",
-      location,
-      address,
-      paymentMethod = "cash"
-    } = req.body;
-
-    if (!customerPhone || !serviceId || !date) {
-      return res.status(400).json({ message: "customerPhone, serviceId and date are required" });
-    }
-
-    const phone = normalizePhone(customerPhone);
+router.post(
+  "/support/bookings/caller",
+  staffOnly,
+  validate({ body: callerBookingSchema }),
+  asyncHandler(async (req, res) => {
+    const b = req.body;
+    const phone = normalizePhone(b.customerPhone);
     if (!isValidIndianPhone(phone)) {
-      return res.status(400).json({ message: "Phone must be 10 digits or +91 followed by 10 digits" });
+      throw new AppError(400, "INVALID_PHONE", "Phone must be 10 digits or +91 followed by 10 digits");
     }
 
-    const service = await Service.findById(serviceId);
-    if (!service || !service.isActive) {
-      return res.status(404).json({ message: "Service not available" });
+    const service = await Service.findOne({
+      _id: b.serviceId,
+      isDeleted: { $ne: true },
+      isActive: true,
+    }).lean();
+    if (!service) {
+      throw new AppError(404, "SERVICE_NOT_AVAILABLE", "Service not available");
     }
 
-    const resolvedTime = String(time || "").trim() || "10:00";
-    if (!/^\d{2}:\d{2}$/.test(resolvedTime)) {
-      return res.status(400).json({ message: "Invalid time format" });
+    const resolvedTime = String(b.time || "").trim() || "10:00";
+    if (!/^(\d{2}:\d{2}|\d{1,2}:\d{2}\s?(AM|PM))$/i.test(resolvedTime)) {
+      throw new AppError(400, "INVALID_TIME", "Invalid time format");
     }
 
-    const requestedDateTime = new Date(`${date}T${resolvedTime}`);
+    const requestedDateTime = new Date(`${b.date}T${resolvedTime}`);
     if (Number.isNaN(requestedDateTime.getTime())) {
-      return res.status(400).json({ message: "Invalid date/time format" });
+      throw new AppError(400, "INVALID_DATETIME", "Invalid date/time format");
     }
     if (requestedDateTime < new Date()) {
-      return res.status(400).json({ message: "Past date/time booking is not allowed" });
+      throw new AppError(400, "PAST_BOOKING", "Past date/time booking is not allowed");
     }
 
     const locationFromAddress = [
-      address?.addressLine1,
-      address?.addressLine2,
-      address?.landmark,
-      address?.city,
-      address?.state,
-      address?.pincode
+      b.address?.addressLine1,
+      b.address?.addressLine2,
+      b.address?.landmark,
+      b.address?.city,
+      b.address?.state,
+      b.address?.pincode,
     ]
       .filter(Boolean)
       .join(", ");
-    const resolvedLocation = (locationFromAddress || location || "").trim();
+    const resolvedLocation = (locationFromAddress || b.location || "").trim();
     if (!resolvedLocation) {
-      return res.status(400).json({ message: "Location or address is required" });
+      throw new AppError(400, "LOCATION_REQUIRED", "Location or address is required");
     }
 
-    const email = String(customerEmail || "").trim().toLowerCase();
-    const existingCustomer = await Customer.findOne({
+    const email = String(b.customerEmail || "").trim().toLowerCase();
+    let customer = await Customer.findOne({
       $or: [
         { phone },
         { phone: toLegacy10Digit(phone) },
-        ...(email ? [{ email }] : [])
-      ]
+        ...(email ? [{ email }] : []),
+      ],
     });
 
-    let customer = existingCustomer;
     if (!customer) {
-      const generatedPassword = await bcrypt.hash(`caller-${Date.now()}`, 10);
+      const generatedPassword = await bcrypt.hash(crypto.randomBytes(12).toString("hex"), 10);
       const fallbackEmail = email || `${phone.replace("+", "")}.${Date.now()}@servigo.local`;
-
       customer = await Customer.create({
-        name: customerName.trim() || `Caller ${phone.slice(-4)}`,
+        name: b.customerName || `Caller ${phone.slice(-4)}`,
         email: fallbackEmail,
         phone,
         password: generatedPassword,
         role: "customer",
         isApproved: true,
-        isBlocked: false
+        isBlocked: false,
       });
     }
 
     if (customer.isBlocked) {
-      return res.status(403).json({ message: "Customer account is blocked" });
+      throw new AppError(403, "CUSTOMER_BLOCKED", "Customer account is blocked");
     }
 
-    const isOnlinePayment = paymentMethod === "upi" || paymentMethod === "card";
+    const isOnlinePayment = b.paymentMethod === "upi" || b.paymentMethod === "card";
     const booking = await Booking.create({
       user: customer._id,
       service: service._id,
       serviceName: service.name,
       category: service.category,
       location: resolvedLocation,
-      address: address || {},
-      date,
+      address: b.address || {},
+      date: b.date,
       time: resolvedTime,
       price: service.price,
-      paymentMethod,
+      paymentMethod: b.paymentMethod,
       paymentStatus: isOnlinePayment ? "paid" : "pending",
-      status: "pending"
+      status: "pending",
     });
 
-    await createPortalNotification({
+    clearDashboardCache();
+    await recordAudit({
+      req,
+      action: "booking.caller_create",
+      entity: "booking",
+      entityId: booking._id,
+      after: { serviceName: service.name, price: service.price },
+    });
+
+    createPortalNotification({
       recipientId: customer._id,
       title: "Booking Created by Service Desk",
       message: `Your ${service.name} booking was created successfully.`,
       type: "booking",
-      meta: { bookingId: booking._id }
-    });
+      meta: { bookingId: booking._id },
+    }).catch(() => {});
 
-    await sendSms({
+    sendSms({
       phone: customer.phone,
-      text: `ServiGo booking confirmed: ${service.name} on ${date} at ${resolvedTime}.`,
-    });
+      text: `ServiGo booking confirmed: ${service.name} on ${b.date} at ${resolvedTime}.`,
+    }).catch(() => {});
 
     const populatedBooking = await Booking.findById(booking._id)
       .populate("user", "name email phone")
-      .populate("service", "name category price");
+      .populate("service", "name category price")
+      .lean();
 
     res.status(201).json({
       message: "Caller booking created successfully.",
-      booking: populatedBooking
+      booking: populatedBooking,
     });
-  } catch (error) {
-    console.error("Support caller booking error:", error.message);
-    res.status(500).json({ message: "Unable to create caller booking" });
-  }
-});
+  })
+);
 
-router.patch("/providers/:id/approval", async (req, res) => {
-  if (req.user.role !== "admin") {
-    return res.status(403).json({
-      message: "Only an Admin can verify or update technician approval.",
-    });
-  }
-  try {
-    const { isApproved } = req.body;
-    if (typeof isApproved !== "boolean") {
-      return res.status(400).json({ message: "isApproved must be boolean" });
+// ------------------ Standardized Admin Tickets Alias Routes ------------------
+router.get(
+  "/tickets",
+  staffOnly,
+  validate({
+    query: paginationQuerySchema.extend({
+      status: z.enum(["all", "open", "in_progress", "resolved", "closed"]).optional(),
+      priority: z.enum(["all", "low", "medium", "high", "urgent"]).optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { page, limit, search, status, priority } = req.validatedQuery;
+    const filter = {};
+    if (status && status !== "all") filter.status = status;
+    if (priority && priority !== "all") filter.priority = priority;
+    if (search) {
+      const rx = new RegExp(escapeRegex(search), "i");
+      filter.$or = [{ title: rx }, { description: rx }, { category: rx }];
     }
 
-    const provider = await Customer.findOne({ _id: req.params.id, role: "technician" });
-    if (!provider) return res.status(404).json({ message: "Provider not found" });
-
-    provider.isApproved = isApproved;
-    await provider.save();
+    const [data, total, openCount] = await Promise.all([
+      Ticket.find(filter)
+        .populate("createdBy", "name email phone")
+        .populate("resolvedBy", "name")
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Ticket.countDocuments(filter),
+      Ticket.countDocuments({ status: { $in: ["open", "in_progress"] } }),
+    ]);
 
     res.json({
-      message: `Provider ${isApproved ? "approved" : "rejected"}`,
-      provider
+      data,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      openCount,
     });
-  } catch (error) {
-    console.error("Admin provider approval error:", error.message);
-    res.status(500).json({ message: "Unable to update provider approval" });
-  }
-});
-
-// ------------------ User/Provider Block ------------------
-router.get("/users", async (req, res) => {
-  try {
-    const filter = {};
-    if (req.query.role && req.query.role !== "all") {
-      filter.role = req.query.role;
-    } else {
-      filter.role = { $in: ["customer", "user", "technician", "support"] };
-    }
-
-    const users = await Customer.find(filter)
-      .select("-password")
-      .sort({ createdAt: -1 });
-
-    res.json(users);
-  } catch (error) {
-    console.error("Admin users list error:", error.message);
-    res.status(500).json({ message: "Unable to fetch users" });
-  }
-});
-
-router.patch("/users/:id/block", async (req, res) => {
-  if (req.user.role !== "admin") {
-    return res.status(403).json({ message: "Access denied. Admin only." });
-  }
-
-  try {
-    const { isBlocked } = req.body;
-    if (typeof isBlocked !== "boolean") {
-      return res.status(400).json({ message: "isBlocked must be boolean" });
-    }
-
-    const user = await Customer.findById(req.params.id);
-    if (!user) return res.status(404).json({ message: "User not found" });
-    if (user.role === "admin") {
-      return res.status(400).json({ message: "Cannot block admin account" });
-    }
-
-    user.isBlocked = isBlocked;
-    await user.save();
-
-    res.json({ message: `${isBlocked ? "Blocked" : "Unblocked"} successfully`, user });
-  } catch (error) {
-    console.error("Admin user block error:", error.message);
-    res.status(500).json({ message: "Unable to update block status" });
-  }
-});
+  })
+);
 
 module.exports = router;
