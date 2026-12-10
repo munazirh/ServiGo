@@ -51,6 +51,7 @@ const ticketSchema = new mongoose.Schema({
 
 // Index for faster queries
 ticketSchema.index({ createdBy: 1, status: 1 });
-ticketSchema.index({ status: 1, priority: 1 });
+ticketSchema.index({ status: 1, priority: 1, createdAt: -1 });
+ticketSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model("Ticket", ticketSchema);

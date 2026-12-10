@@ -37,6 +37,7 @@ export interface ServiceItem {
   price: number;
   category: string;
   image?: string;
+  imagePublicId?: string;
   etaMinutes?: number;
   isActive: boolean;
   createdAt?: string;
@@ -132,6 +133,7 @@ export interface ProductItem {
   category: string;
   stock: number;
   images: string[];
+  imagePublicId?: string;
   isFeatured: boolean;
   createdAt?: string;
 }

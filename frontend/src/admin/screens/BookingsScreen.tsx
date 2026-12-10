@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-table";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icons";
+import { GearLoader } from "../../components/loading";
 import { ConfirmDialog } from "../../components/ui";
 import {
   assignTechnicianToBooking,
@@ -18,6 +19,14 @@ import type { AuthUser, BookingItem } from "../../types";
 import { formatBookingStatus } from "../../utils/catalog";
 import { AdminPageHeader } from "../components/AdminShell";
 import { Drawer } from "../components/Drawer";
+import { AdminEmptyCard } from "../components/ErrorBoundary";
+import {
+  Combobox,
+  type ComboboxOption,
+  SearchField,
+  TextareaInput,
+} from "../components/FormControls";
+import { adminApi } from "../services/adminApiClient";
 import type {
   AdminNavParams,
   AdminRoute,
@@ -96,7 +105,9 @@ export function BookingsScreen({
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
   const [drawerBookingId, setDrawerBookingId] = useState<string | null>(params.id || null);
   const [bulkTechId, setBulkTechId] = useState<string>("");
+  const [persistedNotes, setPersistedNotes] = useState<Record<string, string>>({});
   const [sessionNotes, setSessionNotes] = useState<Record<string, string>>({});
+  const [savingNote, setSavingNote] = useState<boolean>(false);
   const [busyAction, setBusyAction] = useState<boolean>(false);
   const [dragBookingId, setDragBookingId] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState<{
@@ -176,6 +187,46 @@ export function BookingsScreen({
     [bookings, drawerBookingId]
   );
 
+  // Hydrate persisted internal notes from backend /api/admin/bookings/:id when opening drawer
+  useEffect(() => {
+    if (!drawerBookingId) return;
+    const ac = new AbortController();
+    adminApi
+      .getBookingDetail(drawerBookingId, ac.signal)
+      .then((res) => {
+        const noteVal = res.booking?.internalNotes || "";
+        if (!ac.signal.aborted) {
+          setPersistedNotes((prev) => ({ ...prev, [drawerBookingId]: noteVal }));
+          setSessionNotes((prev) =>
+            prev[drawerBookingId] === undefined
+              ? { ...prev, [drawerBookingId]: noteVal }
+              : prev
+          );
+        }
+      })
+      .catch(() => {
+        // Offline or mock route graceful fallback
+      });
+    return () => ac.abort();
+  }, [drawerBookingId]);
+
+  const techComboOptions = useMemo<ComboboxOption[]>(
+    () =>
+      approvedTechs.map((t) => {
+        const tid = t._id || t.id || "";
+        const availVals = Object.values(t.technicianProfile?.availability || {});
+        const online = availVals.length === 0 || availVals.some(Boolean);
+        const skills = (t.technicianProfile?.skills || []).slice(0, 3).join(", ");
+        return {
+          value: tid,
+          label: `${t.name} (${online ? "Available" : "Busy"})`,
+          sublabel: `${t.technicianProfile?.city || "Local"}${skills ? ` · ${skills}` : ""}`,
+          keywords: `${t.name} ${t.phone || ""} ${skills} ${t.technicianProfile?.city || ""}`,
+        };
+      }),
+    [approvedTechs]
+  );
+
   const selectedList = useMemo(
     () => filteredBookings.filter((b) => selectedIds[b._id]),
     [filteredBookings, selectedIds]
@@ -220,14 +271,19 @@ export function BookingsScreen({
   const handleStatusChange = async (ids: string[], nextStatus: BookingStatus) => {
     setBusyAction(true);
     try {
-      for (const id of ids) {
-        await updateAdminBookingStatus(id, nextStatus);
+      if (ids.length > 1) {
+        const res = await adminApi.bulkUpdateBookings({
+          ids,
+          action: "status",
+          status: nextStatus,
+        });
+        onNotify(
+          `Updated ${res.succeeded} of ${res.processed} bookings to ${formatBookingStatus(nextStatus)}.`
+        );
+      } else {
+        await updateAdminBookingStatus(ids[0], nextStatus);
+        onNotify(`Booking marked ${formatBookingStatus(nextStatus)}.`);
       }
-      onNotify(
-        ids.length > 1
-          ? `Updated ${ids.length} bookings to ${formatBookingStatus(nextStatus)}.`
-          : `Booking marked ${formatBookingStatus(nextStatus)}.`
-      );
       setSelectedIds({});
       await onRefresh();
     } catch (err) {
@@ -262,10 +318,13 @@ export function BookingsScreen({
     if (!bulkTechId || selectedList.length === 0) return;
     setBusyAction(true);
     try {
-      for (const b of selectedList) {
-        await assignTechnicianToBooking(b._id, bulkTechId);
-      }
-      onNotify(`Assigned technician to ${selectedList.length} bookings.`);
+      const ids = selectedList.map((b) => b._id);
+      const res = await adminApi.bulkUpdateBookings({
+        ids,
+        action: "assign",
+        technicianId: bulkTechId,
+      });
+      onNotify(`Assigned technician to ${res.succeeded} of ${res.processed} bookings.`);
       setSelectedIds({});
       setBulkTechId("");
       await onRefresh();
@@ -276,6 +335,23 @@ export function BookingsScreen({
       );
     } finally {
       setBusyAction(false);
+    }
+  };
+
+  const handleSaveBookingNote = async (bookingId: string) => {
+    const nextNote = sessionNotes[bookingId] ?? "";
+    setSavingNote(true);
+    try {
+      await adminApi.saveBookingNotes(bookingId, nextNote);
+      setPersistedNotes((prev) => ({ ...prev, [bookingId]: nextNote }));
+      onNotify("Dispatcher note saved.");
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Failed to save dispatcher note",
+        true
+      );
+    } finally {
+      setSavingNote(false);
     }
   };
 
@@ -353,7 +429,7 @@ export function BookingsScreen({
           return (
             <div className="adm-cell-main">
               <b>{b.serviceName}</b>
-              <small className="adm-mono tnum">
+              <small className="tnum">
                 #{b._id.slice(-6).toUpperCase()} · {b.category}
               </small>
             </div>
@@ -368,7 +444,7 @@ export function BookingsScreen({
           return (
             <div className="adm-cell-main">
               <span>{cust.name}</span>
-              <small className="adm-mono tnum">{cust.phone || info.row.original.location}</small>
+              <small className="tnum">{cust.phone || info.row.original.location}</small>
             </div>
           );
         },
@@ -454,9 +530,21 @@ export function BookingsScreen({
             <button
               type="button"
               className="adm-secondary-btn"
-              onClick={() =>
-                handleExportBookings(filteredBookings, "servigo-bookings.csv")
-              }
+              onClick={async () => {
+                try {
+                  const qs = new URLSearchParams();
+                  if (statusFilter !== "all") qs.set("status", statusFilter);
+                  if (techFilter !== "all") qs.set("technicianId", techFilter);
+                  if (search.trim()) qs.set("search", search.trim());
+                  await adminApi.downloadExportCsv(
+                    `/admin/bookings/export?${qs.toString()}`,
+                    "servigo-bookings.csv"
+                  );
+                  onNotify("Bookings CSV downloaded.");
+                } catch {
+                  handleExportBookings(filteredBookings, "servigo-bookings.csv");
+                }
+              }}
             >
               Export CSV
             </button>
@@ -490,16 +578,12 @@ export function BookingsScreen({
         </div>
 
         <div className="adm-toolbar-filters">
-          <div className="adm-search-box">
-            <Icon name="search" size={15} />
-            <input
-              type="search"
-              aria-label="Search bookings"
-              placeholder="Search ID, service, customer, phone..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            placeholder="Search ID, service, customer, phone..."
+            ariaLabel="Search bookings"
+          />
 
           <select
             aria-label="Filter by technician"
@@ -614,23 +698,17 @@ export function BookingsScreen({
 
       {/* Main Content by View Mode */}
       {filteredBookings.length === 0 ? (
-        <section className="adm-panel-card">
-          <div className="adm-panel-empty">
-            No bookings match your current filters.
-            <button
-              type="button"
-              className="adm-secondary-btn"
-              onClick={() => {
-                setStatusFilter("all");
-                setSearch("");
-                setTechFilter("all");
-                setRespectWindow(false);
-              }}
-            >
-              Reset filters
-            </button>
-          </div>
-        </section>
+        <AdminEmptyCard
+          title="No matching bookings"
+          description="No bookings match your active status, search, or date filters."
+          ctaLabel="Reset filters"
+          onCta={() => {
+            setStatusFilter("all");
+            setSearch("");
+            setTechFilter("all");
+            setRespectWindow(false);
+          }}
+        />
       ) : viewMode === "table" ? (
         <section className="adm-table-card">
           {/* Desktop / Tablet Sticky-Col Table */}
@@ -715,6 +793,41 @@ export function BookingsScreen({
                     <span>{cust.name}</span>
                     <span>{b.date} · {formatINRFull(b.price)}</span>
                   </div>
+                  <div className="adm-card-quick-row">
+                    {cust.phone && (
+                      <>
+                        <a
+                          href={`tel:${cust.phone.replace(/\s+/g, "")}`}
+                          className="adm-quick-link-btn"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Icon name="phone" size={14} />
+                          <span>Call</span>
+                        </a>
+                        <a
+                          href={`https://wa.me/${cust.phone.replace(/\D/g, "")}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="adm-quick-link-btn"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <span>WhatsApp</span>
+                        </a>
+                      </>
+                    )}
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                        getFullAddress(b)
+                      )}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="adm-quick-link-btn"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Icon name="location" size={14} />
+                      <span>Maps</span>
+                    </a>
+                  </div>
                   <div className="adm-mc-foot">
                     <span className="adm-muted-sm">
                       {b.technician?.name || "Unassigned"}
@@ -724,7 +837,7 @@ export function BookingsScreen({
                       className="adm-secondary-btn"
                       onClick={() => setDrawerBookingId(b._id)}
                     >
-                      Inspect
+                      Inspect &amp; assign
                     </button>
                   </div>
                 </article>
@@ -863,7 +976,7 @@ export function BookingsScreen({
                       className="adm-cal-row"
                       onClick={() => setDrawerBookingId(b._id)}
                     >
-                      <span className="adm-mono tnum adm-cal-time">
+                      <span className="tnum adm-cal-time">
                         {b.time || "Any"}
                       </span>
                       <span className="adm-cal-main">
@@ -888,6 +1001,11 @@ export function BookingsScreen({
       {/* Booking Detail Drawer */}
       <Drawer
         open={Boolean(drawerBooking)}
+        dirty={Boolean(
+          drawerBooking &&
+            (sessionNotes[drawerBooking._id] ?? "") !==
+              (persistedNotes[drawerBooking._id] ?? "")
+        )}
         onClose={() => setDrawerBookingId(null)}
         title={drawerBooking?.serviceName || "Booking Details"}
         subtitle={
@@ -983,7 +1101,7 @@ export function BookingsScreen({
                       <div className="adm-kv-row">
                         <span>Phone</span>
                         <div className="adm-copy-row">
-                          <span className="adm-mono tnum">{cust.phone}</span>
+                          <span className="tnum">{cust.phone}</span>
                           <button
                             type="button"
                             className="adm-mini-btn"
@@ -1047,43 +1165,25 @@ export function BookingsScreen({
                 Current:{" "}
                 <b>{drawerBooking.technician?.name || "Unassigned"}</b>
               </p>
-              <select
-                aria-label="Assign technician in drawer"
-                className="adm-filter-select"
-                value={drawerBooking.technician?._id || ""}
+              <Combobox
+                label="Assign verified technician"
                 disabled={busyAction}
-                onChange={(e) =>
-                  handleAssignTech(drawerBooking._id, e.target.value)
-                }
-              >
-                <option value="">Select verified technician...</option>
-                {approvedTechs.map((t) => {
-                  const tid = t._id || t.id || "";
-                  const availVals = Object.values(
-                    t.technicianProfile?.availability || {}
-                  );
-                  const online =
-                    availVals.length === 0 || availVals.some(Boolean);
-                  const skills = (t.technicianProfile?.skills || [])
-                    .slice(0, 2)
-                    .join(", ");
-                  return (
-                    <option key={tid} value={tid}>
-                      {t.name} · {t.technicianProfile?.city || "Local"}
-                      {skills ? ` · ${skills}` : ""} ({online ? "Avail" : "Busy"})
-                    </option>
-                  );
-                })}
-              </select>
+                value={drawerBooking.technician?._id || ""}
+                options={techComboOptions}
+                placeholder="Search technician by name, city, or skill..."
+                searchPlaceholder="Type name, city, or skill..."
+                emptyText="No available technicians match."
+                onChange={(techId) => handleAssignTech(drawerBooking._id, techId)}
+              />
             </div>
 
-            {/* Session Internal Notes */}
+            {/* Persistent Dispatcher Notes */}
             <div className="adm-detail-block">
-              <h4>Internal dispatcher note (session only)</h4>
-              <textarea
+              <h4>Internal dispatcher note</h4>
+              <TextareaInput
                 rows={3}
-                className="adm-textarea"
-                placeholder="Add temporary shift handoff notes for this booking..."
+                aria-label="Internal dispatcher note"
+                placeholder="Add shift handoff or diagnosis notes saved with this booking..."
                 value={sessionNotes[drawerBooking._id] || ""}
                 onChange={(e) =>
                   setSessionNotes((prev) => ({
@@ -1092,9 +1192,27 @@ export function BookingsScreen({
                   }))
                 }
               />
-              <small className="adm-muted-sm">
-                Kept in your current session. Persistent server notes tracked in backend-needs.md.
-              </small>
+              <div className="adm-form-actions">
+                <button
+                  type="button"
+                  className="adm-secondary-btn"
+                  disabled={
+                    savingNote ||
+                    (sessionNotes[drawerBooking._id] ?? "") ===
+                      (persistedNotes[drawerBooking._id] ?? "")
+                  }
+                  onClick={() => handleSaveBookingNote(drawerBooking._id)}
+                >
+                  {savingNote ? (
+                    <>
+                      <GearLoader size="sm" />
+                      <span>Saving note...</span>
+                    </>
+                  ) : (
+                    "Save note"
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         )}

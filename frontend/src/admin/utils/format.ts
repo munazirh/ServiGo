@@ -1,11 +1,13 @@
 import type { DatePreset, DateRangeState } from "../types";
 
-export function formatINRFull(amount: number): string {
+export function formatINR(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   return `₹${Math.round(safe).toLocaleString("en-IN")}`;
 }
 
-export function formatINRCompact(amount: number): string {
+export const formatINRFull = formatINR;
+
+export function formatCompact(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   const abs = Math.abs(safe);
   const sign = safe < 0 ? "-" : "";
@@ -15,7 +17,48 @@ export function formatINRCompact(amount: number): string {
   if (abs >= 1_00_000) {
     return `${sign}₹${(abs / 1_00_000).toFixed(2).replace(/\.00$/, "")}L`;
   }
-  return formatINRFull(safe);
+  return formatINR(safe);
+}
+
+export const formatINRCompact = formatCompact;
+
+export function formatPercent(value: number, total?: number): string {
+  if (total !== undefined) {
+    if (!total || !Number.isFinite(total)) return "0%";
+    return `${Math.round((value / total) * 100)}%`;
+  }
+  const safe = Number.isFinite(value) ? Math.round(value) : 0;
+  return `${safe}%`;
+}
+
+export function formatDate(input?: string | Date | null): string {
+  if (!input) return "—";
+  const d = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(d.getTime())) return String(input);
+  return d.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export function imageUrl(
+  rawUrl?: string,
+  opts: { w?: number; h?: number; fit?: "fill" | "fit" | "limit" } = {}
+): string {
+  const url = String(rawUrl || "").trim();
+  if (!url) return "";
+  // Inject Cloudinary transformations only for res.cloudinary.com URLs
+  const match = url.match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(.+)$/i);
+  if (!match) return url;
+  const [, prefix, rest] = match;
+  // Avoid double-transforming if transformations already exist
+  if (/^(f_|q_|w_|h_|c_)/.test(rest.split("/")[0] || "")) return url;
+  const parts = ["f_auto", "q_auto"];
+  if (opts.w) parts.push(`w_${Math.round(opts.w)}`);
+  if (opts.h) parts.push(`h_${Math.round(opts.h)}`);
+  if (opts.w || opts.h) parts.push(`c_${opts.fit || "fill"}`);
+  return `${prefix}${parts.join(",")}/${rest}`;
 }
 
 export function computeDeltaPct(current: number, previous: number): {

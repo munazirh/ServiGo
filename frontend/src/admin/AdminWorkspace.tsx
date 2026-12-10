@@ -1,4 +1,12 @@
-import { useMemo, useState } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  CardsSkeleton,
+  DashboardSkeleton,
+  DrawerSkeleton,
+  SplitInboxSkeleton,
+  TableSkeleton,
+} from "../components/loading";
 import { assignTechnicianToBooking } from "../services/api";
 import type {
   AdminAnalytics,
@@ -9,17 +17,68 @@ import type {
   TicketItem,
 } from "../types";
 import { AdminShell } from "./components/AdminShell";
-import { CommandPalette } from "./components/CommandPalette";
+import { SectionErrorBoundary } from "./components/ErrorBoundary";
 import { useAdminNavigation } from "./hooks/useAdminNavigation";
-import { AccountScreen } from "./screens/AccountScreen";
-import { BookingsScreen } from "./screens/BookingsScreen";
-import { ProductsScreen, ServicesScreen } from "./screens/CatalogScreens";
-import { DashboardScreen } from "./screens/DashboardScreen";
-import { CustomersScreen, StaffScreen } from "./screens/PeopleScreens";
-import { PhoneBookingScreen } from "./screens/PhoneBookingScreen";
-import { ReportsScreen } from "./screens/ReportsScreen";
-import { TechniciansScreen } from "./screens/TechniciansScreen";
-import { TicketsScreen } from "./screens/TicketsScreen";
+import {
+  createAdminQueryClient,
+  useDashboardQuery,
+  useOnlineStatus,
+  useTabVisible,
+} from "./hooks/useAdminQueries";
+import { adminApi } from "./services/adminApiClient";
+import type { AdminNavParams, AdminRoute } from "./types";
+
+const loadDashboardScreen = () =>
+  import("./screens/DashboardScreen").then((m) => ({ default: m.DashboardScreen }));
+const loadBookingsScreen = () =>
+  import("./screens/BookingsScreen").then((m) => ({ default: m.BookingsScreen }));
+const loadPhoneBookingScreen = () =>
+  import("./screens/PhoneBookingScreen").then((m) => ({ default: m.PhoneBookingScreen }));
+const loadServicesScreen = () =>
+  import("./screens/CatalogScreens").then((m) => ({ default: m.ServicesScreen }));
+const loadProductsScreen = () =>
+  import("./screens/CatalogScreens").then((m) => ({ default: m.ProductsScreen }));
+const loadTechniciansScreen = () =>
+  import("./screens/TechniciansScreen").then((m) => ({ default: m.TechniciansScreen }));
+const loadCustomersScreen = () =>
+  import("./screens/PeopleScreens").then((m) => ({ default: m.CustomersScreen }));
+const loadStaffScreen = () =>
+  import("./screens/PeopleScreens").then((m) => ({ default: m.StaffScreen }));
+const loadTicketsScreen = () =>
+  import("./screens/TicketsScreen").then((m) => ({ default: m.TicketsScreen }));
+const loadReportsScreen = () =>
+  import("./screens/ReportsScreen").then((m) => ({ default: m.ReportsScreen }));
+const loadAccountScreen = () =>
+  import("./screens/AccountScreen").then((m) => ({ default: m.AccountScreen }));
+const loadCommandPalette = () =>
+  import("./components/CommandPalette").then((m) => ({ default: m.CommandPalette }));
+
+const DashboardScreen = lazy(loadDashboardScreen);
+const BookingsScreen = lazy(loadBookingsScreen);
+const PhoneBookingScreen = lazy(loadPhoneBookingScreen);
+const ServicesScreen = lazy(loadServicesScreen);
+const ProductsScreen = lazy(loadProductsScreen);
+const TechniciansScreen = lazy(loadTechniciansScreen);
+const CustomersScreen = lazy(loadCustomersScreen);
+const StaffScreen = lazy(loadStaffScreen);
+const TicketsScreen = lazy(loadTicketsScreen);
+const ReportsScreen = lazy(loadReportsScreen);
+const AccountScreen = lazy(loadAccountScreen);
+const CommandPalette = lazy(loadCommandPalette);
+
+const PREFETCH_MAP: Record<AdminRoute, () => Promise<unknown>> = {
+  dashboard: loadDashboardScreen,
+  bookings: loadBookingsScreen,
+  "phone-booking": loadPhoneBookingScreen,
+  services: loadServicesScreen,
+  products: loadProductsScreen,
+  technicians: loadTechniciansScreen,
+  customers: loadCustomersScreen,
+  staff: loadStaffScreen,
+  tickets: loadTicketsScreen,
+  reports: loadReportsScreen,
+  account: loadAccountScreen,
+};
 
 interface AdminWorkspaceProps {
   user: AuthUser | null;
@@ -38,7 +97,7 @@ interface AdminWorkspaceProps {
   onNotify: (msg: string, isError?: boolean) => void;
 }
 
-export function AdminWorkspace({
+function AdminWorkspaceInner({
   user,
   analytics,
   bookings,
@@ -65,6 +124,69 @@ export function AdminWorkspace({
   } = useAdminNavigation();
 
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [backendUnavailable, setBackendUnavailable] = useState(false);
+  const [retrySeconds, setRetrySeconds] = useState(0);
+
+  const isOnline = useOnlineStatus();
+  const tabVisible = useTabVisible();
+
+  const dashboardQuery = useDashboardQuery(
+    dateRange,
+    isOnline && route === "dashboard"
+  );
+
+  // Check /ready when offline recovery or dashboard error happens
+  const checkBackendReady = useCallback(async () => {
+    try {
+      await adminApi.checkReady();
+      setBackendUnavailable(false);
+      setRetrySeconds(0);
+    } catch {
+      setBackendUnavailable(true);
+      setRetrySeconds(15);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isOnline) return;
+    if (dashboardQuery.isError) {
+      void checkBackendReady();
+    } else if (dashboardQuery.isSuccess && backendUnavailable) {
+      setBackendUnavailable(false);
+      setRetrySeconds(0);
+    }
+  }, [
+    isOnline,
+    dashboardQuery.isError,
+    dashboardQuery.isSuccess,
+    backendUnavailable,
+    checkBackendReady,
+  ]);
+
+  // Countdown & auto-retry when backend /ready reports unavailable
+  useEffect(() => {
+    if (!backendUnavailable || !isOnline) return;
+    const id = window.setInterval(() => {
+      setRetrySeconds((sec) => {
+        if (sec <= 1) {
+          void checkBackendReady();
+          void onRefreshAll();
+          return 15;
+        }
+        return sec - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [backendUnavailable, isOnline, checkBackendReady, onRefreshAll]);
+
+  // Live 30s background ticket polling while viewing tickets & tab is visible
+  useEffect(() => {
+    if (!isOnline || !tabVisible || route !== "tickets") return;
+    const id = window.setInterval(() => {
+      void onRefreshAll();
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, [isOnline, tabVisible, route, onRefreshAll]);
 
   const counts = useMemo(
     () => ({
@@ -82,6 +204,7 @@ export function AdminWorkspace({
       await assignTechnicianToBooking(bookingId, technicianId);
       onNotify("Technician assigned to booking.");
       await onRefreshAll();
+      void dashboardQuery.refetch();
     } catch (err) {
       onNotify(
         err instanceof Error ? err.message : "Failed to assign technician",
@@ -90,10 +213,53 @@ export function AdminWorkspace({
     }
   };
 
+  const handlePrefetchRoute = useCallback((nextRoute: AdminRoute) => {
+    void PREFETCH_MAP[nextRoute]?.();
+  }, []);
+
+  const mobileFab = useMemo<{ label: string; onClick: () => void } | null>(() => {
+    switch (route) {
+      case "dashboard":
+      case "bookings":
+        return {
+          label: "New booking",
+          onClick: () => navigate("phone-booking"),
+        };
+      case "services":
+        return {
+          label: "Add service",
+          onClick: () => navigate("services", { action: "new" }),
+        };
+      case "products":
+        return {
+          label: "Add product",
+          onClick: () => navigate("products", { action: "new" }),
+        };
+      case "technicians":
+        return {
+          label: "Verify tech",
+          onClick: () => navigate("technicians", { action: "new" }),
+        };
+      default:
+        return null;
+    }
+  }, [route, navigate]);
+
+  const getFallbackForRoute = (r: AdminRoute) => {
+    if (r === "dashboard") return <DashboardSkeleton />;
+    if (r === "tickets") return <SplitInboxSkeleton />;
+    if (r === "phone-booking") return <DrawerSkeleton />;
+    if (r === "services" || r === "products" || r === "technicians") {
+      return <CardsSkeleton />;
+    }
+    return <TableSkeleton rows={7} />;
+  };
+
   const renderScreen = () => {
+    let element: React.ReactNode;
     switch (route) {
       case "bookings":
-        return (
+        element = (
           <BookingsScreen
             bookings={bookings}
             providers={providers}
@@ -104,8 +270,9 @@ export function AdminWorkspace({
             onNotify={onNotify}
           />
         );
+        break;
       case "phone-booking":
-        return (
+        element = (
           <PhoneBookingScreen
             services={services}
             users={users}
@@ -115,8 +282,9 @@ export function AdminWorkspace({
             onNotify={onNotify}
           />
         );
+        break;
       case "services":
-        return (
+        element = (
           <ServicesScreen
             services={services}
             params={params}
@@ -124,8 +292,9 @@ export function AdminWorkspace({
             onNotify={onNotify}
           />
         );
+        break;
       case "products":
-        return (
+        element = (
           <ProductsScreen
             products={products}
             params={params}
@@ -133,8 +302,9 @@ export function AdminWorkspace({
             onNotify={onNotify}
           />
         );
+        break;
       case "technicians":
-        return (
+        element = (
           <TechniciansScreen
             providers={providers}
             bookings={bookings}
@@ -143,8 +313,9 @@ export function AdminWorkspace({
             onNotify={onNotify}
           />
         );
+        break;
       case "customers":
-        return (
+        element = (
           <CustomersScreen
             users={users}
             bookings={bookings}
@@ -155,16 +326,18 @@ export function AdminWorkspace({
             onNotify={onNotify}
           />
         );
+        break;
       case "staff":
-        return (
+        element = (
           <StaffScreen
             users={users}
             onRefresh={onRefreshAll}
             onNotify={onNotify}
           />
         );
+        break;
       case "tickets":
-        return (
+        element = (
           <TicketsScreen
             tickets={tickets}
             bookings={bookings}
@@ -174,8 +347,9 @@ export function AdminWorkspace({
             onNotify={onNotify}
           />
         );
+        break;
       case "reports":
-        return (
+        element = (
           <ReportsScreen
             bookings={bookings}
             providers={providers}
@@ -184,8 +358,9 @@ export function AdminWorkspace({
             onNotify={onNotify}
           />
         );
+        break;
       case "account":
-        return (
+        element = (
           <AccountScreen
             user={user}
             unreadNotifications={unreadNotifications}
@@ -194,11 +369,13 @@ export function AdminWorkspace({
             onLogout={onLogout}
           />
         );
+        break;
       case "dashboard":
       default:
-        return (
+        element = (
           <DashboardScreen
             analytics={analytics}
+            serverDashboard={dashboardQuery.data || null}
             bookings={bookings}
             services={services}
             providers={providers}
@@ -206,18 +383,37 @@ export function AdminWorkspace({
             products={products}
             tickets={tickets}
             dateRange={dateRange}
-            loading={loading}
+            loading={loading || (dashboardQuery.isLoading && bookings.length === 0)}
             onNavigate={navigate}
             onQuickAssign={handleQuickAssign}
           />
         );
+        break;
     }
+
+    return (
+      <SectionErrorBoundary
+        key={route}
+        scope={`Admin ${route}`}
+        onReset={() => void onRefreshAll()}
+      >
+        <Suspense fallback={getFallbackForRoute(route)}>{element}</Suspense>
+      </SectionErrorBoundary>
+    );
   };
+
+  const handleOpenCommandPalette = useCallback(() => {
+    void loadCommandPalette();
+    setPaletteOpen(true);
+  }, []);
 
   return (
     <AdminShell
       route={route}
-      onNavigate={navigate}
+      onNavigate={(r, p) => {
+        navigate(r, p);
+        void PREFETCH_MAP[r]?.();
+      }}
       collapsed={collapsed}
       onToggleCollapsed={toggleCollapsed}
       dateRange={dateRange}
@@ -226,22 +422,45 @@ export function AdminWorkspace({
       unreadNotifications={unreadNotifications}
       counts={counts}
       onOpenNotifications={onOpenNotifications}
-      onOpenCommandPalette={() => setPaletteOpen(true)}
+      onOpenCommandPalette={handleOpenCommandPalette}
       onLogout={onLogout}
+      isFetching={loading || dashboardQuery.isFetching}
+      isOffline={!isOnline}
+      backendUnavailable={backendUnavailable}
+      retrySeconds={retrySeconds}
+      onRetryBackend={() => {
+        void checkBackendReady();
+        void onRefreshAll();
+      }}
+      onPrefetchRoute={handlePrefetchRoute}
+      mobileFab={mobileFab}
     >
       {renderScreen()}
 
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        onNavigate={navigate}
-        bookings={bookings}
-        users={users}
-        providers={providers}
-        services={services}
-        products={products}
-        tickets={tickets}
-      />
+      {paletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={paletteOpen}
+            onClose={() => setPaletteOpen(false)}
+            onNavigate={navigate}
+            bookings={bookings}
+            users={users}
+            providers={providers}
+            services={services}
+            products={products}
+            tickets={tickets}
+          />
+        </Suspense>
+      )}
     </AdminShell>
+  );
+}
+
+export function AdminWorkspace(props: AdminWorkspaceProps) {
+  const queryClient = useMemo(() => createAdminQueryClient(), []);
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AdminWorkspaceInner {...props} />
+    </QueryClientProvider>
   );
 }

@@ -31,6 +31,10 @@ const serviceSchema = new mongoose.Schema({
     type: String,
     default: ""
   },
+  imagePublicId: {
+    type: String,
+    default: ""
+  },
   // Estimated duration shown to customer.
   etaMinutes: {
     type: Number,
@@ -40,7 +44,18 @@ const serviceSchema = new mongoose.Schema({
   isActive: {
     type: Boolean,
     default: true
+  },
+  isDeleted: {
+    type: Boolean,
+    default: false
+  },
+  deletedAt: {
+    type: Date,
+    default: null
   }
 }, { timestamps: true });
+
+serviceSchema.index({ isDeleted: 1, isActive: 1, category: 1, name: 1 });
+serviceSchema.index({ isDeleted: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Service", serviceSchema);

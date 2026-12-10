@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icons";
+import { GearLoader } from "../../components/loading";
 import { ConfirmDialog } from "../../components/ui";
 import { createSupportAccount, updateUserBlockStatus } from "../../services/api";
 import type { AuthUser, BookingItem, TicketItem } from "../../types";
 import { AdminPageHeader } from "../components/AdminShell";
 import { Drawer } from "../components/Drawer";
+import { AdminEmptyCard } from "../components/ErrorBoundary";
+import { SearchField, TextInput } from "../components/FormControls";
 import type { AdminNavParams, AdminRoute } from "../types";
 import { copyTextToClipboard, formatINRFull } from "../utils/format";
 
@@ -167,19 +170,15 @@ export function CustomersScreen({
 
       <section className="adm-toolbar-card">
         <div className="adm-toolbar-filters">
-          <div className="adm-search-box">
-            <Icon name="search" size={15} />
-            <input
-              type="search"
-              aria-label="Search customers"
-              placeholder="Search name, phone, email..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(0);
-              }}
-            />
-          </div>
+          <SearchField
+            value={search}
+            onChange={(val) => {
+              setSearch(val);
+              setPage(0);
+            }}
+            placeholder="Search name, phone, email..."
+            ariaLabel="Search customers"
+          />
         </div>
 
         <div className="adm-status-chips">
@@ -206,9 +205,15 @@ export function CustomersScreen({
       </section>
 
       {pagedRows.length === 0 ? (
-        <section className="adm-panel-card">
-          <div className="adm-panel-empty">No matching accounts found.</div>
-        </section>
+        <AdminEmptyCard
+          title="No matching accounts"
+          description="Try adjusting your customer filter or search query."
+          ctaLabel="Show all customers"
+          onCta={() => {
+            setRoleFilter("customers");
+            setSearch("");
+          }}
+        />
       ) : (
         <section className="adm-table-card">
           <div className="adm-table-scroll">
@@ -242,7 +247,7 @@ export function CustomersScreen({
                       </td>
                       <td>
                         <div className="adm-cell-main">
-                          <span className="adm-mono">{u.phone || "—"}</span>
+                          <span className="tnum">{u.phone || "—"}</span>
                           <small>{u.email}</small>
                         </div>
                       </td>
@@ -356,7 +361,7 @@ export function CustomersScreen({
                 <div className="adm-kv-row">
                   <span>Phone</span>
                   <div className="adm-copy-row">
-                    <span className="adm-mono tnum">
+                    <span className="tnum">
                       {selectedCustomer.phone || "—"}
                     </span>
                     {selectedCustomer.phone && (
@@ -377,7 +382,7 @@ export function CustomersScreen({
                 </div>
                 <div className="adm-kv-row">
                   <span>Email</span>
-                  <span className="adm-mono">{selectedCustomer.email}</span>
+                  <span>{selectedCustomer.email}</span>
                 </div>
               </div>
             </div>
@@ -573,7 +578,7 @@ export function StaffScreen({ users, onRefresh, onNotify }: StaffScreenProps) {
                     <td>
                       <b>{st.name}</b>
                     </td>
-                    <td className="adm-mono">{st.phone || "—"}</td>
+                    <td className="tnum">{st.phone || "—"}</td>
                     <td>{st.email}</td>
                     <td>
                       <span className="adm-chip-subtle">
@@ -610,6 +615,7 @@ export function StaffScreen({ users, onRefresh, onNotify }: StaffScreenProps) {
 
       <Drawer
         open={drawerOpen}
+        dirty={Boolean(name || phone || email || password)}
         onClose={() => setDrawerOpen(false)}
         title="Add support agent"
         subtitle="Creates a staff account with access to dispatch and customer inbox"
@@ -628,48 +634,55 @@ export function StaffScreen({ users, onRefresh, onNotify }: StaffScreenProps) {
               className="adm-primary-btn"
               disabled={busy}
             >
-              {busy ? "Creating..." : "Create support agent"}
+              {busy ? (
+                <>
+                  <GearLoader size="sm" />
+                  <span>Creating...</span>
+                </>
+              ) : (
+                "Create support agent"
+              )}
             </button>
           </>
         }
       >
         <form id="adm-staff-form" className="adm-form-stack" onSubmit={handleCreateSupport}>
-          <label className="adm-field">
-            <span>Agent name *</span>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          <label className="adm-field">
-            <span>Phone number *</span>
-            <input
-              type="tel"
-              required
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
-          </label>
-          <label className="adm-field">
-            <span>Work email (optional)</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
-          <label className="adm-field">
-            <span>Initial password *</span>
-            <input
-              type="password"
-              required
-              minLength={5}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
+          <TextInput
+            label="Agent name"
+            required
+            autoComplete="name"
+            placeholder="Full name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <TextInput
+            label="Phone number"
+            required
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="+91 9876543210"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+          <TextInput
+            label="Work email (optional)"
+            type="email"
+            autoComplete="email"
+            placeholder="agent@servigo.in"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <TextInput
+            label="Initial password"
+            required
+            type="password"
+            minLength={5}
+            autoComplete="new-password"
+            placeholder="Minimum 5 characters"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
         </form>
       </Drawer>
 

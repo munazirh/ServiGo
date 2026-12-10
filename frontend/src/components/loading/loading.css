@@ -1,0 +1,249 @@
+/* Shared ServiGo Loading System — Zero !important */
+
+.sg-loader-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--ink);
+}
+
+.sg-loader-wrap.is-inline {
+  flex-direction: row;
+  gap: 6px;
+}
+
+.sg-gear-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sg-gear-box.sz-lg {
+  padding: 12px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(217, 241, 77, 0.22) 0%, rgba(10, 108, 91, 0.06) 65%, transparent 72%);
+}
+
+.sg-gear-cw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sgGearCw 2.6s linear infinite;
+}
+
+.sg-gear-ccw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sgGearCcw 1.95s linear infinite;
+}
+
+.sg-loader-label {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sg-boot-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: rgba(247, 250, 248, 0.92);
+  backdrop-filter: blur(8px);
+}
+
+.sg-boot-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: var(--fs-20);
+  font-weight: 800;
+  color: var(--brand-dark);
+}
+
+.sg-top-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 80;
+  overflow: hidden;
+  background: rgba(10, 108, 91, 0.14);
+}
+
+.sg-top-progress-bar {
+  width: 42%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--brand), var(--lime), var(--brand));
+  animation: sgProgressSlide 1.2s ease-in-out infinite;
+}
+
+.sg-updating-pill {
+  position: fixed;
+  top: 10px;
+  right: 16px;
+  z-index: 81;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 9999px;
+  background: var(--brand-dark);
+  color: var(--lime);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Skeletons */
+.sg-skel {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--slate-200);
+}
+
+.sg-skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  animation: sgShimmer 1.4s ease-in-out infinite;
+}
+
+.sg-skel-hero {
+  height: 340px;
+  border-radius: var(--radius-xl);
+}
+
+.sg-skel-kpi {
+  height: 132px;
+  border-radius: var(--radius-lg);
+}
+
+.sg-skel-panel {
+  height: 280px;
+  border-radius: var(--radius-xl);
+}
+
+.sg-skel-row {
+  height: 56px;
+  border-radius: var(--radius-sm);
+}
+
+.sg-skel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+/* LazyImage */
+.sg-lazy-box {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  background: var(--slate-100);
+}
+
+.sg-lazy-box.ar-4-3 {
+  aspect-ratio: 4 / 3;
+}
+
+.sg-lazy-box.ar-1-1 {
+  aspect-ratio: 1 / 1;
+}
+
+.sg-lazy-box.ar-16-9 {
+  aspect-ratio: 16 / 9;
+}
+
+.sg-lazy-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+
+.sg-lazy-box.is-loaded .sg-lazy-img {
+  opacity: 1;
+}
+
+.sg-lazy-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  background: var(--soft-green);
+}
+
+@keyframes sgGearCw {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sgGearCcw {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes sgShimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes sgProgressSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+@keyframes sgPulse {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sg-gear-cw,
+  .sg-gear-ccw {
+    animation: sgPulse 1.6s ease-in-out infinite;
+  }
+  .sg-skel::after,
+  .sg-top-progress-bar {
+    animation: none;
+  }
+}

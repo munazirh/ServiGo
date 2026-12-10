@@ -312,6 +312,7 @@ export function createProduct(input: {
   stock: number;
   description?: string;
   images?: string[];
+  imagePublicId?: string;
   isFeatured?: boolean;
 }) {
   return apiRequest<{ message: string; product: ProductItem }>("/products/add", {
@@ -330,6 +331,7 @@ export function updateProduct(
     stock: number;
     description: string;
     images: string[];
+    imagePublicId: string;
     isFeatured: boolean;
   }>
 ) {
@@ -527,6 +529,7 @@ export function createAdminService(input: {
   price: number;
   etaMinutes?: number;
   image?: string;
+  imagePublicId?: string;
 }) {
   return apiRequest<ServiceItem>("/admin/services", {
     method: "POST",
@@ -544,6 +547,7 @@ export function updateAdminService(
     price: number;
     etaMinutes: number;
     image: string;
+    imagePublicId: string;
   }>
 ) {
   return apiRequest<ServiceItem>(`/admin/services/${serviceId}`, {

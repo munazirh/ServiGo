@@ -1,0 +1,584 @@
+const Booking = require("../models/Booking");
+const Customer = require("../models/customer");
+const Service = require("../models/Service");
+const Product = require("../models/product");
+const Ticket = require("../models/Ticket");
+const {
+  IST_OFFSET_MS,
+  resolveIstRange,
+  computePreviousRange,
+  getTodayIstDateString,
+} = require("../utils/sanitize");
+
+const dashboardCache = new Map();
+
+function getCacheTtlMs() {
+  return Number(process.env.ADMIN_DASHBOARD_CACHE_TTL_MS ?? 45000);
+}
+
+function clearDashboardCache() {
+  dashboardCache.clear();
+}
+
+function pctDelta(curr, prev) {
+  if (!prev) {
+    if (!curr) return 0;
+    return 100;
+  }
+  return Math.round(((curr - prev) / Math.abs(prev)) * 100);
+}
+
+function buildDateBuckets(start, end) {
+  const days = Math.max(1, Math.ceil((end.getTime() - start.getTime() + 1) / 86_400_000));
+  const useWeekly = days > 45;
+  const stepMs = useWeekly ? 7 * 86_400_000 : 86_400_000;
+  const buckets = [];
+  for (let t = start.getTime(); t <= end.getTime(); t += stepMs) {
+    const ist = new Date(t + IST_OFFSET_MS);
+    buckets.push({
+      key: ist.toISOString().slice(0, 10),
+      startMs: t,
+      endMs: Math.min(end.getTime(), t + stepMs - 1),
+    });
+  }
+  return { buckets, useWeekly };
+}
+
+async function aggregateBookingWindow(start, end) {
+  const [facetRes] = await Booking.aggregate([
+    { $match: { createdAt: { $gte: start, $lte: end } } },
+    {
+      $facet: {
+        totals: [
+          {
+            $group: {
+              _id: null,
+              totalBookings: { $sum: 1 },
+              completedBookings: {
+                $sum: { $cond: [{ $eq: ["$status", "completed"] }, 1, 0] },
+              },
+              assignedBookings: {
+                $sum: { $cond: [{ $eq: ["$status", "assigned"] }, 1, 0] },
+              },
+              pendingBookings: {
+                $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] },
+              },
+              cancelledBookings: {
+                $sum: { $cond: [{ $eq: ["$status", "cancelled"] }, 1, 0] },
+              },
+              grossRevenue: {
+                $sum: { $cond: [{ $ne: ["$status", "cancelled"] }, "$price", 0] },
+              },
+              paidRevenue: {
+                $sum: {
+                  $cond: [
+                    { $and: [{ $ne: ["$status", "cancelled"] }, { $eq: ["$paymentStatus", "paid"] }] },
+                    "$price",
+                    0,
+                  ],
+                },
+              },
+              pendingPaymentRevenue: {
+                $sum: {
+                  $cond: [
+                    { $and: [{ $ne: ["$status", "cancelled"] }, { $eq: ["$paymentStatus", "pending"] }] },
+                    "$price",
+                    0,
+                  ],
+                },
+              },
+              ratedCount: {
+                $sum: { $cond: [{ $gt: ["$rating", 0] }, 1, 0] },
+              },
+              ratingSum: {
+                $sum: { $cond: [{ $gt: ["$rating", 0] }, "$rating", 0] },
+              },
+            },
+          },
+        ],
+        dailySeries: [
+          {
+            $group: {
+              _id: {
+                $dateToString: {
+                  format: "%Y-%m-%d",
+                  date: "$createdAt",
+                  timezone: "Asia/Kolkata",
+                },
+              },
+              bookings: { $sum: 1 },
+              completed: { $sum: { $cond: [{ $eq: ["$status", "completed"] }, 1, 0] } },
+              assigned: { $sum: { $cond: [{ $eq: ["$status", "assigned"] }, 1, 0] } },
+              pending: { $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] } },
+              cancelled: { $sum: { $cond: [{ $eq: ["$status", "cancelled"] }, 1, 0] } },
+              revenue: { $sum: { $cond: [{ $ne: ["$status", "cancelled"] }, "$price", 0] } },
+            },
+          },
+          { $sort: { _id: 1 } },
+        ],
+        categories: [
+          { $match: { status: { $ne: "cancelled" } } },
+          {
+            $group: {
+              _id: "$category",
+              revenue: { $sum: "$price" },
+              bookings: { $sum: 1 },
+            },
+          },
+          { $sort: { revenue: -1 } },
+          { $limit: 8 },
+        ],
+        paymentModes: [
+          { $match: { status: { $ne: "cancelled" } } },
+          {
+            $group: {
+              _id: "$paymentMethod",
+              count: { $sum: 1 },
+              revenue: { $sum: "$price" },
+            },
+          },
+        ],
+        heatmap: [
+          {
+            $project: {
+              dow: { $dayOfWeek: { date: "$createdAt", timezone: "Asia/Kolkata" } },
+              hour: { $hour: { date: "$createdAt", timezone: "Asia/Kolkata" } },
+            },
+          },
+          {
+            $group: {
+              _id: { dow: "$dow", hour: "$hour" },
+              count: { $sum: 1 },
+            },
+          },
+        ],
+      },
+    },
+  ]).option({ maxTimeMS: 5000 });
+
+  const t = facetRes?.totals?.[0] || {
+    totalBookings: 0,
+    completedBookings: 0,
+    assignedBookings: 0,
+    pendingBookings: 0,
+    cancelledBookings: 0,
+    grossRevenue: 0,
+    paidRevenue: 0,
+    pendingPaymentRevenue: 0,
+    ratedCount: 0,
+    ratingSum: 0,
+  };
+
+  return {
+    totals: t,
+    dailySeries: facetRes?.dailySeries || [],
+    categories: facetRes?.categories || [],
+    paymentModes: facetRes?.paymentModes || [],
+    heatmap: facetRes?.heatmap || [],
+  };
+}
+
+async function buildDashboardPayload({ from, to, compare = true }) {
+  const ttl = getCacheTtlMs();
+  const cacheKey = `${from || ""}|${to || ""}|${Boolean(compare)}`;
+  if (ttl > 0) {
+    const cached = dashboardCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < ttl) {
+      return cached.data;
+    }
+  }
+
+  const { currentStart, currentEnd } = resolveIstRange({ from, to, days: 30 });
+  const { prevStart, prevEnd } = computePreviousRange(currentStart, currentEnd);
+  const todayIst = getTodayIstDateString();
+
+  const [
+    currAgg,
+    prevAgg,
+    newCustomersCurr,
+    newCustomersPrev,
+    totalCustomers,
+    totalServices,
+    approvedTechnicians,
+    pendingProviders,
+    totalTechnicians,
+    pendingBookingsAll,
+    activeTickets,
+    lowStockProducts,
+    unassignedToday,
+    techRoster,
+    todayTechJobs,
+  ] = await Promise.all([
+    aggregateBookingWindow(currentStart, currentEnd),
+    compare ? aggregateBookingWindow(prevStart, prevEnd) : Promise.resolve(null),
+    Customer.countDocuments({
+      role: { $in: ["customer", "user"] },
+      createdAt: { $gte: currentStart, $lte: currentEnd },
+    }),
+    compare
+      ? Customer.countDocuments({
+          role: { $in: ["customer", "user"] },
+          createdAt: { $gte: prevStart, $lte: prevEnd },
+        })
+      : Promise.resolve(0),
+    Customer.countDocuments({ role: { $in: ["customer", "user"] } }),
+    Service.countDocuments({ isDeleted: { $ne: true }, isActive: true }),
+    Customer.countDocuments({ role: "technician", isApproved: true, isBlocked: false }),
+    Customer.countDocuments({ role: "technician", isApproved: false }),
+    Customer.countDocuments({ role: "technician" }),
+    Booking.countDocuments({ status: "pending" }),
+    Ticket.countDocuments({ status: { $in: ["open", "in_progress"] } }),
+    Product.countDocuments({ isDeleted: { $ne: true }, stock: { $lte: 5 } }),
+    Booking.find({ status: "pending" })
+      .select("serviceName category location date time price createdAt")
+      .sort({ createdAt: -1 })
+      .limit(8)
+      .lean(),
+    Customer.find({ role: "technician", isApproved: true, isBlocked: false })
+      .select("name technicianProfile.city technicianProfile.availability")
+      .limit(25)
+      .lean(),
+    Booking.aggregate([
+      {
+        $match: {
+          technician: { $ne: null },
+          status: { $in: ["assigned", "completed"] },
+          $or: [{ date: todayIst }, { status: "assigned" }],
+        },
+      },
+      { $group: { _id: "$technician", jobs: { $sum: 1 } } },
+    ]).option({ maxTimeMS: 5000 }),
+  ]);
+
+  const ct = currAgg.totals;
+  const pt = prevAgg?.totals || {
+    totalBookings: 0,
+    completedBookings: 0,
+    grossRevenue: 0,
+  };
+
+  const nonCancelCurr = Math.max(0, ct.totalBookings - ct.cancelledBookings);
+  const nonCancelPrev = Math.max(0, pt.totalBookings - pt.cancelledBookings);
+  const aovCurr = nonCancelCurr > 0 ? Math.round(ct.grossRevenue / nonCancelCurr) : 0;
+  const aovPrev = nonCancelPrev > 0 ? Math.round(pt.grossRevenue / nonCancelPrev) : 0;
+
+  const compRateCurr = ct.totalBookings > 0 ? Math.round((ct.completedBookings / ct.totalBookings) * 100) : 0;
+  const compRatePrev = pt.totalBookings > 0 ? Math.round((pt.completedBookings / pt.totalBookings) * 100) : 0;
+
+  // Map daily series into aligned time-series points
+  const currDayMap = new Map(currAgg.dailySeries.map((d) => [d._id, d]));
+  const prevDayMap = new Map((prevAgg?.dailySeries || []).map((d) => [d._id, d]));
+  const { buckets } = buildDateBuckets(currentStart, currentEnd);
+  const offsetDays = Math.max(1, Math.round((currentStart.getTime() - prevStart.getTime()) / 86_400_000));
+
+  const timeSeries = buckets.map((b) => {
+    const startIst = new Date(b.startMs + IST_OFFSET_MS);
+    let rev = 0;
+    let bks = 0;
+    let prevRev = 0;
+    let prevBks = 0;
+
+    for (let t = b.startMs; t <= b.endMs; t += 86_400_000) {
+      const k = new Date(t + IST_OFFSET_MS).toISOString().slice(0, 10);
+      const hit = currDayMap.get(k);
+      if (hit) {
+        rev += hit.revenue;
+        bks += hit.bookings;
+      }
+      if (compare) {
+        const pk = new Date(t - offsetDays * 86_400_000 + IST_OFFSET_MS).toISOString().slice(0, 10);
+        const phit = prevDayMap.get(pk);
+        if (phit) {
+          prevRev += phit.revenue;
+          prevBks += phit.bookings;
+        }
+      }
+    }
+    return {
+      date: startIst.toISOString().slice(0, 10),
+      revenue: rev,
+      bookings: bks,
+      prevRevenue: prevRev,
+      prevBookings: prevBks,
+    };
+  });
+
+  const catRevSum = currAgg.categories.reduce((s, c) => s + (c.revenue || 0), 0);
+  const topCategories = currAgg.categories.map((c) => ({
+    category: c._id || "general",
+    revenue: c.revenue || 0,
+    bookings: c.bookings || 0,
+    sharePct: catRevSum > 0 ? Math.round((c.revenue / catRevSum) * 100) : 0,
+  }));
+
+  const workloadMap = new Map(todayTechJobs.map((j) => [String(j._id), j.jobs]));
+  const technicianWorkload = techRoster
+    .map((tech) => {
+      const avVals = Object.values(tech.technicianProfile?.availability || {});
+      return {
+        id: String(tech._id),
+        name: tech.name,
+        city: tech.technicianProfile?.city || "",
+        jobs: workloadMap.get(String(tech._id)) || 0,
+        available: avVals.length === 0 || avVals.some(Boolean),
+      };
+    })
+    .sort((a, b) => b.jobs - a.jobs)
+    .slice(0, 10);
+
+  const payload = {
+    range: {
+      from: currentStart.toISOString(),
+      to: currentEnd.toISOString(),
+      timezone: "Asia/Kolkata",
+      compare: Boolean(compare),
+    },
+    totals: {
+      bookings: ct.totalBookings,
+      revenue: ct.grossRevenue,
+      paidRevenue: ct.paidRevenue,
+      pendingRevenue: ct.pendingPaymentRevenue,
+      completed: ct.completedBookings,
+      assigned: ct.assignedBookings,
+      pending: ct.pendingBookings,
+      cancelled: ct.cancelledBookings,
+      completionRate: compRateCurr,
+      avgOrderValue: aovCurr,
+      newCustomers: newCustomersCurr,
+      totalCustomers,
+      activeServices: totalServices,
+      approvedTechnicians,
+      totalTechnicians,
+    },
+    previous: compare
+      ? {
+          bookings: pt.totalBookings,
+          revenue: pt.grossRevenue,
+          completed: pt.completedBookings,
+          completionRate: compRatePrev,
+          avgOrderValue: aovPrev,
+          newCustomers: newCustomersPrev,
+        }
+      : null,
+    deltas: compare
+      ? {
+          bookingsPct: pctDelta(ct.totalBookings, pt.totalBookings),
+          revenuePct: pctDelta(ct.grossRevenue, pt.grossRevenue),
+          completionRatePct: pctDelta(compRateCurr, compRatePrev),
+          aovPct: pctDelta(aovCurr, aovPrev),
+          newCustomersPct: pctDelta(newCustomersCurr, newCustomersPrev),
+        }
+      : null,
+    timeSeries,
+    statusBreakdown: {
+      pending: ct.pendingBookings,
+      assigned: ct.assignedBookings,
+      completed: ct.completedBookings,
+      cancelled: ct.cancelledBookings,
+    },
+    funnel: {
+      placed: ct.totalBookings,
+      assigned: ct.assignedBookings + ct.completedBookings,
+      completed: ct.completedBookings,
+      cancelled: ct.cancelledBookings,
+    },
+    topCategories,
+    paymentSplit: currAgg.paymentModes.map((m) => ({
+      method: m._id || "upi",
+      count: m.count,
+      revenue: m.revenue,
+    })),
+    needsAttention: {
+      pendingBookings: pendingBookingsAll,
+      pendingProviders,
+      activeTickets,
+      lowStockProducts,
+    },
+    unassignedToday,
+    technicianWorkload,
+    demandHeatmap: currAgg.heatmap.map((h) => ({
+      dayOfWeek: h._id.dow,
+      hour: h._id.hour,
+      count: h.count,
+    })),
+  };
+
+  if (ttl > 0) {
+    dashboardCache.set(cacheKey, { ts: Date.now(), data: payload });
+  }
+  return payload;
+}
+
+async function buildReportPayload(type, { from, to, compare = true }) {
+  const { currentStart, currentEnd } = resolveIstRange({ from, to, days: 30 });
+  const matchWindow = { createdAt: { $gte: currentStart, $lte: currentEnd } };
+
+  if (type === "revenue") {
+    const dash = await buildDashboardPayload({ from, to, compare });
+    const topServices = await Booking.aggregate([
+      { $match: { ...matchWindow, status: { $ne: "cancelled" } } },
+      {
+        $group: {
+          _id: "$serviceName",
+          orders: { $sum: 1 },
+          revenue: { $sum: "$price" },
+        },
+      },
+      { $sort: { revenue: -1 } },
+      { $limit: 10 },
+    ]).option({ maxTimeMS: 5000 });
+
+    return {
+      type,
+      range: dash.range,
+      summary: {
+        grossRevenue: dash.totals.revenue,
+        paidRevenue: dash.totals.paidRevenue,
+        pendingRevenue: dash.totals.pendingRevenue,
+        avgOrderValue: dash.totals.avgOrderValue,
+      },
+      series: dash.timeSeries,
+      byCategory: dash.topCategories,
+      paymentSplit: dash.paymentSplit,
+      topServices: topServices.map((s) => ({
+        name: s._id,
+        orders: s.orders,
+        revenue: s.revenue,
+      })),
+    };
+  }
+
+  if (type === "bookings") {
+    const [agg, busiestAreas] = await Promise.all([
+      aggregateBookingWindow(currentStart, currentEnd),
+      Booking.aggregate([
+        { $match: matchWindow },
+        {
+          $group: {
+            _id: {
+              $cond: [
+                { $gt: [{ $strLenCP: { $ifNull: ["$address.city", ""] } }, 0] },
+                "$address.city",
+                "$location",
+              ],
+            },
+            orders: { $sum: 1 },
+            revenue: { $sum: { $cond: [{ $ne: ["$status", "cancelled"] }, "$price", 0] } },
+          },
+        },
+        { $sort: { orders: -1 } },
+        { $limit: 10 },
+      ]).option({ maxTimeMS: 5000 }),
+    ]);
+
+    return {
+      type,
+      range: { from: currentStart.toISOString(), to: currentEnd.toISOString(), timezone: "Asia/Kolkata" },
+      summary: agg.totals,
+      dailyStatusSeries: agg.dailySeries.map((d) => ({
+        date: d._id,
+        completed: d.completed,
+        assigned: d.assigned,
+        pending: d.pending,
+        cancelled: d.cancelled,
+        cancellationPct: d.bookings > 0 ? Math.round((d.cancelled / d.bookings) * 100) : 0,
+      })),
+      busiestAreas: busiestAreas.map((a) => ({
+        area: a._id || "Unknown",
+        orders: a.orders,
+        revenue: a.revenue,
+      })),
+    };
+  }
+
+  if (type === "quality") {
+    const [agg, ticketStats] = await Promise.all([
+      aggregateBookingWindow(currentStart, currentEnd),
+      Ticket.aggregate([
+        { $match: matchWindow },
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]).option({ maxTimeMS: 5000 }),
+    ]);
+
+    const avgRating =
+      agg.totals.ratedCount > 0
+        ? Number((agg.totals.ratingSum / agg.totals.ratedCount).toFixed(2))
+        : null;
+
+    return {
+      type,
+      range: { from: currentStart.toISOString(), to: currentEnd.toISOString(), timezone: "Asia/Kolkata" },
+      summary: {
+        completionRate:
+          agg.totals.totalBookings > 0
+            ? Math.round((agg.totals.completedBookings / agg.totals.totalBookings) * 100)
+            : 0,
+        avgRating,
+        ratedCount: agg.totals.ratedCount,
+      },
+      completionSeries: agg.dailySeries.map((d) => ({
+        date: d._id,
+        completionPct: d.bookings > 0 ? Math.round((d.completed / d.bookings) * 100) : 0,
+      })),
+      ticketsByStatus: ticketStats.map((t) => ({ status: t._id, count: t.count })),
+    };
+  }
+
+  // technicians
+  const [techs, techAgg] = await Promise.all([
+    Customer.find({ role: "technician" })
+      .select("name technicianProfile.city isApproved isBlocked")
+      .limit(100)
+      .lean(),
+    Booking.aggregate([
+      { $match: { ...matchWindow, technician: { $ne: null } } },
+      {
+        $group: {
+          _id: "$technician",
+          totalJobs: { $sum: 1 },
+          completedJobs: { $sum: { $cond: [{ $eq: ["$status", "completed"] }, 1, 0] } },
+          earnings: { $sum: { $cond: [{ $eq: ["$status", "completed"] }, "$price", 0] } },
+          ratingSum: { $sum: { $cond: [{ $gt: ["$rating", 0] }, "$rating", 0] } },
+          ratedCount: { $sum: { $cond: [{ $gt: ["$rating", 0] }, 1, 0] } },
+        },
+      },
+    ]).option({ maxTimeMS: 5000 }),
+  ]);
+
+  const byId = new Map(techAgg.map((t) => [String(t._id), t]));
+  const leaderboard = techs
+    .map((tech) => {
+      const s = byId.get(String(tech._id)) || {
+        totalJobs: 0,
+        completedJobs: 0,
+        earnings: 0,
+        ratingSum: 0,
+        ratedCount: 0,
+      };
+      return {
+        id: String(tech._id),
+        name: tech.name,
+        city: tech.technicianProfile?.city || "",
+        isApproved: tech.isApproved,
+        isBlocked: tech.isBlocked,
+        totalJobs: s.totalJobs,
+        completedJobs: s.completedJobs,
+        completionPct: s.totalJobs > 0 ? Math.round((s.completedJobs / s.totalJobs) * 100) : 0,
+        avgRating: s.ratedCount > 0 ? Number((s.ratingSum / s.ratedCount).toFixed(1)) : null,
+        earnings: s.earnings,
+      };
+    })
+    .sort((a, b) => b.earnings - a.earnings || b.completedJobs - a.completedJobs);
+
+  return {
+    type: "technicians",
+    range: { from: currentStart.toISOString(), to: currentEnd.toISOString(), timezone: "Asia/Kolkata" },
+    leaderboard,
+  };
+}
+
+module.exports = {
+  buildDashboardPayload,
+  buildReportPayload,
+  clearDashboardCache,
+};
