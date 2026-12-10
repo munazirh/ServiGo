@@ -1,110 +1,81 @@
 require("dotenv").config();
 
-const express = require("express");
-const mongoose = require("mongoose");
-const cors = require("cors");
-const helmet = require("helmet");
-const path = require("path");
+const { validateEnv } = require("./config/env");
+const { logger } = require("./config/logger");
+const { connectDatabase, closeDatabase } = require("./config/db");
+const { createApp } = require("./app");
 
-const app = express();
+let server = null;
+let isShuttingDown = false;
 
-// Trust Render/Vercel reverse proxy so req.protocol reflects HTTPS
-app.set("trust proxy", 1);
+async function shutdown(reason, exitCode = 0) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
 
-const defaultAllowedOrigins = [
-  "https://servigo.me",
-  "https://www.servigo.me",
-  "http://localhost:3000",
-  "http://localhost:5173",
-  "http://127.0.0.1:3000",
-  "http://127.0.0.1:5173",
-];
+  logger.info({ reason, exitCode }, "Initiating graceful backend shutdown");
 
-const extraOrigins = (process.env.CORS_ORIGINS || "")
-  .split(",")
-  .map((s) => s.trim())
-  .filter(Boolean);
+  const forceTimer = setTimeout(() => {
+    logger.error("Forced exit after shutdown timeout");
+    process.exit(exitCode || 1);
+  }, 10000);
+  forceTimer.unref();
 
-const allowedOrigins = new Set([...defaultAllowedOrigins, ...extraOrigins]);
+  try {
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+      logger.info("HTTP server closed");
+    }
+    await closeDatabase();
+    logger.info("MongoDB connection closed");
+  } catch (err) {
+    logger.error({ err: err?.message }, "Error during graceful shutdown");
+    exitCode = 1;
+  } finally {
+    clearTimeout(forceTimer);
+    if (typeof logger.flush === "function") {
+      logger.flush();
+    }
+    process.exit(exitCode);
+  }
+}
 
-// ================= MIDDLEWARE =================
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin) return callback(null, true);
-      if (
-        allowedOrigins.has(origin) ||
-        /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)
-      ) {
-        return callback(null, true);
-      }
-      return callback(null, false);
-    },
-    methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-    maxAge: 86400,
-    optionsSuccessStatus: 204,
-  })
-);
+process.on("unhandledRejection", (reason) => {
+  logger.fatal(
+    { err: reason instanceof Error ? reason.message : String(reason) },
+    "Unhandled promise rejection — shutting down"
+  );
+  void shutdown("unhandledRejection", 1);
+});
 
-app.use(express.json());
-app.use(
-  helmet({
-    crossOriginResourcePolicy: { policy: "cross-origin" },
-  })
-);
+process.on("uncaughtException", (err) => {
+  logger.fatal(
+    { err: err?.message, stack: err?.stack },
+    "Uncaught exception — shutting down"
+  );
+  void shutdown("uncaughtException", 1);
+});
 
-// Serve uploaded files statically
-app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+process.on("SIGTERM", () => void shutdown("SIGTERM", 0));
+process.on("SIGINT", () => void shutdown("SIGINT", 0));
 
-// ================= DATABASE CONNECTION =================
-mongoose
-  .connect(process.env.MONGO_URI)
-  .then(() => console.log("✅ MongoDB Connected"))
-  .catch((err) => {
-    console.error("❌ MongoDB connection error:", err);
-    process.exit(1);
+async function start() {
+  const cfg = validateEnv(process.env);
+  await connectDatabase(cfg.MONGO_URI);
+
+  const app = createApp();
+  server = app.listen(cfg.PORT, () => {
+    logger.info({ port: cfg.PORT, env: cfg.NODE_ENV }, "ServiGo backend listening");
   });
 
-// ================= ROUTES =================
-const customerRoutes = require("./routes/customerRoutes");
-const serviceRoutes = require("./routes/serviceRoutes");
-const bookingRoutes = require("./routes/bookingRoutes");
-const productRoutes = require("./routes/productRoutes");
-const authRoutes = require("./routes/authRoutes");
-const adminRoutes = require("./routes/adminRoutes");
-const technicianRoutes = require("./routes/technicianRoutes");
-const notificationRoutes = require("./routes/notificationRoutes");
-const ticketRoutes = require("./routes/ticketRoutes");
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
+}
 
-app.get("/api/health", (req, res) => {
-  res.json({ status: "ok", uptime: Math.round(process.uptime()) });
-});
+if (require.main === module) {
+  start().catch((err) => {
+    logger.fatal({ err: err?.message }, "Backend startup failed");
+    process.exit(1);
+  });
+}
 
-app.use("/api", customerRoutes);
-app.use("/api", serviceRoutes);
-app.use("/api", bookingRoutes);
-app.use("/api/products", productRoutes);
-app.use("/api/auth", authRoutes);
-app.use("/api/admin", adminRoutes);
-app.use("/api", notificationRoutes);
-app.use("/api", ticketRoutes);
-app.use("/api", technicianRoutes);
-
-// ================= DEFAULT ROUTE =================
-app.get("/", (req, res) => {
-  res.send("🚀 Server is running...");
-});
-
-// ================= GLOBAL ERROR HANDLER =================
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({ message: "Something went wrong!" });
-});
-
-// ================= SERVER START =================
-const PORT = process.env.PORT || 5000;
-
-app.listen(PORT, () => {
-  console.log(`🔥 Server running on port ${PORT}`);
-});
+module.exports = { start, shutdown };
