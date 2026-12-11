@@ -1,22 +1,158 @@
 const Notification = require("../models/Notification");
+const Customer = require("../models/customer");
 const http = require("http");
 const https = require("https");
-const { 
-  sendEmail, 
+const { getIO, disconnectUserSockets } = require("../services/socketServer");
+const { logger } = require("../config/logger");
+const {
+  sendEmail,
   getBookingConfirmationEmail,
   getTechnicianAssignedEmail,
   getBookingCompletedEmail,
-  getBookingCancelledEmail 
+  getBookingCancelledEmail,
 } = require("./email");
 
-async function createPortalNotification({ recipientId, title, message, type = "info", meta = {} }) {
-  return Notification.create({
+function buildStandardNotificationPayload(doc) {
+  return {
+    id: String(doc._id),
+    _id: String(doc._id),
+    type: doc.type || "info",
+    title: doc.title,
+    message: doc.message,
+    isRead: Boolean(doc.isRead),
+    entity: doc.entity || { kind: "system", id: "" },
+    deepLink: doc.deepLink || "",
+    meta: doc.meta || {},
+    createdAt: doc.createdAt ? new Date(doc.createdAt).toISOString() : new Date().toISOString(),
+  };
+}
+
+function safeEmit(room, eventName, payload) {
+  try {
+    const io = getIO();
+    if (!io || !room || !eventName) return;
+    io.to(room).emit(eventName, payload);
+  } catch (err) {
+    logger.warn({ room, eventName, err: err?.message }, "Socket emit skipped due to error");
+  }
+}
+
+async function createPortalNotification({
+  recipientId,
+  title,
+  message,
+  type = "info",
+  entity,
+  deepLink = "",
+  meta = {},
+}) {
+  const doc = await Notification.create({
     recipient: recipientId,
     title,
     message,
     type,
-    meta
+    entity: entity || {
+      kind: meta?.bookingId ? "booking" : meta?.ticketId ? "ticket" : "system",
+      id: String(meta?.bookingId || meta?.ticketId || ""),
+    },
+    deepLink,
+    meta,
   });
+
+  safeEmit(`user:${String(recipientId)}`, "notification:new", buildStandardNotificationPayload(doc));
+  return doc;
+}
+
+async function notifyUser({
+  recipientId,
+  title,
+  message,
+  type = "info",
+  entity = { kind: "system", id: "" },
+  deepLink = "",
+  meta = {},
+  socketEvent,
+  socketPayload,
+}) {
+  if (!recipientId) return null;
+  try {
+    const doc = await createPortalNotification({
+      recipientId,
+      title,
+      message,
+      type,
+      entity,
+      deepLink,
+      meta,
+    });
+    if (socketEvent) {
+      safeEmit(`user:${String(recipientId)}`, socketEvent, socketPayload || { entity, meta });
+    }
+    return doc;
+  } catch (err) {
+    logger.warn({ recipientId: String(recipientId), err: err?.message }, "notifyUser failed safely");
+    return null;
+  }
+}
+
+async function notifyRoles({
+  roles = ["admin", "support"],
+  title,
+  message,
+  type = "info",
+  entity = { kind: "system", id: "" },
+  deepLink = "",
+  meta = {},
+  excludeUserId,
+  domainEvent,
+  domainPayload,
+}) {
+  try {
+    const staffUsers = await Customer.find({
+      role: { $in: roles },
+      isBlocked: { $ne: true },
+    })
+      .select("_id role")
+      .lean();
+
+    const targets = staffUsers.filter(
+      (u) => !excludeUserId || String(u._id) !== String(excludeUserId)
+    );
+
+    if (targets.length > 0 && title && message) {
+      const docs = await Notification.insertMany(
+        targets.map((u) => ({
+          recipient: u._id,
+          title,
+          message,
+          type,
+          entity,
+          deepLink,
+          meta,
+        })),
+        { ordered: false }
+      );
+      for (const doc of docs) {
+        safeEmit(
+          `user:${String(doc.recipient)}`,
+          "notification:new",
+          buildStandardNotificationPayload(doc)
+        );
+      }
+    }
+
+    if (domainEvent) {
+      for (const r of roles) {
+        safeEmit(`role:${r}`, domainEvent, domainPayload || { entity, meta });
+      }
+    }
+  } catch (err) {
+    logger.warn({ roles, domainEvent, err: err?.message }, "notifyRoles failed safely");
+  }
+}
+
+function forceLogoutUser(userId, reason) {
+  disconnectUserSockets(userId, reason);
 }
 
 // SMS integration hook:
@@ -166,9 +302,14 @@ async function sendBookingCancelled({ customerEmail, customerName, customerPhone
 
 module.exports = {
   createPortalNotification,
+  notifyUser,
+  notifyRoles,
+  safeEmit,
+  forceLogoutUser,
+  buildStandardNotificationPayload,
   sendSms,
   sendBookingConfirmation,
   sendTechnicianAssigned,
   sendBookingCompleted,
-  sendBookingCancelled
+  sendBookingCancelled,
 };

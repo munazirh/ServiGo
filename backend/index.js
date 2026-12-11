@@ -5,6 +5,7 @@ const { logger } = require("./config/logger");
 const { connectDatabase, closeDatabase } = require("./config/db");
 const { isCloudinaryConfigured } = require("./services/cloudinaryService");
 const { createApp } = require("./app");
+const { initSocketServer, closeSocketServer } = require("./services/socketServer");
 
 let server = null;
 let isShuttingDown = false;
@@ -22,6 +23,7 @@ async function shutdown(reason, exitCode = 0) {
   forceTimer.unref();
 
   try {
+    await closeSocketServer();
     if (server) {
       await new Promise((resolve) => server.close(resolve));
       logger.info("HTTP server closed");
@@ -70,6 +72,7 @@ async function start() {
   server = app.listen(cfg.PORT, () => {
     logger.info({ port: cfg.PORT, env: cfg.NODE_ENV }, "ServiGo backend listening");
   });
+  initSocketServer(server);
 
   server.keepAliveTimeout = 65000;
   server.headersTimeout = 66000;

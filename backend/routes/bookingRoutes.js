@@ -5,7 +5,11 @@ const Service = require("../models/Service");
 const auth = require("../middleware/auth");
 const { AppError, asyncHandler } = require("../middleware/resilience");
 const { validate, objectIdSchema } = require("../middleware/validate");
-const { sendBookingConfirmation } = require("../utils/notify");
+const {
+  sendBookingConfirmation,
+  notifyUser,
+  notifyRoles,
+} = require("../utils/notify");
 const { isValidBookingTransition, getTransitionError } = require("../utils/bookingTransitions");
 const { recordAudit } = require("../utils/audit");
 
@@ -123,6 +127,41 @@ router.post(
       }).catch(() => {});
     }
 
+    // DB-first real-time notifications (customer confirmation + staff ops alert)
+    void Promise.all([
+      notifyUser({
+        recipientId: req.user.id,
+        title: "Booking Confirmed",
+        message: `Your ${service.name} visit is scheduled for ${date} at ${time}.`,
+        type: "booking",
+        entity: { kind: "booking", id: String(booking._id) },
+        deepLink: `#/customer/bookings/${booking._id}`,
+        meta: { bookingId: String(booking._id) },
+        socketEvent: "booking:updated",
+        socketPayload: { booking: populatedBooking },
+      }),
+      notifyRoles({
+        roles: ["admin", "support"],
+        title: "New Booking Placed",
+        message: `${customer?.name || "Customer"} booked ${service.name} (${date} · ${time}).`,
+        type: "booking",
+        entity: { kind: "booking", id: String(booking._id) },
+        deepLink: `#/admin/bookings`,
+        meta: { bookingId: String(booking._id) },
+        excludeUserId: req.user.id,
+        domainEvent: "booking:updated",
+        domainPayload: {
+          bookingId: String(booking._id),
+          status: "pending",
+          serviceName: service.name,
+          category: service.category,
+          date,
+          time,
+          price: service.price,
+        },
+      }),
+    ]);
+
     res.status(201).json(populatedBooking);
   })
 );
@@ -217,6 +256,54 @@ router.patch(
         entityId: booking._id,
         before: { status: booking.status },
         after: { status },
+      });
+    }
+
+    // Targeted real-time notifications
+    const bId = String(updated._id);
+    if (!isStaff && status === "cancelled") {
+      void notifyRoles({
+        roles: ["admin", "support"],
+        title: "Booking Cancelled by Customer",
+        message: `${updated.serviceName} scheduled for ${updated.date} was cancelled.`,
+        type: "booking",
+        entity: { kind: "booking", id: bId },
+        deepLink: "#/admin/bookings",
+        meta: { bookingId: bId },
+        domainEvent: "booking:updated",
+        domainPayload: { bookingId: bId, status: "cancelled" },
+      });
+    } else if (isStaff) {
+      void notifyUser({
+        recipientId: updated.user,
+        title: `Booking ${status === "completed" ? "Completed" : status === "cancelled" ? "Cancelled" : "Updated"}`,
+        message: `Your ${updated.serviceName} booking is now ${status}.`,
+        type: "booking",
+        entity: { kind: "booking", id: bId },
+        deepLink: `#/customer/bookings/${bId}`,
+        meta: { bookingId: bId },
+        socketEvent: "booking:updated",
+        socketPayload: { bookingId: bId, status },
+      });
+      void notifyRoles({
+        roles: ["admin", "support"],
+        excludeUserId: req.user.id,
+        domainEvent: "booking:updated",
+        domainPayload: { bookingId: bId, status },
+      });
+    }
+
+    if (updated.technician) {
+      void notifyUser({
+        recipientId: updated.technician,
+        title: status === "cancelled" ? "Assigned Job Cancelled" : "Job Status Updated",
+        message: `${updated.serviceName} (${updated.date}) was updated to ${status}.`,
+        type: "job",
+        entity: { kind: "booking", id: bId },
+        deepLink: "#/technician/jobs",
+        meta: { bookingId: bId },
+        socketEvent: status === "cancelled" ? "booking:unassigned" : "booking:updated",
+        socketPayload: { bookingId: bId, status, serviceName: updated.serviceName },
       });
     }
 
