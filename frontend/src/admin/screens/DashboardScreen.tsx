@@ -284,59 +284,6 @@ export function DashboardScreen({
     return { currentBookings: curr, prevBookings: prev };
   }, [bookings, windowInfo]);
 
-  // Row 1: Needs Attention counts (always live operational totals)
-  const attentionChips = useMemo(() => {
-    const pendingBookings = bookings.filter((b) => b.status === "pending").length;
-    const pendingProviders = providers.filter((p) => p.isApproved === false).length;
-    const activeTickets = tickets.filter(
-      (t) => t.status === "open" || t.status === "in_progress"
-    ).length;
-    const lowStockProducts = products.filter((p) => (p.stock ?? 0) <= 5).length;
-
-    const items: {
-      id: string;
-      label: string;
-      count: number;
-      tone: "warn" | "amber" | "teal" | "slate";
-      route: AdminRoute;
-      params?: AdminNavParams;
-    }[] = [
-      {
-        id: "pending-bookings",
-        label: "pending bookings",
-        count: pendingBookings,
-        tone: "warn",
-        route: "bookings",
-        params: { status: "pending" },
-      },
-      {
-        id: "pending-providers",
-        label: "pending technicians",
-        count: pendingProviders,
-        tone: "amber",
-        route: "technicians",
-        params: { status: "pending" },
-      },
-      {
-        id: "active-tickets",
-        label: "active tickets",
-        count: activeTickets,
-        tone: "teal",
-        route: "tickets",
-        params: { status: "open" },
-      },
-      {
-        id: "low-stock",
-        label: "low-stock products",
-        count: lowStockProducts,
-        tone: "slate",
-        route: "products",
-        params: { status: "low-stock" },
-      },
-    ];
-    return items.filter((item) => item.count > 0);
-  }, [bookings, providers, tickets, products]);
-
   // Hero timeseries (strictly daily 1-day buckets across entire selected range)
   const heroSeries = useMemo(() => {
     if (serverDashboard?.timeSeries && serverDashboard.timeSeries.length > 0) {
@@ -764,33 +711,7 @@ export function DashboardScreen({
         }
       />
 
-      {/* Row 1: Needs Attention Strip */}
-      <section className="adm-attention-strip" aria-label="Items needing attention">
-        {attentionChips.length === 0 ? (
-          <div className="adm-all-clear">
-            <Icon name="check" size={16} />
-            <span>All clear — no pending dispatch, technician approvals, urgent tickets, or low-stock alerts.</span>
-          </div>
-        ) : (
-          <div className="adm-attention-chips">
-            <span className="adm-attention-label">Needs attention</span>
-            {attentionChips.map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                className={`adm-att-chip tone-${chip.tone}`}
-                onClick={() => onNavigate(chip.route, chip.params)}
-              >
-                <strong className="tnum">{chip.count}</strong>
-                <span>{chip.label}</span>
-                <Icon name="chevron" size={14} />
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Row 2: Dark Forest-Green Hero Card */}
+      {/* Dark Forest-Green Hero Card */}
       <SectionErrorBoundary scope="Performance Pulse chart">
       <ChartCard
         variant="hero"
