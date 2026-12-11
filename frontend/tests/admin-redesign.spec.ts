@@ -274,6 +274,27 @@ test.describe("Admin redesigned workspace comprehensive checks", () => {
 
     await maskPii(page);
     await page.screenshot({ path: `${ARTIFACT_SHOTS_DIR}/fix_topbar_1280.png` });
+    await page.locator(".adm-kpi-grid").screenshot({ path: `${ARTIFACT_SHOTS_DIR}/fix_kpi_row_1280.png` });
+
+    // Assert no KPI sparkline or SVG overflows its enclosing .adm-kpi-card even at narrow 5-col width (1180px)
+    await page.setViewportSize({ width: 1180, height: 860 });
+    await page.waitForTimeout(220);
+    const kpiBounds = await page.evaluate(() => {
+      return Array.from(document.querySelectorAll<HTMLElement>(".adm-kpi-card")).map((card, i) => {
+        const cr = card.getBoundingClientRect();
+        const child = card.querySelector<HTMLElement>(".adm-spark-box, .adm-radial-box, .adm-kpi-pill");
+        const ch = child?.getBoundingClientRect();
+        return {
+          idx: i,
+          cardRight: cr.right,
+          childRight: ch?.right ?? 0,
+        };
+      });
+    });
+    for (const kb of kpiBounds) {
+      expect(kb.childRight, `KPI card ${kb.idx} child exceeds card right edge`).toBeLessThanOrEqual(kb.cardRight + 0.5);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     // Verify zero native <select> elements in Admin DOM and test custom SelectInput popover
     const nativeSelectCount = await page.locator(".adm-shell select").count();

@@ -4,10 +4,9 @@ import {
   AreaChart,
   CartesianGrid,
   Cell,
-  Line,
-  LineChart,
   Pie,
   PieChart,
+  PolarAngleAxis,
   RadialBar,
   RadialBarChart,
   ResponsiveContainer,
@@ -96,6 +95,70 @@ function useCountUpOnce(target: number) {
   }, [target]);
 
   return display;
+}
+
+function deltaFromPct(rawPct: number): {
+  pct: number;
+  direction: "up" | "down" | "flat";
+  label: string;
+} {
+  const rounded = Math.round(rawPct);
+  if (rounded === 0) return { pct: 0, direction: "flat", label: "0% vs prev" };
+  return {
+    pct: Math.abs(rounded),
+    direction: rounded > 0 ? "up" : "down",
+    label: `${rounded > 0 ? "+" : "-"}${Math.abs(rounded)}% vs prev`,
+  };
+}
+
+function MiniSparkline({
+  values,
+  currentTotal,
+  stroke,
+  gradId,
+}: {
+  values: number[];
+  currentTotal: number;
+  stroke: string;
+  gradId: string;
+}) {
+  const hasSeriesSignal = values.some((v) => v > 0);
+  if (!hasSeriesSignal && currentTotal <= 0) {
+    return <div className="adm-spark-empty" aria-hidden="true" />;
+  }
+
+  const normalized =
+    hasSeriesSignal && values.length >= 2
+      ? values
+      : [0, Math.max(1, Math.round(currentTotal * 0.45)), Math.max(1, currentTotal)];
+
+  const chartData = normalized.map((v, idx) => ({ idx, v }));
+
+  return (
+    <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
+      <AreaChart data={chartData} margin={{ top: 4, right: 2, bottom: 4, left: 2 }}>
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="5%" stopColor={stroke} stopOpacity={0.28} />
+            <stop offset="95%" stopColor={stroke} stopOpacity={0.02} />
+          </linearGradient>
+        </defs>
+        <YAxis
+          hide
+          domain={[0, (max: number) => (max > 0 ? Math.ceil(max * 1.15) : 1)]}
+        />
+        <Area
+          type="monotone"
+          dataKey="v"
+          stroke={stroke}
+          strokeWidth={2}
+          fill={`url(#${gradId})`}
+          dot={false}
+          isAnimationActive={false}
+        />
+      </AreaChart>
+    </ResponsiveContainer>
+  );
 }
 
 interface CustomTooltipPayloadItem {
@@ -258,8 +321,27 @@ export function DashboardScreen({
     return items.filter((item) => item.count > 0);
   }, [bookings, providers, tickets, products]);
 
-  // Hero timeseries (bucketed evenly over window days)
+  // Hero timeseries (prefer server aggregation when available, else bucket client bookings)
   const heroSeries = useMemo(() => {
+    if (serverDashboard?.timeSeries && serverDashboard.timeSeries.length > 0) {
+      return serverDashboard.timeSeries.map((pt) => {
+        const parsed = new Date(`${pt.date}T00:00:00`);
+        const label = Number.isNaN(parsed.getTime())
+          ? pt.date
+          : parsed.toLocaleDateString("en-IN", {
+              day: "numeric",
+              month: "short",
+            });
+        return {
+          label,
+          currentRevenue: pt.revenue,
+          prevRevenue: pt.prevRevenue,
+          currentBookings: pt.bookings,
+          prevBookings: pt.prevBookings,
+        };
+      });
+    }
+
     const spanDays = Math.max(
       1,
       Math.round(
@@ -321,7 +403,7 @@ export function DashboardScreen({
         prevBookings: prevCnt[i],
       };
     });
-  }, [currentBookings, prevBookings, windowInfo]);
+  }, [serverDashboard, currentBookings, prevBookings, windowInfo]);
 
   // Core KPI metrics for Row 2 & Row 3
   const metrics = useMemo(() => {
@@ -380,24 +462,32 @@ export function DashboardScreen({
       return vals.length === 0 || vals.some(Boolean);
     }).length;
 
+    const sd = serverDashboard?.totals;
+    const deltas = serverDashboard?.deltas;
+
     return {
-      revCurr,
+      revCurr: sd?.revenue ?? revCurr,
       revPrev,
-      revDelta: computeDeltaPct(revCurr, revPrev),
-      cntCurr,
+      revDelta: deltas ? deltaFromPct(deltas.revenuePct) : computeDeltaPct(revCurr, revPrev),
+      cntCurr: sd?.bookings ?? cntCurr,
       cntPrev,
-      cntDelta: computeDeltaPct(cntCurr, cntPrev),
-      completionRateCurr,
-      completionDelta: computeDeltaPct(completionRateCurr, completionRatePrev),
-      aovCurr,
-      aovDelta: computeDeltaPct(aovCurr, aovPrev),
-      newCustCurr,
-      newCustDelta: computeDeltaPct(newCustCurr, newCustPrev),
-      approvedTechCount: approvedTechs.length,
+      cntDelta: deltas ? deltaFromPct(deltas.bookingsPct) : computeDeltaPct(cntCurr, cntPrev),
+      completedCurr: sd?.completed ?? completedCurr,
+      completionRateCurr: sd?.completionRate ?? completionRateCurr,
+      completionDelta: deltas
+        ? deltaFromPct(deltas.completionRatePct)
+        : computeDeltaPct(completionRateCurr, completionRatePrev),
+      aovCurr: sd?.avgOrderValue ?? aovCurr,
+      aovDelta: deltas ? deltaFromPct(deltas.aovPct) : computeDeltaPct(aovCurr, aovPrev),
+      newCustCurr: sd?.newCustomers ?? newCustCurr,
+      newCustDelta: deltas
+        ? deltaFromPct(deltas.newCustomersPct)
+        : computeDeltaPct(newCustCurr, newCustPrev),
+      approvedTechCount: sd?.approvedTechnicians ?? approvedTechs.length,
       availableTechCount: availableTechs,
-      totalTechs,
+      totalTechs: sd?.totalTechnicians ?? totalTechs,
     };
-  }, [currentBookings, prevBookings, users, providers, analytics, windowInfo]);
+  }, [serverDashboard, currentBookings, prevBookings, users, providers, analytics, windowInfo]);
 
   // Sparkline series derived from heroSeries
   const sparkData = useMemo(
@@ -413,13 +503,23 @@ export function DashboardScreen({
 
   // Row 4: Status donut + Funnel + Top categories
   const statusBreakdown = useMemo(() => {
-    const counts = {
-      completed: currentBookings.filter((b) => b.status === "completed").length,
-      assigned: currentBookings.filter((b) => b.status === "assigned").length,
-      pending: currentBookings.filter((b) => b.status === "pending").length,
-      cancelled: currentBookings.filter((b) => b.status === "cancelled").length,
-    };
-    const total = currentBookings.length;
+    const sb = serverDashboard?.statusBreakdown;
+    const counts = sb
+      ? {
+          completed: sb.completed ?? 0,
+          assigned: sb.assigned ?? 0,
+          pending: sb.pending ?? 0,
+          cancelled: sb.cancelled ?? 0,
+        }
+      : {
+          completed: currentBookings.filter((b) => b.status === "completed").length,
+          assigned: currentBookings.filter((b) => b.status === "assigned").length,
+          pending: currentBookings.filter((b) => b.status === "pending").length,
+          cancelled: currentBookings.filter((b) => b.status === "cancelled").length,
+        };
+    const total =
+      serverDashboard?.totals?.bookings ??
+      (counts.completed + counts.assigned + counts.pending + counts.cancelled);
     const donutData = (Object.keys(counts) as (keyof typeof counts)[])
       .map((key) => ({
         key,
@@ -440,7 +540,7 @@ export function DashboardScreen({
       completedPct: total > 0 ? Math.round((counts.completed / total) * 100) : 0,
       cancelledPct: total > 0 ? Math.round((counts.cancelled / total) * 100) : 0,
     };
-  }, [currentBookings]);
+  }, [serverDashboard, currentBookings]);
 
   const topCategories = useMemo(() => {
     const map = new Map<string, { revenue: number; bookings: number }>();
@@ -820,18 +920,12 @@ export function DashboardScreen({
           <div className="adm-kpi-val-row">
             <strong className="adm-kpi-val tnum">{animBookingsCount}</strong>
             <div className="adm-spark-box">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
-                <LineChart data={sparkData}>
-                  <Line
-                    type="monotone"
-                    dataKey="bookings"
-                    stroke="#0a6c5b"
-                    strokeWidth={2}
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+              <MiniSparkline
+                values={sparkData.map((d) => d.bookings)}
+                currentTotal={metrics.cntCurr}
+                stroke="#0a6c5b"
+                gradId="admSparkBookingsGrad"
+              />
             </div>
           </div>
           <small className="adm-kpi-foot">Orders placed in window</small>
@@ -862,6 +956,12 @@ export function DashboardScreen({
                   startAngle={90}
                   endAngle={-270}
                 >
+                  <PolarAngleAxis
+                    type="number"
+                    domain={[0, 100]}
+                    angleAxisId={0}
+                    tick={false}
+                  />
                   <RadialBar
                     dataKey="value"
                     background={{ fill: "#e8f5ef" }}
@@ -873,7 +973,7 @@ export function DashboardScreen({
             </div>
           </div>
           <small className="adm-kpi-foot">
-            {statusBreakdown.counts.completed} of {statusBreakdown.total} completed
+            {metrics.completedCurr} of {metrics.cntCurr} completed
           </small>
         </article>
 
@@ -896,18 +996,12 @@ export function DashboardScreen({
               {formatINRCompact(animAov)}
             </strong>
             <div className="adm-spark-box">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
-                <LineChart data={sparkData}>
-                  <Line
-                    type="monotone"
-                    dataKey="aov"
-                    stroke="#0e7490"
-                    strokeWidth={2}
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+              <MiniSparkline
+                values={sparkData.map((d) => d.aov)}
+                currentTotal={metrics.aovCurr}
+                stroke="#0e7490"
+                gradId="admSparkAovGrad"
+              />
             </div>
           </div>
           <small className="adm-kpi-foot">Excluding cancelled bookings</small>
@@ -930,18 +1024,12 @@ export function DashboardScreen({
           <div className="adm-kpi-val-row">
             <strong className="adm-kpi-val tnum">{animNewCustomers}</strong>
             <div className="adm-spark-box">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
-                <LineChart data={sparkData}>
-                  <Line
-                    type="monotone"
-                    dataKey="customers"
-                    stroke="#0a6c5b"
-                    strokeWidth={2}
-                    dot={false}
-                    isAnimationActive={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+              <MiniSparkline
+                values={sparkData.map((d) => d.customers)}
+                currentTotal={metrics.newCustCurr}
+                stroke="#0a6c5b"
+                gradId="admSparkCustGrad"
+              />
             </div>
           </div>
           <small className="adm-kpi-foot">Active customer base: {analytics?.totalCustomers ?? users.length}</small>
