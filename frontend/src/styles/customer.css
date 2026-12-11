@@ -497,6 +497,7 @@
 .cust-search-bar input {
   flex: 1;
   min-width: 0;
+  min-height: 44px;
   border: 0;
   background: transparent;
   font: inherit;
@@ -512,8 +513,8 @@
 }
 
 .cust-search-clear {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
   border: 0;
   background: var(--surface-subtle);
@@ -543,8 +544,8 @@
 }
 
 .cust-tag-chip {
-  min-height: 36px;
-  padding: 0 12px;
+  min-height: 44px;
+  padding: 0 14px;
   border-radius: var(--radius-full);
   border: 1px solid var(--line);
   background: var(--slate-50);
@@ -1291,6 +1292,12 @@
 }
 
 /* Error & Notification State Utilities */
+.cust-shell .status-pill {
+  font-size: 12px;
+  padding: 6px 11px;
+  letter-spacing: 0.02em;
+}
+
 .cust-err-banner {
   padding: 12px 14px;
   border-radius: 14px;

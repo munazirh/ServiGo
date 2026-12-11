@@ -320,7 +320,9 @@ test.describe("Admin redesigned workspace comprehensive checks", () => {
       .locator(".adm-hero-chart-box .recharts-xAxis .recharts-cartesian-axis-tick")
       .count();
     expect(heroTickCount, "30-day Hero chart must render daily X-axis ticks without 2-day gaps").toBeGreaterThanOrEqual(28);
-    const heatmapColCount = await page.locator(".adm-heatmap-header .adm-hm-col-label").count();
+    const heatmapColCount = await page
+      .locator(".adm-heatmap-header .adm-hm-col-label:not(.adm-hm-total-head)")
+      .count();
     expect(heatmapColCount, "Demand heatmap must show 14 hourly slots (08h..21h)").toBe(14);
     await page.locator(".adm-heatmap-wrap").screenshot({ path: `${ARTIFACT_SHOTS_DIR}/fix_heatmap_1280.png` });
 

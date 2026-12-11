@@ -22,8 +22,8 @@ const ROLES: RoleSpec[] = [
     role: "customer",
     emailEnv: "ROLE_CUSTOMER_EMAIL",
     passEnv: "ROLE_CUSTOMER_PASSWORD",
-    expectedHeading: /Hello,\s*Priya/i,
-    expectedMarker: /What can we fix\?/i,
+    expectedHeading: /Good (morning|afternoon|evening),\s*Priya/i,
+    expectedMarker: /What needs fixing today\?|Verified home services/i,
   },
   {
     role: "technician",
@@ -60,7 +60,7 @@ for (const spec of ROLES) {
     fs.mkdirSync(PROOF_DIR, { recursive: true });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.goto("/", { waitUntil: "networkidle" });
 
     // Clear any residual session and wait cleanly for login modal or guest header button
     await page.evaluate(() => {
@@ -81,11 +81,15 @@ for (const spec of ROLES) {
     const headingLoc =
       spec.role === "admin"
         ? page.locator("#admin-main-content h1")
-        : page.locator(".topbar h1");
+        : spec.role === "customer"
+          ? page.locator(".cust-hero h1")
+          : page.locator(".topbar h1");
     const contentLoc =
       spec.role === "admin"
         ? page.locator("#admin-main-content")
-        : page.locator(".content");
+        : spec.role === "customer"
+          ? page.locator(".cust-main")
+          : page.locator(".content");
 
     await expect(headingLoc).toContainText(spec.expectedHeading, {
       timeout: 15000,

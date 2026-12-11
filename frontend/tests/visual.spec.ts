@@ -42,7 +42,13 @@ test.describe("Role visual regression snapshots", () => {
               page.locator(".adm-tech-name-wrap span:last-child"),
               page.locator(".adm-popover-head"),
             ]
-          : [page.locator(".search-wrap input")];
+          : role === "customer" || role === "guest"
+            ? [
+                page.locator(".cust-hero h1"),
+                page.locator(".cust-notif-badge"),
+                page.locator(".cust-search-bar input"),
+              ]
+            : [page.locator(".search-wrap input")];
 
       await expect(page).toHaveScreenshot(`${role}-landing-${vp.width}.png`, {
         animations: "disabled",

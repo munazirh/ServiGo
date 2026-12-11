@@ -3,8 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 type RoleName = "guest" | "customer" | "technician" | "support" | "admin";
 
 const ROLE_SCREENS: Record<RoleName, string[]> = {
-  guest: ["Home", "Bookings", "Support", "Account"],
-  customer: ["Home", "Bookings", "Support", "Account"],
+  guest: ["home", "services", "bookings", "support", "account"],
+  customer: ["home", "services", "bookings", "support", "account"],
   technician: ["Overview", "Jobs", "Earnings", "Profile"],
   support: ["Overview", "Tools", "Profile"],
   admin: [
@@ -91,6 +91,10 @@ test.describe("Role responsive overflow & console audit", () => {
           await page.goto(`/#/admin/${screen}`, { waitUntil: "domcontentloaded" });
           await page.locator("#admin-main-content h1").waitFor({ state: "visible", timeout: 12000 });
           await page.waitForTimeout(150);
+        } else if (role === "guest" || role === "customer") {
+          await page.goto(`/#/customer/${screen}`, { waitUntil: "domcontentloaded" });
+          await page.locator(".cust-main").waitFor({ state: "visible", timeout: 12000 });
+          await page.waitForTimeout(200);
         } else {
           await navigateTab(page, screen);
         }
@@ -102,6 +106,7 @@ test.describe("Role responsive overflow & console audit", () => {
 
           const contentEl =
             document.querySelector("#admin-main-content") ||
+            document.querySelector(".cust-main") ||
             document.querySelector(".content");
           const contentLen = contentEl?.textContent?.trim().length ?? 0;
 
