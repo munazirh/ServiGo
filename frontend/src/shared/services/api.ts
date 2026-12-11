@@ -1,9 +1,40 @@
 export * from "../../services/api";
 import { API_BASE_URL, apiRequest } from "../../services/api";
-import type { AuthUser, Role } from "../../types";
+import type { AuthUser, NotificationItem, Role } from "../../types";
 
 export function fetchCurrentUser(): Promise<{ user: AuthUser; role: Role }> {
   return apiRequest<{ user: AuthUser; role: Role }>("/customer/me", {
+    auth: true,
+  });
+}
+
+export function fetchNotificationsPaginated(
+  page = 1,
+  limit = 25,
+  unread?: boolean
+): Promise<{
+  data: NotificationItem[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  unreadCount: number;
+}> {
+  const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
+  if (typeof unread === "boolean") qs.set("unread", String(unread));
+  return apiRequest(`/notifications?${qs.toString()}`, { auth: true });
+}
+
+export function fetchUnreadNotificationsCount(): Promise<{ count: number }> {
+  return apiRequest("/notifications/unread-count", { auth: true });
+}
+
+export function markAllNotificationsRead(): Promise<{
+  message: string;
+  updatedCount: number;
+}> {
+  return apiRequest("/notifications/read-all", {
+    method: "PATCH",
     auth: true,
   });
 }

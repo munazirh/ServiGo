@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { AppBootLoader, GearLoader } from "./components/loading";
+import { SocketProvider, type RealtimeDomainEvent } from "./shared/socket/SocketProvider";
 import {
   fetchAdminAnalytics,
   fetchAdminBookings,
@@ -81,6 +82,7 @@ export default function App() {
   const [toast, setToast] = useState<{
     message: string;
     isError: boolean;
+    deepLink?: string;
   } | null>(null);
 
   // Catalog + role-scoped datasets
@@ -108,8 +110,8 @@ export default function App() {
 
   const role: Role = session?.role || "customer";
 
-  const notify = useCallback((message: string, isError = false) => {
-    setToast({ message, isError });
+  const notify = useCallback((message: string, isError = false, deepLink?: string) => {
+    setToast({ message, isError, deepLink });
   }, []);
 
   useEffect(() => {
@@ -275,6 +277,73 @@ export default function App() {
     void loadRoleData();
   }, [loadRoleData]);
 
+  const handleIncomingNotification = useCallback(
+    (incoming: NotificationItem & { deepLink?: string }) => {
+      setNotifications((prev) => {
+        if (prev.some((n) => n._id === incoming._id)) return prev;
+        return [incoming, ...prev].slice(0, 60);
+      });
+      notify(
+        `${incoming.title}: ${incoming.message}`,
+        false,
+        incoming.deepLink || undefined
+      );
+    },
+    [notify]
+  );
+
+  const handleDomainEvent = useCallback(
+    (event: RealtimeDomainEvent) => {
+      const p = event.payload || {};
+      if (event.type === "booking:unassigned" && typeof p.bookingId === "string") {
+        const dropId = p.bookingId;
+        setTechData((prev) =>
+          prev
+            ? {
+                ...prev,
+                assignedJobs: prev.assignedJobs.filter((j) => j._id !== dropId),
+                stats: {
+                  ...prev.stats,
+                  activeJobs: Math.max(
+                    0,
+                    prev.assignedJobs.filter((j) => j._id !== dropId).length
+                  ),
+                },
+              }
+            : prev
+        );
+      }
+
+      if (
+        event.type === "booking:updated" &&
+        typeof p.bookingId === "string" &&
+        typeof p.status === "string"
+      ) {
+        const bId = p.bookingId;
+        const nextStatus = p.status as BookingItem["status"];
+        setBookings((prev) =>
+          prev.map((b) => (b._id === bId ? { ...b, status: nextStatus } : b))
+        );
+        setStaffBookings((prev) =>
+          prev.map((b) => (b._id === bId ? { ...b, status: nextStatus } : b))
+        );
+      }
+
+      void loadRoleData();
+    },
+    [loadRoleData]
+  );
+
+  const handleForceLogout = useCallback(
+    (reason: string) => {
+      clearSessionState();
+      window.location.hash = ROLE_HOME_HASH.customer;
+      setLoginOpen(true);
+      notify(reason || "Session ended. Please sign in again.", true);
+    },
+    [clearSessionState, notify]
+  );
+
   const authenticate = (nextSession: SessionState) => {
     setSession(nextSession);
     setLoginOpen(false);
@@ -399,7 +468,14 @@ export default function App() {
   };
 
   return (
-    <>
+    <SocketProvider
+      token={verifyingSession ? null : session?.token || null}
+      unreadCount={unreadCount}
+      onIncomingNotification={handleIncomingNotification}
+      onDomainEvent={handleDomainEvent}
+      onReconnectSync={() => void loadRoleData()}
+      onForceLogout={handleForceLogout}
+    >
       {role !== "admin" && apiActivity.activeRequests > 0 && (
         <div className="servigo-top-progress" role="progressbar" aria-label="Loading" />
       )}
@@ -415,6 +491,18 @@ export default function App() {
           aria-live="polite"
         >
           <span>{toast.message}</span>
+          {toast.deepLink && (
+            <button
+              type="button"
+              className="servigo-toast-link"
+              onClick={() => {
+                if (toast.deepLink) window.location.hash = toast.deepLink;
+                setToast(null);
+              }}
+            >
+              Open
+            </button>
+          )}
           <button
             type="button"
             aria-label="Dismiss notification"
@@ -441,6 +529,6 @@ export default function App() {
           <GearLoader size="md" label={apiActivity.activeLabel || "Please wait..."} />
         </div>
       )}
-    </>
+    </SocketProvider>
   );
 }

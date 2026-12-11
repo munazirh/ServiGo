@@ -3,7 +3,11 @@ import { Icon } from "../../components/Icons";
 import { EmptyState } from "../../components/ui";
 import { PortalErrorBoundary } from "../../shared/components/PortalErrorBoundary";
 import { useHashRoute } from "../../shared/hooks/useHashRoute";
-import { markNotificationRead } from "../../shared/services/api";
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+} from "../../shared/services/api";
+import { useSocket } from "../../shared/socket/SocketProvider";
 import type {
   BookingItem,
   NotificationItem,
@@ -65,6 +69,7 @@ export default function CustomerPortal({
   onNotify,
 }: CustomerPortalProps) {
   const { route, navigate } = useHashRoute("customer");
+  const { isLive: socketLive, markNotificationReadSocket, markAllReadSocket } = useSocket();
   const [activeCategory, setActiveCategory] = useState("all");
   const [notifOpen, setNotifOpen] = useState(false);
   const [wizardState, setWizardState] = useState<{
@@ -117,6 +122,7 @@ export default function CustomerPortal({
   const handleMarkRead = async (id: string) => {
     try {
       await markNotificationRead(id);
+      markNotificationReadSocket(id);
       onNotificationsUpdated(
         notifications.map((n) => (n._id === id ? { ...n, isRead: true } : n))
       );
@@ -131,17 +137,29 @@ export default function CustomerPortal({
   const handleMarkAllRead = async () => {
     const unread = notifications.filter((n) => !n.isRead);
     if (unread.length === 0) return;
-    await Promise.allSettled(unread.map((n) => markNotificationRead(n._id)));
-    onNotificationsUpdated(notifications.map((n) => ({ ...n, isRead: true })));
+    try {
+      await markAllNotificationsRead();
+      markAllReadSocket();
+      onNotificationsUpdated(notifications.map((n) => ({ ...n, isRead: true })));
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Could not mark all notifications read.",
+        true
+      );
+    }
   };
 
   const handleOpenDeepLink = (item: NotificationItem) => {
+    if (item.deepLink && item.deepLink.startsWith("#/customer/")) {
+      window.location.hash = item.deepLink;
+      return;
+    }
     const meta = (item.meta || {}) as { bookingId?: string; ticketId?: string };
     if (meta.bookingId) {
       navigate("bookings", String(meta.bookingId));
       return;
     }
-    if (meta.ticketId || item.type === "system") {
+    if (meta.ticketId || item.type === "support" || item.type === "system") {
       navigate("support");
       return;
     }
@@ -190,7 +208,7 @@ export default function CustomerPortal({
           bookings={bookings}
           loading={loadingBookings}
           selectedBookingId={route.id}
-          isLiveConnected={isLiveConnected}
+          isLiveConnected={isLiveConnected || socketLive}
           onSelectBooking={(id) => navigate("bookings", id)}
           onRefresh={onRefreshRoleData}
           onBookAgain={(idOrCat) => handleOpenBook(idOrCat)}
