@@ -275,6 +275,52 @@ test.describe("Admin redesigned workspace comprehensive checks", () => {
     await maskPii(page);
     await page.screenshot({ path: `${ARTIFACT_SHOTS_DIR}/fix_topbar_1280.png` });
 
+    // Verify zero native <select> elements in Admin DOM and test custom SelectInput popover
+    const nativeSelectCount = await page.locator(".adm-shell select").count();
+    expect(nativeSelectCount).toBe(0);
+
+    const dateSelectBtn = page.locator(".adm-date-controls .adm-ctrl-select");
+    await dateSelectBtn.click();
+    const dateDialog = page.getByRole("dialog", { name: "Global date range" });
+    const listbox = dateDialog.getByRole("listbox");
+    await expect(listbox).toBeVisible();
+    await page.screenshot({ path: `${ARTIFACT_SHOTS_DIR}/fix_custom_select_1280.png` });
+    await listbox.getByRole("option", { name: "Last 7 days" }).click();
+    await expect(dateSelectBtn).toContainText("Last 7 days");
+    await dateSelectBtn.click();
+    await page
+      .getByRole("dialog", { name: "Global date range" })
+      .getByRole("option", { name: "Last 30 days" })
+      .click();
+
+    // Live dynamic resize across breakpoints without reload
+    const resizeSequence = [
+      { width: 1440, height: 900 },
+      { width: 1150, height: 900 },
+      { width: 1024, height: 768 },
+      { width: 900, height: 900 },
+      { width: 390, height: 844 },
+    ];
+    for (const vp of resizeSequence) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(260);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      expect(overflow, `Live resize overflow at ${vp.width}x${vp.height}`).toBe(false);
+    }
+
+    // Open mobile "More" bottom sheet at 390px, then widen to 1440px and assert auto-close
+    await page.locator(".adm-mobile-bottom button", { hasText: "More" }).click();
+    await expect(page.locator(".adm-more-sheet")).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(260);
+    await expect(page.locator(".adm-more-sheet")).toHaveCount(0);
+    const wideOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    expect(wideOverflow, "Live resize widen back to 1440x900 overflow").toBe(false);
+
     await page.locator(".adm-search-trigger").click();
     const palInput = page.getByLabel("Global admin search");
     await expect(palInput).toBeVisible();

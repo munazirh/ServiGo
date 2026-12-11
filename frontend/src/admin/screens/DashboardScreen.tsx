@@ -742,7 +742,7 @@ export function DashboardScreen({
         }
       >
         <div className="adm-chart-box adm-hero-chart-box">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
             <AreaChart data={heroSeries} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="admHeroLimeGrad" x1="0" y1="0" x2="0" y2="1">
@@ -820,7 +820,7 @@ export function DashboardScreen({
           <div className="adm-kpi-val-row">
             <strong className="adm-kpi-val tnum">{animBookingsCount}</strong>
             <div className="adm-spark-box">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                 <LineChart data={sparkData}>
                   <Line
                     type="monotone"
@@ -854,7 +854,7 @@ export function DashboardScreen({
           <div className="adm-kpi-val-row">
             <strong className="adm-kpi-val tnum">{animCompletionRate}%</strong>
             <div className="adm-radial-box">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                 <RadialBarChart
                   innerRadius="64%"
                   outerRadius="100%"
@@ -896,7 +896,7 @@ export function DashboardScreen({
               {formatINRCompact(animAov)}
             </strong>
             <div className="adm-spark-box">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                 <LineChart data={sparkData}>
                   <Line
                     type="monotone"
@@ -930,7 +930,7 @@ export function DashboardScreen({
           <div className="adm-kpi-val-row">
             <strong className="adm-kpi-val tnum">{animNewCustomers}</strong>
             <div className="adm-spark-box">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                 <LineChart data={sparkData}>
                   <Line
                     type="monotone"
@@ -984,7 +984,7 @@ export function DashboardScreen({
         >
           <div className="adm-donut-layout">
             <div className="adm-donut-box">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                 <PieChart>
                   <Pie
                     data={statusBreakdown.donutData}

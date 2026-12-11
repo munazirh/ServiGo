@@ -1,6 +1,12 @@
 /* ServiGo Admin Workspace Stylesheet
    Tokens defined in ./tokens.css. Zero !important, zero inline styles. */
 
+.app-shell.role-admin {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 .adm-shell {
   display: flex;
   min-height: 100dvh;
@@ -2494,10 +2500,43 @@
 }
 
 .adm-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
   width: 18px;
   height: 18px;
-  accent-color: var(--brand);
+  margin: 0;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  display: inline-grid;
+  place-content: center;
   cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease-out, border-color 140ms ease-out;
+}
+
+.adm-checkbox::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  transform: scale(0);
+  transition: transform 120ms ease-out;
+  box-shadow: inset 1em 1em #ffffff;
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+
+.adm-checkbox:checked {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+
+.adm-checkbox:checked::before {
+  transform: scale(1);
+}
+
+.adm-checkbox:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 .adm-status-pill {
@@ -2754,7 +2793,7 @@
 
 @media (min-width: 1024px) {
   .adm-split-2 {
-    grid-template-columns: 1fr 1.2fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
     align-items: start;
   }
 }
@@ -3691,7 +3730,7 @@
   border-color: var(--brand);
 }
 
-/* Native select with consistent chevron */
+/* Custom accessible Select menu (zero native <option> OS quirks) */
 .adm-select-wrap {
   position: relative;
   display: flex;
@@ -3699,24 +3738,93 @@
   width: 100%;
 }
 
-.adm-ctrl-select {
-  appearance: none;
-  padding-right: 36px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.adm-ctrl-select,
+.adm-select-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
   cursor: pointer;
 }
 
+.adm-select-wrap.sz-compact .adm-select-btn {
+  height: var(--control-h-compact);
+  min-height: var(--control-h-compact);
+}
+
+.adm-select-wrap.sz-lg .adm-select-btn {
+  height: var(--control-h-mobile);
+  min-height: var(--control-h-mobile);
+}
+
+.adm-select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .adm-select-chevron {
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%) rotate(90deg);
+  flex-shrink: 0;
+  transform: rotate(90deg);
   pointer-events: none;
   color: var(--muted);
   display: inline-flex;
   align-items: center;
+}
+
+.adm-select-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(19, 35, 31, 0.45);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.adm-select-menu {
+  width: 100%;
+  max-height: 76dvh;
+  background: var(--surface);
+  border-radius: 22px 22px 0 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 -12px 32px rgba(7, 61, 53, 0.2);
+}
+
+@media (min-width: 768px) {
+  .adm-select-backdrop {
+    position: absolute;
+    inset: calc(100% + 6px) auto auto 0;
+    min-width: max(100%, 190px);
+    background: transparent;
+    display: block;
+    z-index: 50;
+  }
+
+  .adm-topbar-right .adm-select-backdrop,
+  .adm-queue-item .adm-select-backdrop,
+  .adm-kanban-foot .adm-select-backdrop,
+  .adm-status-action-row .adm-select-backdrop {
+    left: auto;
+    right: 0;
+  }
+
+  .adm-select-menu {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    max-height: min(400px, 68dvh);
+    box-shadow: var(--shadow-md);
+  }
+
+  .adm-select-menu .adm-combo-list {
+    padding: 6px;
+  }
 }
 
 /* Number prefix (e.g. ₹) */

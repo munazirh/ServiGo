@@ -178,6 +178,29 @@ export function AdminShell({
     return () => window.removeEventListener("keydown", onKey);
   }, [onOpenCommandPalette]);
 
+  // Close mobile-only drawers/sheets cleanly when window resizes across 1024px breakpoint
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onBreak = () => {
+      if (mq.matches) {
+        setMobileMenuOpen(false);
+        setMoreSheetOpen(false);
+      }
+      setNewMenuOpen(false);
+      setAvatarMenuOpen(false);
+    };
+    mq.addEventListener("change", onBreak);
+    return () => mq.removeEventListener("change", onBreak);
+  }, []);
+
+  // Re-measure charts smoothly after sidebar collapse toggle finishes CSS transition
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      window.dispatchEvent(new Event("resize"));
+    }, 210);
+    return () => window.clearTimeout(timer);
+  }, [collapsed]);
+
   // Close menus on outside click / Escape
   useEffect(() => {
     if (!newMenuOpen && !avatarMenuOpen) return;
