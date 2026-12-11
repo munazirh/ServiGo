@@ -1,3 +1,4 @@
+import { Icon } from "../components/Icons";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -7,17 +8,20 @@ import {
   SplitInboxSkeleton,
   TableSkeleton,
 } from "../components/loading";
-import { assignTechnicianToBooking } from "../services/api";
+import { assignTechnicianToBooking, markNotificationRead } from "../services/api";
 import type {
   AdminAnalytics,
   AuthUser,
   BookingItem,
+  NotificationItem,
   ProductItem,
   ServiceItem,
   TicketItem,
 } from "../types";
 import { AdminShell } from "./components/AdminShell";
+import { Drawer } from "./components/Drawer";
 import { SectionErrorBoundary } from "./components/ErrorBoundary";
+import { formatRelativeTime } from "./utils/format";
 import { useAdminNavigation } from "./hooks/useAdminNavigation";
 import {
   createAdminQueryClient,
@@ -89,10 +93,12 @@ interface AdminWorkspaceProps {
   users: AuthUser[];
   products: ProductItem[];
   tickets: TicketItem[];
+  notifications?: NotificationItem[];
   unreadNotifications: number;
   loading?: boolean;
   onRefreshAll: () => Promise<void> | void;
-  onOpenNotifications: () => void;
+  onNotificationsUpdated?: (items: NotificationItem[]) => void;
+  onOpenNotifications?: () => void;
   onLogout: () => void;
   onNotify: (msg: string, isError?: boolean) => void;
 }
@@ -106,9 +112,11 @@ function AdminWorkspaceInner({
   users,
   products,
   tickets,
+  notifications = [],
   unreadNotifications,
   loading = false,
   onRefreshAll,
+  onNotificationsUpdated,
   onOpenNotifications,
   onLogout,
   onNotify,
@@ -124,6 +132,7 @@ function AdminWorkspaceInner({
   } = useAdminNavigation();
 
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
   const [backendUnavailable, setBackendUnavailable] = useState(false);
   const [retrySeconds, setRetrySeconds] = useState(0);
 
@@ -198,6 +207,77 @@ function AdminWorkspaceInner({
     }),
     [bookings, providers, tickets]
   );
+
+  const attentionAlerts = useMemo(() => {
+    const lowStockProducts = products.filter((p) => (p.stock ?? 0) <= 5).length;
+    const list: {
+      id: string;
+      label: string;
+      count: number;
+      tone: "warn" | "amber" | "teal" | "slate";
+      route: AdminRoute;
+      params?: AdminNavParams;
+    }[] = [
+      {
+        id: "pending-bookings",
+        label: "pending bookings",
+        count: counts.pendingBookings,
+        tone: "warn",
+        route: "bookings",
+        params: { status: "pending" },
+      },
+      {
+        id: "pending-providers",
+        label: "pending technicians",
+        count: counts.pendingTechnicians,
+        tone: "amber",
+        route: "technicians",
+        params: { status: "pending" },
+      },
+      {
+        id: "active-tickets",
+        label: "active tickets",
+        count: counts.openTickets,
+        tone: "teal",
+        route: "tickets",
+        params: { status: "open" },
+      },
+      {
+        id: "low-stock",
+        label: "low-stock products",
+        count: lowStockProducts,
+        tone: "slate",
+        route: "products",
+        params: { status: "low-stock" },
+      },
+    ];
+    return list.filter((item) => item.count > 0);
+  }, [counts, products]);
+
+  const totalBellCount =
+    unreadNotifications + attentionAlerts.reduce((s, a) => s + a.count, 0);
+
+  const openNotificationsDrawer = useCallback(() => {
+    if (onNotificationsUpdated || attentionAlerts.length >= 0) {
+      setNotifDrawerOpen(true);
+    } else {
+      onOpenNotifications?.();
+    }
+  }, [onNotificationsUpdated, attentionAlerts.length, onOpenNotifications]);
+
+  const handleMarkNotifRead = async (id: string) => {
+    try {
+      await markNotificationRead(id);
+      onNotificationsUpdated?.(
+        notifications.map((n) => (n._id === id ? { ...n, isRead: true } : n))
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Could not update notification",
+        true
+      );
+    }
+  };
 
   const handleQuickAssign = async (bookingId: string, technicianId: string) => {
     try {
@@ -363,8 +443,8 @@ function AdminWorkspaceInner({
         element = (
           <AccountScreen
             user={user}
-            unreadNotifications={unreadNotifications}
-            onOpenNotifications={onOpenNotifications}
+            unreadNotifications={totalBellCount}
+            onOpenNotifications={openNotificationsDrawer}
             onNavigate={navigate}
             onLogout={onLogout}
           />
@@ -419,9 +499,9 @@ function AdminWorkspaceInner({
       dateRange={dateRange}
       onDateRangeChange={setDateRange}
       user={user}
-      unreadNotifications={unreadNotifications}
+      unreadNotifications={totalBellCount}
       counts={counts}
-      onOpenNotifications={onOpenNotifications}
+      onOpenNotifications={openNotificationsDrawer}
       onOpenCommandPalette={handleOpenCommandPalette}
       onLogout={onLogout}
       isFetching={loading || dashboardQuery.isFetching}
@@ -452,6 +532,79 @@ function AdminWorkspaceInner({
           />
         </Suspense>
       )}
+
+      <Drawer
+        open={notifDrawerOpen}
+        onClose={() => setNotifDrawerOpen(false)}
+        title="Notifications & alerts"
+        subtitle="Operational queue status and live portal updates"
+        size="md"
+      >
+        <div className="adm-notif-drawer-body">
+          <div className="adm-detail-block">
+            <h4>Needs attention</h4>
+            {attentionAlerts.length === 0 ? (
+              <div className="adm-all-clear">
+                <Icon name="check" size={16} />
+                <span>
+                  All clear — no pending dispatch, technician approvals, urgent tickets, or low-stock alerts.
+                </span>
+              </div>
+            ) : (
+              <div className="adm-attention-chips">
+                {attentionAlerts.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    className={`adm-att-chip tone-${chip.tone}`}
+                    onClick={() => {
+                      setNotifDrawerOpen(false);
+                      navigate(chip.route, chip.params);
+                    }}
+                  >
+                    <strong className="tnum">{chip.count}</strong>
+                    <span>{chip.label}</span>
+                    <Icon name="chevron" size={14} />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="adm-detail-block">
+            <h4>Live updates</h4>
+            {notifications.length === 0 ? (
+              <div className="adm-panel-empty">
+                No notifications yet. Booking &amp; assignment updates appear here.
+              </div>
+            ) : (
+              <ul className="adm-notif-list">
+                {notifications.map((item) => (
+                  <li
+                    key={item._id}
+                    className={`adm-notif-card ${item.isRead ? "" : "is-unread"}`}
+                  >
+                    <div className="adm-notif-copy">
+                      <b>{item.title}</b>
+                      <p>{item.message}</p>
+                      <small className="tnum">{formatRelativeTime(item.createdAt)}</small>
+                    </div>
+                    {!item.isRead && (
+                      <button
+                        type="button"
+                        className="adm-mini-btn"
+                        onClick={() => void handleMarkNotifRead(item._id)}
+                      >
+                        Mark read
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </Drawer>
     </AdminShell>
   );
 }

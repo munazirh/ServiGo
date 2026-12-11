@@ -979,11 +979,13 @@ export default function App() {
             users={staffUsers}
             products={products}
             tickets={adminTickets}
+            notifications={notifications}
             unreadNotifications={unreadCount}
             loading={apiActivity.activeRequests > 0 && !analytics}
             onRefreshAll={async () => {
               await Promise.all([loadRoleData(), loadPublicCatalog()]);
             }}
+            onNotificationsUpdated={setNotifications}
             onOpenNotifications={() => setNotifOpen(true)}
             onLogout={logout}
             onNotify={notify}
