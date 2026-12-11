@@ -9,6 +9,7 @@ export type IconName =
   | "chevron"
   | "clock"
   | "close"
+  | "compare"
   | "grid"
   | "headset"
   | "home"
@@ -38,6 +39,9 @@ const paths: Record<IconName, React.ReactNode> = {
     </>
   ),
   close: <path d="m6 6 12 12M18 6 6 18" />,
+  compare: (
+    <path d="M8 7h12m0 0-3.5-3.5M20 7l-3.5 3.5M16 17H4m0 0 3.5-3.5M4 17l3.5 3.5" />
+  ),
   grid: (
     <>
       <rect x="3" y="3" width="7" height="7" rx="1" />

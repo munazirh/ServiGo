@@ -407,11 +407,14 @@ export function AdminShell({
                 type="button"
                 className={`adm-compare-btn ${dateRange.compare ? "is-active" : ""}`}
                 aria-pressed={dateRange.compare}
+                aria-label="Compare to previous period"
+                title="Compare to previous period"
                 onClick={() =>
                   onDateRangeChange({ ...dateRange, compare: !dateRange.compare })
                 }
               >
-                Compare
+                <Icon name="compare" size={16} />
+                <span className="adm-compare-label">Compare</span>
               </button>
             </div>
 
