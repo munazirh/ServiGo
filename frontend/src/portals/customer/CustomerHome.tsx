@@ -156,6 +156,11 @@ export function CustomerHome({
     [bookings]
   );
 
+  const brandRows = useMemo(
+    () => [BRANDS_CATALOG.slice(0, 12), BRANDS_CATALOG.slice(12)],
+    []
+  );
+
   const filteredBrands = useMemo(() => {
     const q = brandQuery.trim().toLowerCase();
     if (!q) return BRANDS_CATALOG;
@@ -535,12 +540,13 @@ export function CustomerHome({
         </section>
       )}
 
-      {/* Supported Brands */}
-      <section className="cust-section" aria-label="Supported brands">
+      {/* Supported Brands (GPU-composited dual-row marquee) */}
+      <section className="cust-section cust-brand-section" aria-label="Supported brands">
         <div className="cust-section-head">
           <div>
-            <h2>Every major brand supported</h2>
-            <p>Original diagnostics across leading home appliances</p>
+            <span className="cust-hero-kicker">BRANDS WE SERVICE</span>
+            <h2>Every major brand. One trusted team.</h2>
+            <p>Genuine OEM spares and specialist diagnostics across leading home appliance brands.</p>
           </div>
           <button
             type="button"
@@ -550,13 +556,50 @@ export function CustomerHome({
             All {BRANDS_CATALOG.length} brands →
           </button>
         </div>
-        <div className="cust-brand-grid">
-          {BRANDS_CATALOG.filter((b) => b.featured).map((b) => (
-            <div className="cust-brand-card" key={b.id}>
-              <LazyImage src={b.logo} alt={`${b.name} logo`} />
-              <div>
-                <b>{b.name}</b>
-                <small>{b.specialty}</small>
+        <div className="cust-brand-marquee-stack" aria-label="Supported appliance brands marquee">
+          {brandRows.map((row, rowIdx) => (
+            <div className="cust-brand-marquee" key={rowIdx}>
+              <div className={`cust-brand-track ${rowIdx === 1 ? "is-reverse" : ""}`}>
+                {row.map((b) => (
+                  <button
+                    type="button"
+                    key={b.id}
+                    className="cust-brand-logo-card"
+                    onClick={() => setBrandsModalOpen(true)}
+                    title={`${b.name} — ${b.specialty}`}
+                  >
+                    <div className="cust-brand-logo-frame">
+                      <img
+                        src={b.logo}
+                        alt={`${b.name} logo`}
+                        loading="eager"
+                        decoding="sync"
+                        width={120}
+                        height={46}
+                      />
+                    </div>
+                    <span>{b.name}</span>
+                  </button>
+                ))}
+                {row.map((b) => (
+                  <div
+                    key={`${b.id}-dup`}
+                    className="cust-brand-logo-card"
+                    aria-hidden="true"
+                  >
+                    <div className="cust-brand-logo-frame">
+                      <img
+                        src={b.logo}
+                        alt=""
+                        loading="eager"
+                        decoding="sync"
+                        width={120}
+                        height={46}
+                      />
+                    </div>
+                    <span>{b.name}</span>
+                  </div>
+                ))}
               </div>
             </div>
           ))}

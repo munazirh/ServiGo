@@ -903,7 +903,141 @@
   line-height: 1.4;
 }
 
-/* Brand Pills */
+/* Brand Pills & GPU-Composited Brands Marquee */
+.cust-brand-section {
+  overflow: hidden;
+}
+
+.cust-brand-section .cust-hero-kicker {
+  background: var(--soft-green);
+  color: var(--brand-dark);
+  margin-bottom: 6px;
+}
+
+.cust-brand-marquee-stack {
+  display: grid;
+  gap: 14px;
+}
+
+.cust-brand-marquee {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  padding: 6px 0;
+  contain: layout style paint;
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+}
+
+.cust-brand-track {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  padding-right: 14px;
+  width: max-content;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cust-brand-track {
+    animation: cust-brand-scroll 38s linear infinite;
+  }
+
+  .cust-brand-track.is-reverse {
+    animation: cust-brand-scroll-rev 42s linear infinite;
+  }
+}
+
+.cust-brand-marquee:hover .cust-brand-track,
+.cust-brand-marquee:focus-within .cust-brand-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cust-brand-track {
+    flex-wrap: wrap;
+    width: 100%;
+    padding-right: 0;
+    justify-content: flex-start;
+  }
+  .cust-brand-track > div[aria-hidden="true"] {
+    display: none;
+  }
+}
+
+@keyframes cust-brand-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes cust-brand-scroll-rev {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.cust-brand-logo-card {
+  width: 152px;
+  min-height: 98px;
+  flex: none;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(7, 61, 53, 0.04);
+  transition: transform 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out;
+}
+
+.cust-brand-logo-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--brand);
+  box-shadow: 0 10px 22px rgba(10, 108, 91, 0.1);
+}
+
+.cust-brand-logo-frame {
+  width: 100%;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.cust-brand-logo-frame img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.cust-brand-logo-card span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
 .cust-brand-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
