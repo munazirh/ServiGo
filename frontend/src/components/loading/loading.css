@@ -55,8 +55,9 @@
   align-items: center;
   justify-content: center;
   gap: 16px;
-  background: rgba(247, 250, 248, 0.92);
-  backdrop-filter: blur(8px);
+  background: rgba(247, 250, 248, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
 .sg-boot-brand {
@@ -67,6 +68,22 @@
   font-size: var(--fs-20);
   font-weight: 800;
   color: var(--brand-dark);
+}
+
+.sg-boot-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--brand-dark);
+  color: var(--lime);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 18px;
+  flex-shrink: 0;
+  box-shadow: 0 8px 20px rgba(7, 61, 53, 0.2);
 }
 
 .sg-top-progress {

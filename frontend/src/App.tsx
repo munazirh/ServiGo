@@ -375,7 +375,7 @@ export default function App() {
   const showBlockingLoader = apiActivity.activeMutations > 0;
 
   if (verifyingSession) {
-    return <AppBootLoader label="Verifying your ServiGo portal..." />;
+    return <AppBootLoader label="Loading..." />;
   }
 
   const renderActivePortal = () => {
@@ -480,7 +480,7 @@ export default function App() {
         <div className="servigo-top-progress" role="progressbar" aria-label="Loading" />
       )}
 
-      <Suspense fallback={<AppBootLoader label="Loading your ServiGo workspace..." />}>
+      <Suspense fallback={<AppBootLoader label="Loading..." />}>
         {renderActivePortal()}
       </Suspense>
 
