@@ -498,7 +498,8 @@
 
 @media (min-width: 900px) {
   .cust-hero {
-    min-height: 430px;
+    height: 440px;
+    min-height: 440px;
     border-radius: 28px;
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
     align-items: stretch;
@@ -506,12 +507,16 @@
 
   .cust-hero-media {
     order: 0;
-    height: auto;
-    min-height: 430px;
+    height: 100%;
+    min-height: 440px;
   }
 
   .cust-hero-img {
-    object-position: center 20%;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-position: center 18%;
   }
 
   .cust-hero-shade {
