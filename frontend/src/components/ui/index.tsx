@@ -330,6 +330,7 @@ export function ConfirmDialog({
   busy = false,
   onConfirm,
   onCancel,
+  children,
 }: {
   open: boolean;
   title: string;
@@ -339,6 +340,7 @@ export function ConfirmDialog({
   busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  children?: React.ReactNode;
 }) {
   const titleId = useId();
   return (
@@ -346,6 +348,7 @@ export function ConfirmDialog({
       <div className="ui-confirm-sheet">
         <h3 id={titleId}>{title}</h3>
         <p>{message}</p>
+        {children}
         <div className="ui-confirm-actions">
           <Button variant="secondary" onClick={onCancel} disabled={busy}>
             Cancel

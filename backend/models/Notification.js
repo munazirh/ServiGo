@@ -22,6 +22,25 @@ const notificationSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  entity: {
+    kind: {
+      type: String,
+      enum: ["booking", "ticket", "technician", "user", "system"],
+      default: "system"
+    },
+    id: {
+      type: String,
+      default: ""
+    }
+  },
+  deepLink: {
+    type: String,
+    default: ""
+  },
+  readAt: {
+    type: Date,
+    default: null
+  },
   meta: {
     type: Object,
     default: {}

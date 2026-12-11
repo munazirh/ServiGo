@@ -30,6 +30,10 @@ const {
 } = require("../middleware/validate");
 const {
   createPortalNotification,
+  notifyUser,
+  notifyRoles,
+  safeEmit,
+  forceLogoutUser,
   sendSms,
   sendTechnicianAssigned,
   sendBookingCompleted,
@@ -809,6 +813,45 @@ router.patch(
       }
     }
 
+    const bId = String(updated._id);
+    if (updated.user) {
+      void notifyUser({
+        recipientId: updated.user._id || updated.user,
+        title:
+          status === "completed"
+            ? "Service Completed"
+            : status === "cancelled"
+              ? "Booking Cancelled"
+              : "Booking Updated",
+        message: `Your ${updated.serviceName} booking (${updated.date}) is now ${status}.`,
+        type: "booking",
+        entity: { kind: "booking", id: bId },
+        deepLink: `#/customer/bookings/${bId}`,
+        meta: { bookingId: bId },
+        socketEvent: "booking:updated",
+        socketPayload: { bookingId: bId, status },
+      });
+    }
+    if (updated.technician) {
+      void notifyUser({
+        recipientId: updated.technician,
+        title: status === "cancelled" ? "Assigned Job Cancelled" : "Job Status Updated",
+        message: `${updated.serviceName} (${updated.date}) is now ${status}.`,
+        type: "job",
+        entity: { kind: "booking", id: bId },
+        deepLink: "#/technician/jobs",
+        meta: { bookingId: bId },
+        socketEvent: status === "cancelled" ? "booking:unassigned" : "booking:updated",
+        socketPayload: { bookingId: bId, status, serviceName: updated.serviceName },
+      });
+    }
+    void notifyRoles({
+      roles: ["admin", "support"],
+      excludeUserId: req.user.id,
+      domainEvent: "booking:updated",
+      domainPayload: { bookingId: bId, status },
+    });
+
     res.json(updated);
   })
 );
@@ -885,24 +928,63 @@ router.patch(
       after: { status: "assigned", technician: String(technician._id) },
     });
 
-    if (booking.user) {
-      await Promise.all([
-        createPortalNotification({
-          recipientId: booking.user._id,
-          title: "Technician Assigned",
-          message: `${technician.name} has been assigned to your ${booking.serviceName} booking.`,
-          type: "booking",
-          meta: { bookingId: booking._id, technicianId: technician._id },
-        }),
-        createPortalNotification({
-          recipientId: technician._id,
-          title: "New Job Assigned",
-          message: `You have a new ${booking.serviceName} job assigned. Please accept or reject.`,
-          type: "job",
-          meta: { bookingId: booking._id, customerId: booking.user._id },
-        }),
-      ]).catch(() => {});
+    const bId = String(booking._id);
+    const prevTechId = current.technician ? String(current.technician) : null;
+    const isReassign = Boolean(prevTechId && prevTechId !== String(technician._id));
 
+    if (isReassign) {
+      void notifyUser({
+        recipientId: prevTechId,
+        title: "Job Reassigned",
+        message: `${booking.serviceName} (${booking.date}) was reassigned to another specialist.`,
+        type: "job",
+        entity: { kind: "booking", id: bId },
+        deepLink: "#/technician/jobs",
+        meta: { bookingId: bId },
+        socketEvent: "booking:unassigned",
+        socketPayload: { bookingId: bId, serviceName: booking.serviceName },
+      });
+    }
+
+    await Promise.all([
+      booking.user
+        ? notifyUser({
+            recipientId: booking.user._id,
+            title: isReassign ? "Technician Updated" : "Technician Assigned",
+            message: `${technician.name} has been assigned to your ${booking.serviceName} booking.`,
+            type: "booking",
+            entity: { kind: "booking", id: bId },
+            deepLink: `#/customer/bookings/${bId}`,
+            meta: { bookingId: bId, technicianId: String(technician._id) },
+            socketEvent: "booking:updated",
+            socketPayload: {
+              bookingId: bId,
+              status: "assigned",
+              technician: { _id: technician._id, name: technician.name, phone: technician.phone },
+            },
+          })
+        : Promise.resolve(),
+      notifyUser({
+        recipientId: technician._id,
+        title: "New Job Assigned",
+        message: `You have a new ${booking.serviceName} job assigned (${booking.date} · ${booking.time}). Please accept or reject.`,
+        type: "job",
+        entity: { kind: "booking", id: bId },
+        deepLink: "#/technician/jobs",
+        meta: { bookingId: bId, customerId: booking.user ? String(booking.user._id) : "" },
+        socketEvent: "booking:assigned",
+        socketPayload: { booking },
+      }),
+    ]).catch(() => {});
+
+    void notifyRoles({
+      roles: ["admin", "support"],
+      excludeUserId: req.user.id,
+      domainEvent: "booking:updated",
+      domainPayload: { bookingId: bId, status: "assigned", technicianId: String(technician._id) },
+    });
+
+    if (booking.user) {
       if (technician.phone) {
         sendTechnicianAssigned({
           customerEmail: booking.user.email,
@@ -993,6 +1075,32 @@ router.post(
           continue;
         }
         results.push({ id, ok: true });
+        if (updated.user) {
+          void notifyUser({
+            recipientId: updated.user,
+            title: "Booking Updated",
+            message: `Your ${updated.serviceName} booking status is now ${status}.`,
+            type: "booking",
+            entity: { kind: "booking", id: String(updated._id) },
+            deepLink: `#/customer/bookings/${updated._id}`,
+            meta: { bookingId: String(updated._id) },
+            socketEvent: "booking:updated",
+            socketPayload: { bookingId: String(updated._id), status },
+          });
+        }
+        if (updated.technician) {
+          void notifyUser({
+            recipientId: updated.technician,
+            title: status === "cancelled" ? "Assigned Job Cancelled" : "Job Status Updated",
+            message: `${updated.serviceName} (${updated.date}) updated to ${status}.`,
+            type: "job",
+            entity: { kind: "booking", id: String(updated._id) },
+            deepLink: "#/technician/jobs",
+            meta: { bookingId: String(updated._id) },
+            socketEvent: status === "cancelled" ? "booking:unassigned" : "booking:updated",
+            socketPayload: { bookingId: String(updated._id), status },
+          });
+        }
       } else {
         if (current.status === "completed" || current.status === "cancelled") {
           results.push({
@@ -1013,7 +1121,46 @@ router.post(
           continue;
         }
         results.push({ id, ok: true });
+        if (current.technician && String(current.technician) !== String(tech._id)) {
+          safeEmit(`user:${String(current.technician)}`, "booking:unassigned", {
+            bookingId: String(updated._id),
+            serviceName: updated.serviceName,
+          });
+        }
+        void notifyUser({
+          recipientId: tech._id,
+          title: "New Job Assigned",
+          message: `You were assigned ${updated.serviceName} (${updated.date} · ${updated.time}).`,
+          type: "job",
+          entity: { kind: "booking", id: String(updated._id) },
+          deepLink: "#/technician/jobs",
+          meta: { bookingId: String(updated._id) },
+          socketEvent: "booking:assigned",
+          socketPayload: { booking: updated },
+        });
+        if (updated.user) {
+          void notifyUser({
+            recipientId: updated.user,
+            title: "Technician Assigned",
+            message: `${tech.name} has been assigned to your ${updated.serviceName} booking.`,
+            type: "booking",
+            entity: { kind: "booking", id: String(updated._id) },
+            deepLink: `#/customer/bookings/${updated._id}`,
+            meta: { bookingId: String(updated._id) },
+            socketEvent: "booking:updated",
+            socketPayload: { bookingId: String(updated._id), status: "assigned" },
+          });
+        }
       }
+    }
+
+    if (results.some((r) => r.ok)) {
+      void notifyRoles({
+        roles: ["admin", "support"],
+        excludeUserId: req.user.id,
+        domainEvent: "booking:updated",
+        domainPayload: { bulkAction: action },
+      });
     }
 
     const succeeded = results.filter((r) => r.ok).length;
@@ -1258,6 +1405,25 @@ router.patch(
       after: { isApproved: provider.isApproved },
     });
 
+    if (provider.isApproved) {
+      void notifyUser({
+        recipientId: provider._id,
+        title: "Account Approved",
+        message: "Your technician profile has been approved! You can now receive job assignments.",
+        type: "system",
+        entity: { kind: "technician", id: String(provider._id) },
+        deepLink: "#/technician/jobs",
+      });
+    } else {
+      forceLogoutUser(provider._id, "Your technician verification is paused or under review.");
+    }
+    void notifyRoles({
+      roles: ["admin", "support"],
+      excludeUserId: req.user.id,
+      domainEvent: "provider:updated",
+      domainPayload: { providerId: String(provider._id), isApproved: provider.isApproved },
+    });
+
     res.json({
       message: `Provider ${req.body.isApproved ? "approved" : "rejected"}`,
       provider: sanitizeUser(provider),
@@ -1390,6 +1556,24 @@ router.patch(
       entityId: updated._id,
       before: { isBlocked: target.isBlocked },
       after: { isBlocked: updated.isBlocked },
+    });
+
+    if (updated.isBlocked) {
+      forceLogoutUser(updated._id, "Your account has been suspended by an administrator.");
+    } else {
+      void notifyUser({
+        recipientId: updated._id,
+        title: "Account Restored",
+        message: "Your ServiGo account access has been restored.",
+        type: "system",
+        entity: { kind: "user", id: String(updated._id) },
+      });
+    }
+    void notifyRoles({
+      roles: ["admin"],
+      excludeUserId: req.user.id,
+      domainEvent: "user:updated",
+      domainPayload: { userId: String(updated._id), isBlocked: updated.isBlocked },
     });
 
     res.json({
@@ -1630,23 +1814,35 @@ router.post(
       after: { serviceName: service.name, price: service.price },
     });
 
-    createPortalNotification({
-      recipientId: customer._id,
-      title: "Booking Created by Service Desk",
-      message: `Your ${service.name} booking was created successfully.`,
-      type: "booking",
-      meta: { bookingId: booking._id },
-    }).catch(() => {});
+    const populatedBooking = await Booking.findById(booking._id)
+      .populate("user", "name email phone")
+      .populate("service", "name category price")
+      .lean();
+
+    void Promise.all([
+      notifyUser({
+        recipientId: customer._id,
+        title: "Booking Created by Service Desk",
+        message: `Your ${service.name} booking was created for ${b.date} at ${resolvedTime}.`,
+        type: "booking",
+        entity: { kind: "booking", id: String(booking._id) },
+        deepLink: `#/customer/bookings/${booking._id}`,
+        meta: { bookingId: String(booking._id) },
+        socketEvent: "booking:updated",
+        socketPayload: { booking: populatedBooking },
+      }),
+      notifyRoles({
+        roles: ["admin", "support"],
+        excludeUserId: req.user.id,
+        domainEvent: "booking:updated",
+        domainPayload: { bookingId: String(booking._id), status: "pending", callerBooking: true },
+      }),
+    ]);
 
     sendSms({
       phone: customer.phone,
       text: `ServiGo booking confirmed: ${service.name} on ${b.date} at ${resolvedTime}.`,
     }).catch(() => {});
-
-    const populatedBooking = await Booking.findById(booking._id)
-      .populate("user", "name email phone")
-      .populate("service", "name category price")
-      .lean();
 
     res.status(201).json({
       message: "Caller booking created successfully.",

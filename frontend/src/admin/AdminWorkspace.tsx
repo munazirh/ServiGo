@@ -1,6 +1,7 @@
 import { Icon } from "../components/Icons";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSocket } from "../shared/socket/SocketProvider";
 import {
   CardsSkeleton,
   DashboardSkeleton,
@@ -138,6 +139,21 @@ function AdminWorkspaceInner({
 
   const isOnline = useOnlineStatus();
   const tabVisible = useTabVisible();
+  const queryClient = useQueryClient();
+  const { subscribeEvents } = useSocket();
+
+  useEffect(() => {
+    return subscribeEvents((ev) => {
+      if (
+        ev.type === "booking:updated" ||
+        ev.type === "ticket:updated" ||
+        ev.type === "provider:updated" ||
+        ev.type === "user:updated"
+      ) {
+        void queryClient.invalidateQueries();
+      }
+    });
+  }, [queryClient, subscribeEvents]);
 
   const dashboardQuery = useDashboardQuery(
     dateRange,

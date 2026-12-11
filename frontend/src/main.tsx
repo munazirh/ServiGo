@@ -4,7 +4,7 @@ import "./styles/tokens.css";
 import "./index.css";
 import "./styles/ui.css";
 import "./components/loading/loading.css";
-import "./styles/admin.css";
+import "./styles/customer.css";
 import App from "./App";
 
 createRoot(document.getElementById("root")!).render(

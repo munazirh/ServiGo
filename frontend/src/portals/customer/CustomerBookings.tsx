@@ -1,0 +1,466 @@
+import { useMemo, useState } from "react";
+import { Icon, StatusPill } from "../../components/Icons";
+import { TableSkeleton } from "../../components/loading";
+import { ConfirmDialog, EmptyState } from "../../components/ui";
+import {
+  submitBookingReview,
+  updateBookingStatus,
+} from "../../shared/services/api";
+import { formatINR } from "../../shared/utils/media";
+import type { BookingItem } from "../../types";
+import { formatBookingStatus, statusToTone } from "../../utils/catalog";
+
+interface CustomerBookingsProps {
+  bookings: BookingItem[];
+  loading: boolean;
+  selectedBookingId?: string;
+  isLiveConnected?: boolean;
+  onSelectBooking: (id?: string) => void;
+  onRefresh: () => Promise<void> | void;
+  onBookAgain: (idOrCat?: string) => void;
+  onRaiseTicketForBooking: (booking: BookingItem) => void;
+  onNotify: (msg: string, isError?: boolean) => void;
+}
+
+type BookingTab = "ongoing" | "past" | "cancelled";
+
+export function CustomerBookings({
+  bookings,
+  loading,
+  selectedBookingId,
+  isLiveConnected = false,
+  onSelectBooking,
+  onRefresh,
+  onBookAgain,
+  onRaiseTicketForBooking,
+  onNotify,
+}: CustomerBookingsProps) {
+  const [tab, setTab] = useState<BookingTab>("ongoing");
+  const [cancelTarget, setCancelTarget] = useState<BookingItem | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+
+  const [reviewTarget, setReviewTarget] = useState<BookingItem | null>(null);
+  const [ratingVal, setRatingVal] = useState(5);
+  const [reviewText, setReviewText] = useState("");
+  const [reviewSaving, setReviewSaving] = useState(false);
+
+  const grouped = useMemo(() => {
+    return {
+      ongoing: bookings.filter(
+        (b) => b.status === "pending" || b.status === "assigned"
+      ),
+      past: bookings.filter((b) => b.status === "completed"),
+      cancelled: bookings.filter((b) => b.status === "cancelled"),
+    };
+  }, [bookings]);
+
+  const selectedBooking = useMemo(
+    () =>
+      selectedBookingId
+        ? bookings.find((b) => b._id === selectedBookingId) || null
+        : null,
+    [bookings, selectedBookingId]
+  );
+
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget) return;
+    try {
+      setCancelling(true);
+      await updateBookingStatus(cancelTarget._id, "cancelled");
+      onNotify(
+        cancelReason.trim()
+          ? `Booking cancelled (${cancelReason.trim()}).`
+          : "Booking cancelled."
+      );
+      setCancelTarget(null);
+      setCancelReason("");
+      await onRefresh();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Could not cancel booking.",
+        true
+      );
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewTarget) return;
+    try {
+      setReviewSaving(true);
+      await submitBookingReview(reviewTarget._id, {
+        rating: ratingVal,
+        review: reviewText.trim(),
+      });
+      onNotify("Thank you for your feedback!");
+      setReviewTarget(null);
+      setReviewText("");
+      await onRefresh();
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Could not save review.",
+        true
+      );
+    } finally {
+      setReviewSaving(false);
+    }
+  };
+
+  const renderStepper = (b: BookingItem) => {
+    if (b.status === "cancelled") {
+      return (
+        <div className="cust-stepper">
+          <div className="cust-step-node is-done">Booked</div>
+          <div className="cust-step-node is-cancelled">Cancelled</div>
+          <div className="cust-step-node">Closed</div>
+        </div>
+      );
+    }
+    const step1Done = true;
+    const step2Done = b.status === "assigned" || b.status === "completed";
+    const step3Done = b.status === "completed";
+    const step2Label =
+      b.technicianAction === "accepted"
+        ? "Tech confirmed"
+        : b.technician
+          ? "Tech assigned"
+          : "Assigning tech";
+
+    return (
+      <div className="cust-stepper" aria-label="Booking progress">
+        <div className={`cust-step-node ${step1Done ? "is-done" : ""}`}>
+          1. Booked
+        </div>
+        <div className={`cust-step-node ${step2Done ? "is-done" : ""}`}>
+          2. {step2Label}
+        </div>
+        <div className={`cust-step-node ${step3Done ? "is-done" : ""}`}>
+          3. Completed
+        </div>
+      </div>
+    );
+  };
+
+  if (selectedBooking) {
+    const srvId =
+      typeof selectedBooking.service === "string"
+        ? selectedBooking.service
+        : selectedBooking.service?._id || selectedBooking.category;
+
+    return (
+      <section aria-label="Booking detail">
+        <button
+          type="button"
+          className="cust-btn cust-btn-ghost"
+          onClick={() => onSelectBooking(undefined)}
+        >
+          <Icon name="back" size={16} /> Back to My Bookings
+        </button>
+
+        <article className="cust-card">
+          <div className="cust-section-head">
+            <div>
+              <small className="cust-tnum">Booking #{selectedBooking._id.slice(-8)}</small>
+              <h2>{selectedBooking.serviceName}</h2>
+            </div>
+            <StatusPill tone={statusToTone(selectedBooking.status)}>
+              {formatBookingStatus(selectedBooking.status)}
+            </StatusPill>
+          </div>
+
+          {renderStepper(selectedBooking)}
+
+          <div className="cust-grid-2">
+            <div className="cust-card">
+              <b>Visit schedule &amp; address</b>
+              <p className="cust-tnum">
+                {selectedBooking.date} {selectedBooking.time ? `· ${selectedBooking.time}` : ""}
+              </p>
+              <p>{selectedBooking.location}</p>
+            </div>
+
+            <div className="cust-card">
+              <b>Technician</b>
+              {selectedBooking.technician ? (
+                <>
+                  <p>{selectedBooking.technician.name}</p>
+                  {selectedBooking.technician.phone && (
+                    <a
+                      href={`tel:${selectedBooking.technician.phone}`}
+                      className="cust-btn cust-btn-secondary"
+                    >
+                      <Icon name="phone" size={16} /> Call Technician
+                    </a>
+                  )}
+                </>
+              ) : (
+                <p>Dispatching nearest verified technician shortly.</p>
+              )}
+            </div>
+          </div>
+
+          <div className="cust-price-summary-box">
+            <div>
+              <small>Payment ({selectedBooking.paymentMethod.toUpperCase()})</small>
+              <div>
+                <b>
+                  {selectedBooking.paymentStatus === "paid"
+                    ? "Paid online"
+                    : "Pay on visit"}
+                </b>
+              </div>
+            </div>
+            <strong className="cust-price-tag cust-tnum">
+              {formatINR(selectedBooking.price)}
+            </strong>
+          </div>
+
+          <div className="cust-chip-row">
+            {selectedBooking.status === "pending" && (
+              <button
+                type="button"
+                className="cust-btn cust-btn-danger"
+                onClick={() => setCancelTarget(selectedBooking)}
+              >
+                Cancel booking
+              </button>
+            )}
+            {selectedBooking.status === "completed" && !selectedBooking.rating && (
+              <button
+                type="button"
+                className="cust-btn cust-btn-primary"
+                onClick={() => {
+                  setReviewTarget(selectedBooking);
+                  setRatingVal(5);
+                  setReviewText("");
+                }}
+              >
+                Rate &amp; review
+              </button>
+            )}
+            <button
+              type="button"
+              className="cust-btn cust-btn-secondary"
+              onClick={() => onBookAgain(srvId)}
+            >
+              Book again
+            </button>
+            <button
+              type="button"
+              className="cust-btn cust-btn-ghost"
+              onClick={() => onRaiseTicketForBooking(selectedBooking)}
+            >
+              Need help with this booking
+            </button>
+          </div>
+        </article>
+      </section>
+    );
+  }
+
+  const activeList = grouped[tab];
+
+  return (
+    <section aria-label="My bookings">
+      <div className="cust-section-head">
+        <div>
+          <h2>My Bookings</h2>
+          <p>Track live technician assignment and view invoices</p>
+        </div>
+        <span className={`cust-live-dot ${isLiveConnected ? "is-live" : ""}`}>
+          {isLiveConnected ? "Live" : "Sync"}
+        </span>
+      </div>
+
+      <div className="cust-tab-row" role="tablist" aria-label="Booking status tabs">
+        {(
+          [
+            ["ongoing", `Ongoing (${grouped.ongoing.length})`],
+            ["past", `Past (${grouped.past.length})`],
+            ["cancelled", `Cancelled (${grouped.cancelled.length})`],
+          ] as [BookingTab, string][]
+        ).map(([key, label]) => (
+          <button
+            type="button"
+            key={key}
+            role="tab"
+            aria-selected={tab === key}
+            className={`cust-nav-pill ${tab === key ? "is-active" : ""}`}
+            onClick={() => setTab(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {loading && bookings.length === 0 ? (
+        <TableSkeleton rows={3} />
+      ) : activeList.length === 0 ? (
+        <EmptyState
+          icon="calendar"
+          title={`No ${tab} bookings`}
+          description="Ready to schedule an appliance visit? Book in 60 seconds."
+          action={
+            <button
+              type="button"
+              className="cust-btn cust-btn-primary"
+              onClick={() => onBookAgain()}
+            >
+              Book a service
+            </button>
+          }
+        />
+      ) : (
+        <div className="cust-form-grid">
+          {activeList.map((b) => (
+            <article className="cust-card" key={b._id}>
+              <div className="cust-section-head">
+                <div>
+                  <span className="cust-service-cat">{b.category}</span>
+                  <h3>{b.serviceName}</h3>
+                </div>
+                <StatusPill tone={statusToTone(b.status)}>
+                  {formatBookingStatus(b.status)}
+                </StatusPill>
+              </div>
+
+              {renderStepper(b)}
+
+              <p className="cust-tnum">
+                {b.date} {b.time ? `· ${b.time}` : ""} · {b.location}
+              </p>
+
+              <div className="cust-service-foot">
+                <strong className="cust-price-tag cust-tnum">
+                  {formatINR(b.price)}
+                </strong>
+                <div className="cust-chip-row">
+                  {b.status === "pending" && (
+                    <button
+                      type="button"
+                      className="cust-btn cust-btn-danger"
+                      onClick={() => setCancelTarget(b)}
+                    >
+                      Cancel
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="cust-btn cust-btn-secondary"
+                    onClick={() => onSelectBooking(b._id)}
+                  >
+                    View details
+                  </button>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {/* Cancel Confirm Dialog with optional reason */}
+      {cancelTarget && (
+        <ConfirmDialog
+          open={Boolean(cancelTarget)}
+          title="Cancel booking?"
+          message={`Cancel ${cancelTarget.serviceName} scheduled for ${cancelTarget.date}?`}
+          confirmLabel={cancelling ? "Cancelling..." : "Yes, cancel booking"}
+          danger
+          busy={cancelling}
+          onCancel={() => {
+            setCancelTarget(null);
+            setCancelReason("");
+          }}
+          onConfirm={() => void handleConfirmCancel()}
+        >
+          <div className="cust-field">
+            <label htmlFor="cust-cancel-reason">Reason (optional)</label>
+            <input
+              id="cust-cancel-reason"
+              type="text"
+              className="cust-input"
+              placeholder="e.g., Rescheduling to another day"
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+            />
+          </div>
+        </ConfirmDialog>
+      )}
+
+      {/* Rate & Review Modal */}
+      {reviewTarget && (
+        <div
+          className="cust-wizard-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setReviewTarget(null);
+          }}
+        >
+          <form
+            className="cust-wizard-panel"
+            onSubmit={(e) => void handleSubmitReview(e)}
+          >
+            <div className="cust-wizard-head">
+              <h2>Rate your experience</h2>
+              <button
+                type="button"
+                className="cust-icon-btn"
+                aria-label="Close review modal"
+                onClick={() => setReviewTarget(null)}
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+            <div className="cust-wizard-body">
+              <b>{reviewTarget.serviceName}</b>
+              <div className="cust-chip-row">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    type="button"
+                    key={n}
+                    className={`cust-btn ${
+                      ratingVal >= n ? "cust-btn-primary" : "cust-btn-secondary"
+                    }`}
+                    onClick={() => setRatingVal(n)}
+                  >
+                    {n} ★
+                  </button>
+                ))}
+              </div>
+              <div className="cust-field">
+                <label htmlFor="cust-review-note">Review notes (optional)</label>
+                <textarea
+                  id="cust-review-note"
+                  rows={3}
+                  className="cust-textarea"
+                  placeholder="Share how the technician performed..."
+                  value={reviewText}
+                  onChange={(e) => setReviewText(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="cust-wizard-foot">
+              <button
+                type="button"
+                className="cust-btn cust-btn-ghost"
+                onClick={() => setReviewTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="cust-btn cust-btn-primary"
+                disabled={reviewSaving}
+              >
+                {reviewSaving ? "Submitting..." : "Submit rating"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </section>
+  );
+}

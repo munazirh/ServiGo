@@ -1,9 +1,11 @@
 const express = require("express");
 const { z } = require("zod");
 const customerController = require("../controllers/customerController");
+const Customer = require("../models/customer");
 const auth = require("../middleware/auth");
-const { authLimiter, resetLimiter, asyncHandler } = require("../middleware/resilience");
+const { authLimiter, resetLimiter, asyncHandler, AppError } = require("../middleware/resilience");
 const { validate, indianPhoneSchema } = require("../middleware/validate");
+const { sanitizeUser } = require("../utils/sanitize");
 
 const router = express.Router();
 
@@ -28,6 +30,27 @@ router.post("/customer/register", authLimiter, validate({ body: registerSchema }
 router.post("/technician/register", customerController.registerTechnician);
 router.post("/customer/login", authLimiter, validate({ body: loginSchema }), customerController.login);
 router.post("/customer/reset-password", resetLimiter, validate({ body: resetSchema }), customerController.resetPassword);
+
+router.get(
+  "/customer/me",
+  auth,
+  asyncHandler(async (req, res) => {
+    const user = await Customer.findById(req.user.id)
+      .select("-password")
+      .lean();
+    if (!user) {
+      throw new AppError(401, "USER_NOT_FOUND", "Account no longer exists.");
+    }
+    const normalizedRole =
+      user.role === "technician" || user.role === "support" || user.role === "admin"
+        ? user.role
+        : "customer";
+    res.json({
+      user: sanitizeUser(user),
+      role: normalizedRole,
+    });
+  })
+);
 
 router.get(
   "/customer/profile",

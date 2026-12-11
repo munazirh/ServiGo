@@ -95,8 +95,11 @@ export interface NotificationItem {
   recipient: string;
   title: string;
   message: string;
-  type: "booking" | "job" | "system";
+  type: "booking" | "job" | "support" | "system" | "info";
   isRead: boolean;
+  entity?: { kind: string; id: string };
+  deepLink?: string;
+  readAt?: string | null;
   meta?: Record<string, unknown>;
   createdAt: string;
 }

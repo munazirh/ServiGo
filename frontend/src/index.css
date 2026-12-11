@@ -471,6 +471,22 @@ dialog.native-sheet-dialog textarea:focus-visible {
   line-height: 1;
 }
 
+.servigo-toast > button.servigo-toast-link {
+  margin-left: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--lime);
+  color: var(--brand-dark);
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.servigo-toast > button.servigo-toast-link + button {
+  margin-left: 4px;
+}
+
 /* ==================== INLINE CARDS, FORMS & PORTAL EXTENSIONS ==================== */
 .inline-form-card {
   margin-bottom: 14px;
