@@ -136,11 +136,11 @@ export function GearLoader({ size = "md", label, inline = false }: GearLoaderPro
   );
 }
 
-export function AppBootLoader({ label = "Loading ServiGo Admin..." }: { label?: string }) {
+export function AppBootLoader({ label = "Loading..." }: { label?: string }) {
   return (
     <div className="sg-boot-overlay" role="status" aria-live="polite">
       <div className="sg-boot-brand">
-        <span className="adm-brand-mark">S</span>
+        <span className="sg-boot-mark" aria-hidden="true">S</span>
         <span>ServiGo</span>
       </div>
       <GearLoader size="lg" label={label} />
