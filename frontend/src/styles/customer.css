@@ -926,20 +926,33 @@
   background: var(--surface);
 }
 
+.cust-brand-card .lazy-image,
 .cust-brand-card .sg-lazy-box {
   width: 44px;
   height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 10px;
-  background: var(--slate-50);
+  background: #ffffff;
+  border: 1px solid var(--line);
   flex-shrink: 0;
   padding: 4px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cust-brand-card .lazy-image.loaded .image-skeleton {
+  display: none;
 }
 
 .cust-brand-card img,
+.cust-brand-card .lazy-image img,
 .cust-brand-card .sg-lazy-img {
   width: 100%;
   height: 100%;
-  border-radius: 8px;
+  border-radius: 6px;
   object-fit: contain;
   background: transparent;
 }
