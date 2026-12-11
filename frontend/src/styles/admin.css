@@ -539,12 +539,24 @@
     width: 100%;
     justify-content: space-between;
     gap: 6px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
 
   .adm-date-controls {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 0;
+    gap: 6px;
+  }
+
+  .adm-date-controls .adm-ctrl-field {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .adm-date-controls .adm-ctrl-select {
+    padding: 0 8px;
+    font-size: var(--fs-13);
+    gap: 4px;
   }
 
   .adm-date-select {
@@ -554,16 +566,25 @@
     font-size: var(--fs-12);
   }
 
+  .adm-compare-label {
+    display: none;
+  }
+
   .adm-compare-btn {
-    padding: 0 10px;
-    font-size: var(--fs-12);
+    min-width: 44px;
+    width: 44px;
+    padding: 0;
     flex-shrink: 0;
   }
 
   .adm-new-btn {
     min-width: 44px;
-    padding: 0 12px;
+    padding: 0 10px;
     flex-shrink: 0;
+  }
+
+  .adm-custom-dates {
+    width: 100%;
   }
 }
 
@@ -579,8 +600,10 @@
   gap: 6px;
 }
 
-.adm-date-controls .adm-ctrl-field {
-  min-width: 132px;
+@media (min-width: 768px) {
+  .adm-date-controls .adm-ctrl-field {
+    min-width: 132px;
+  }
 }
 
 .adm-date-controls .adm-ctrl-select {
@@ -608,6 +631,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   height: var(--control-h);
   min-height: var(--control-h);
   padding: 0 12px;
