@@ -382,7 +382,7 @@ export function ReportsScreen({
             }
           >
             <div className="adm-chart-box">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                 <AreaChart data={bucketSeries}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
                   <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
@@ -437,7 +437,7 @@ export function ReportsScreen({
           >
             <div className="adm-donut-layout">
               <div className="adm-donut-box">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                   <PieChart>
                     <Pie
                       data={paymentSplit}
@@ -486,7 +486,7 @@ export function ReportsScreen({
             }
           >
             <div className="adm-chart-box">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                 <BarChart data={byCategory}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
                   <XAxis dataKey="name" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
@@ -516,7 +516,7 @@ export function ReportsScreen({
             }
           >
             <div className="adm-chart-box">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                 <BarChart data={topServices} layout="vertical" margin={{ left: 16 }}>
                   <CartesianGrid stroke="#e7ecea" horizontal={false} />
                   <XAxis type="number" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} tickFormatter={(v) => formatINRCompact(Number(v))} />
@@ -554,7 +554,7 @@ export function ReportsScreen({
             }
           >
             <div className="adm-chart-box">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                 <BarChart data={bucketSeries}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
                   <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
@@ -579,7 +579,7 @@ export function ReportsScreen({
             tableRows={bucketSeries}
           >
             <div className="adm-chart-box">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                 <LineChart data={bucketSeries}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
                   <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
@@ -647,7 +647,7 @@ export function ReportsScreen({
             tableRows={bucketSeries}
           >
             <div className="adm-chart-box">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                 <LineChart data={bucketSeries}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
                   <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
@@ -676,7 +676,7 @@ export function ReportsScreen({
             tableRows={qualitySummary.ticketChart}
           >
             <div className="adm-chart-box">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                 <BarChart data={qualitySummary.ticketChart}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
                   <XAxis dataKey="status" tick={{ fontSize: 12 }} />
@@ -721,7 +721,7 @@ export function ReportsScreen({
             }
           >
             <div className="adm-chart-box">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                 <BarChart data={techLeaderboard}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
                   <XAxis dataKey="name" tick={{ fontSize: 12 }} />
