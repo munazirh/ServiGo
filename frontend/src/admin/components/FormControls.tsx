@@ -8,7 +8,23 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "../../components/Icons";
+
+function useIsMobileSheet(): boolean {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  return isMobile;
+}
 
 export type ControlSize = "compact" | "md" | "lg";
 
@@ -228,6 +244,8 @@ export function SelectInput({
   const [open, setOpen] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const isMobileSheet = useIsMobileSheet();
 
   const selectedOption =
     options.find((o) => o.value === currentVal) || options[0];
@@ -241,7 +259,12 @@ export function SelectInput({
     setActiveIdx(idx);
 
     const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        wrapRef.current &&
+        !wrapRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
@@ -315,50 +338,68 @@ export function SelectInput({
             </span>
           </button>
 
-          {open && (
-            <div className="adm-select-backdrop" role="presentation">
-              <div className="adm-select-menu" role="dialog" aria-label={ariaLabel || label || "Options"}>
-                <div className="adm-combo-sheet-bar">
-                  <span className="adm-sheet-handle" />
-                  <div className="adm-combo-sheet-head">
-                    <b>{ariaLabel || label || "Choose option"}</b>
-                    <button
-                      type="button"
-                      className="adm-mini-btn"
-                      onClick={() => setOpen(false)}
-                      aria-label="Close options"
-                    >
-                      <Icon name="close" size={15} />
-                    </button>
-                  </div>
-                </div>
-                <ul className="adm-combo-list" role="listbox">
-                  {options.map((opt, idx) => {
-                    const isSelected = opt.value === currentVal;
-                    return (
-                      <li key={`${opt.value}-${idx}`}>
+          {open &&
+            (() => {
+              const menuNode = (
+                <div
+                  ref={menuRef}
+                  className="adm-select-backdrop"
+                  role="presentation"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (e.target === e.currentTarget) setOpen(false);
+                  }}
+                >
+                  <div
+                    className="adm-select-menu"
+                    role="dialog"
+                    aria-label={ariaLabel || label || "Options"}
+                  >
+                    <div className="adm-combo-sheet-bar">
+                      <span className="adm-sheet-handle" />
+                      <div className="adm-combo-sheet-head">
+                        <b>{ariaLabel || label || "Choose option"}</b>
                         <button
                           type="button"
-                          role="option"
-                          disabled={opt.disabled}
-                          aria-selected={isSelected}
-                          className={`adm-combo-opt ${
-                            idx === activeIdx ? "is-active" : ""
-                          } ${isSelected ? "is-selected" : ""}`}
-                          onClick={() => pickOption(opt)}
+                          className="adm-mini-btn"
+                          onClick={() => setOpen(false)}
+                          aria-label="Close options"
                         >
-                          <span className="adm-combo-opt-copy">
-                            <b>{opt.label}</b>
-                          </span>
-                          {isSelected && <Icon name="check" size={15} />}
+                          <Icon name="close" size={15} />
                         </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            </div>
-          )}
+                      </div>
+                    </div>
+                    <ul className="adm-combo-list" role="listbox">
+                      {options.map((opt, idx) => {
+                        const isSelected = opt.value === currentVal;
+                        return (
+                          <li key={`${opt.value}-${idx}`}>
+                            <button
+                              type="button"
+                              role="option"
+                              disabled={opt.disabled}
+                              aria-selected={isSelected}
+                              className={`adm-combo-opt ${
+                                idx === activeIdx ? "is-active" : ""
+                              } ${isSelected ? "is-selected" : ""}`}
+                              onClick={() => pickOption(opt)}
+                            >
+                              <span className="adm-combo-opt-copy">
+                                <b>{opt.label}</b>
+                              </span>
+                              {isSelected && <Icon name="check" size={15} />}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                </div>
+              );
+              return isMobileSheet && typeof document !== "undefined"
+                ? createPortal(menuNode, document.body)
+                : menuNode;
+            })()}
         </div>
       )}
     </FormField>
@@ -511,7 +552,9 @@ export function Combobox({
   const [query, setQuery] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const isMobileSheet = useIsMobileSheet();
 
   const selected = useMemo(
     () => options.find((o) => o.value === value) || null,
@@ -534,7 +577,12 @@ export function Combobox({
     window.requestAnimationFrame(() => searchInputRef.current?.focus());
 
     const handleOutside = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        wrapRef.current &&
+        !wrapRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
@@ -577,82 +625,96 @@ export function Combobox({
             </span>
           </button>
 
-          {open && (
-            <div className="adm-combo-backdrop" role="presentation">
-              <div
-                className="adm-combo-menu"
-                role="dialog"
-                aria-label={label || placeholder}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowDown") {
-                    e.preventDefault();
-                    setActiveIdx((i) => Math.min(filtered.length - 1, i + 1));
-                  } else if (e.key === "ArrowUp") {
-                    e.preventDefault();
-                    setActiveIdx((i) => Math.max(0, i - 1));
-                  } else if (e.key === "Enter" && filtered[activeIdx]) {
-                    e.preventDefault();
-                    choose(filtered[activeIdx]);
-                  }
-                }}
-              >
-                <div className="adm-combo-sheet-bar">
-                  <span className="adm-sheet-handle" />
-                  <div className="adm-combo-sheet-head">
-                    <b>{label || placeholder}</b>
-                    <button
-                      type="button"
-                      className="adm-mini-btn"
-                      onClick={() => setOpen(false)}
-                      aria-label="Close selector"
-                    >
-                      <Icon name="close" size={15} />
-                    </button>
-                  </div>
-                </div>
-                <div className="adm-combo-search">
-                  <Icon name="search" size={14} />
-                  <input
-                    ref={searchInputRef}
-                    type="search"
-                    className="adm-inner-input"
-                    placeholder={searchPlaceholder}
-                    value={query}
-                    onChange={(e) => {
-                      setQuery(e.target.value);
-                      setActiveIdx(0);
+          {open &&
+            (() => {
+              const comboNode = (
+                <div
+                  ref={menuRef}
+                  className="adm-combo-backdrop"
+                  role="presentation"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (e.target === e.currentTarget) setOpen(false);
+                  }}
+                >
+                  <div
+                    className="adm-combo-menu"
+                    role="dialog"
+                    aria-label={label || placeholder}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowDown") {
+                        e.preventDefault();
+                        setActiveIdx((i) => Math.min(filtered.length - 1, i + 1));
+                      } else if (e.key === "ArrowUp") {
+                        e.preventDefault();
+                        setActiveIdx((i) => Math.max(0, i - 1));
+                      } else if (e.key === "Enter" && filtered[activeIdx]) {
+                        e.preventDefault();
+                        choose(filtered[activeIdx]);
+                      }
                     }}
-                  />
-                </div>
-                <ul className="adm-combo-list" role="listbox">
-                  {filtered.length === 0 ? (
-                    <li className="adm-combo-empty">{emptyText}</li>
-                  ) : (
-                    filtered.map((opt, idx) => (
-                      <li key={opt.value}>
+                  >
+                    <div className="adm-combo-sheet-bar">
+                      <span className="adm-sheet-handle" />
+                      <div className="adm-combo-sheet-head">
+                        <b>{label || placeholder}</b>
                         <button
                           type="button"
-                          role="option"
-                          disabled={opt.disabled}
-                          aria-selected={opt.value === value}
-                          className={`adm-combo-opt ${idx === activeIdx ? "is-active" : ""} ${
-                            opt.value === value ? "is-selected" : ""
-                          }`}
-                          onClick={() => choose(opt)}
+                          className="adm-mini-btn"
+                          onClick={() => setOpen(false)}
+                          aria-label="Close selector"
                         >
-                          <span className="adm-combo-opt-copy">
-                            <b>{opt.label}</b>
-                            {opt.sublabel && <small>{opt.sublabel}</small>}
-                          </span>
-                          {opt.value === value && <Icon name="check" size={15} />}
+                          <Icon name="close" size={15} />
                         </button>
-                      </li>
-                    ))
-                  )}
-                </ul>
-              </div>
-            </div>
-          )}
+                      </div>
+                    </div>
+                    <div className="adm-combo-search">
+                      <Icon name="search" size={14} />
+                      <input
+                        ref={searchInputRef}
+                        type="search"
+                        className="adm-inner-input"
+                        placeholder={searchPlaceholder}
+                        value={query}
+                        onChange={(e) => {
+                          setQuery(e.target.value);
+                          setActiveIdx(0);
+                        }}
+                      />
+                    </div>
+                    <ul className="adm-combo-list" role="listbox">
+                      {filtered.length === 0 ? (
+                        <li className="adm-combo-empty">{emptyText}</li>
+                      ) : (
+                        filtered.map((opt, idx) => (
+                          <li key={opt.value}>
+                            <button
+                              type="button"
+                              role="option"
+                              disabled={opt.disabled}
+                              aria-selected={opt.value === value}
+                              className={`adm-combo-opt ${idx === activeIdx ? "is-active" : ""} ${
+                                opt.value === value ? "is-selected" : ""
+                              }`}
+                              onClick={() => choose(opt)}
+                            >
+                              <span className="adm-combo-opt-copy">
+                                <b>{opt.label}</b>
+                                {opt.sublabel && <small>{opt.sublabel}</small>}
+                              </span>
+                              {opt.value === value && <Icon name="check" size={15} />}
+                            </button>
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                  </div>
+                </div>
+              );
+              return isMobileSheet && typeof document !== "undefined"
+                ? createPortal(comboNode, document.body)
+                : comboNode;
+            })()}
         </div>
       )}
     </FormField>
