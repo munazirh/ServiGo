@@ -29,19 +29,25 @@ function pctDelta(curr, prev) {
 }
 
 function buildDateBuckets(start, end) {
-  const days = Math.max(1, Math.ceil((end.getTime() - start.getTime() + 1) / 86_400_000));
-  const useWeekly = days > 45;
-  const stepMs = useWeekly ? 7 * 86_400_000 : 86_400_000;
+  const startDay = new Date(start.getTime());
+  const endTime = end.getTime();
+  const totalDays = Math.max(1, Math.ceil((endTime - startDay.getTime() + 1) / 86_400_000));
+  const maxDailyBuckets = 365;
+  const effectiveStartMs =
+    totalDays > maxDailyBuckets
+      ? endTime - maxDailyBuckets * 86_400_000 + 1
+      : startDay.getTime();
+  const stepMs = 86_400_000;
   const buckets = [];
-  for (let t = start.getTime(); t <= end.getTime(); t += stepMs) {
+  for (let t = effectiveStartMs; t <= endTime; t += stepMs) {
     const ist = new Date(t + IST_OFFSET_MS);
     buckets.push({
       key: ist.toISOString().slice(0, 10),
       startMs: t,
-      endMs: Math.min(end.getTime(), t + stepMs - 1),
+      endMs: Math.min(endTime, t + stepMs - 1),
     });
   }
-  return { buckets, useWeekly };
+  return { buckets, useWeekly: false };
 }
 
 async function aggregateBookingWindow(start, end) {
@@ -471,18 +477,26 @@ async function buildReportPayload(type, { from, to, compare = true }) {
       ]).option({ maxTimeMS: 5000 }),
     ]);
 
+    const { buckets } = buildDateBuckets(currentStart, currentEnd);
+    const dayMap = new Map(agg.dailySeries.map((d) => [d._id, d]));
+
     return {
       type,
       range: { from: currentStart.toISOString(), to: currentEnd.toISOString(), timezone: "Asia/Kolkata" },
       summary: agg.totals,
-      dailyStatusSeries: agg.dailySeries.map((d) => ({
-        date: d._id,
-        completed: d.completed,
-        assigned: d.assigned,
-        pending: d.pending,
-        cancelled: d.cancelled,
-        cancellationPct: d.bookings > 0 ? Math.round((d.cancelled / d.bookings) * 100) : 0,
-      })),
+      dailyStatusSeries: buckets.map((b) => {
+        const d = dayMap.get(b.key);
+        const bookings = d?.bookings || 0;
+        const cancelled = d?.cancelled || 0;
+        return {
+          date: b.key,
+          completed: d?.completed || 0,
+          assigned: d?.assigned || 0,
+          pending: d?.pending || 0,
+          cancelled,
+          cancellationPct: bookings > 0 ? Math.round((cancelled / bookings) * 100) : 0,
+        };
+      }),
       busiestAreas: busiestAreas.map((a) => ({
         area: a._id || "Unknown",
         orders: a.orders,
@@ -504,6 +518,8 @@ async function buildReportPayload(type, { from, to, compare = true }) {
       agg.totals.ratedCount > 0
         ? Number((agg.totals.ratingSum / agg.totals.ratedCount).toFixed(2))
         : null;
+    const { buckets } = buildDateBuckets(currentStart, currentEnd);
+    const dayMap = new Map(agg.dailySeries.map((d) => [d._id, d]));
 
     return {
       type,
@@ -516,10 +532,15 @@ async function buildReportPayload(type, { from, to, compare = true }) {
         avgRating,
         ratedCount: agg.totals.ratedCount,
       },
-      completionSeries: agg.dailySeries.map((d) => ({
-        date: d._id,
-        completionPct: d.bookings > 0 ? Math.round((d.completed / d.bookings) * 100) : 0,
-      })),
+      completionSeries: buckets.map((b) => {
+        const d = dayMap.get(b.key);
+        const bookings = d?.bookings || 0;
+        const completed = d?.completed || 0;
+        return {
+          date: b.key,
+          completionPct: bookings > 0 ? Math.round((completed / bookings) * 100) : 0,
+        };
+      }),
       ticketsByStatus: ticketStats.map((t) => ({ status: t._id, count: t.count })),
     };
   }

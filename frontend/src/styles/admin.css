@@ -1143,10 +1143,29 @@
   color: #ffffff;
 }
 
+.adm-chart-scroll {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
 .adm-chart-box {
   width: 100%;
   height: 240px;
   min-width: 0;
+}
+
+.adm-chart-box.adm-chart-span-md {
+  min-width: 820px;
+}
+
+.adm-chart-box.adm-chart-span-lg {
+  min-width: 2100px;
+}
+
+.adm-chart-box.adm-chart-span-xl {
+  min-width: 5600px;
 }
 
 .adm-hero-chart-box {
@@ -1617,12 +1636,13 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 580px;
 }
 
 .adm-heatmap-header,
 .adm-heatmap-row {
   display: grid;
-  grid-template-columns: 36px repeat(6, minmax(0, 1fr));
+  grid-template-columns: 38px repeat(14, minmax(36px, 1fr));
   gap: 4px;
   align-items: center;
 }

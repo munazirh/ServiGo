@@ -23,13 +23,16 @@ import { useReportQuery } from "../hooks/useAdminQueries";
 import { adminApi } from "../services/adminApiClient";
 import type { DateRangeState } from "../types";
 import {
+  buildDailyRangeDays,
   computeDeltaPct,
   exportRowsToCsv,
+  formatDayAxisLabel,
   formatINRCompact,
   formatINRFull,
   isWithinWindow,
   parseItemDate,
   resolveDateWindow,
+  toLocalDateKey,
 } from "../utils/format";
 
 interface ReportsScreenProps {
@@ -85,6 +88,36 @@ const PAY_COLORS: Record<string, string> = {
   card: "#6f9e0a",
 };
 
+interface ServerReportPayload {
+  type?: ReportTab;
+  series?: Array<{
+    date: string;
+    revenue: number;
+    bookings: number;
+    prevRevenue: number;
+    prevBookings: number;
+  }>;
+  dailyStatusSeries?: Array<{
+    date: string;
+    completed: number;
+    assigned: number;
+    pending: number;
+    cancelled: number;
+    cancellationPct: number;
+  }>;
+  completionSeries?: Array<{
+    date: string;
+    completionPct: number;
+  }>;
+}
+
+function getChartSpanClass(pointCount: number): string {
+  if (pointCount > 100) return "adm-chart-span-xl";
+  if (pointCount > 35) return "adm-chart-span-lg";
+  if (pointCount > 10) return "adm-chart-span-md";
+  return "";
+}
+
 export function ReportsScreen({
   bookings,
   providers,
@@ -94,7 +127,7 @@ export function ReportsScreen({
 }: ReportsScreenProps) {
   const [tab, setTab] = useState<ReportTab>("revenue");
   const windowInfo = useMemo(() => resolveDateWindow(dateRange), [dateRange]);
-  const reportQuery = useReportQuery(tab, dateRange);
+  const reportQuery = useReportQuery<ServerReportPayload>(tab, dateRange);
 
   const { currentBookings, prevBookings } = useMemo(() => {
     const curr: BookingItem[] = [];
@@ -110,56 +143,155 @@ export function ReportsScreen({
     return { currentBookings: curr, prevBookings: prev };
   }, [bookings, windowInfo]);
 
-  // Bucketed series for Revenue, Bookings stacked, Completion rate
-  const bucketSeries = useMemo(() => {
-    const bucketCount = 8;
-    const spanMs = Math.max(
-      86_400_000,
-      windowInfo.currentEnd.getTime() - windowInfo.currentStart.getTime() + 1
-    );
-    const bucketMs = spanMs / bucketCount;
-    const buckets = Array.from({ length: bucketCount }, (_, i) => {
-      const dt = new Date(windowInfo.currentStart.getTime() + i * bucketMs);
-      return {
-        label: dt.toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+  // Strictly daily 1-day series across entire range (never multi-day chunks)
+  const dailySeries = useMemo(() => {
+    const days = buildDailyRangeDays(windowInfo.currentStart, windowInfo.currentEnd);
+
+    const currByDay = new Map<
+      string,
+      {
+        revenue: number;
+        completed: number;
+        assigned: number;
+        pending: number;
+        cancelled: number;
+        total: number;
+      }
+    >();
+    for (const b of currentBookings) {
+      const d = parseItemDate(b.date, b.createdAt);
+      if (!d) continue;
+      const key = toLocalDateKey(d);
+      const row = currByDay.get(key) || {
         revenue: 0,
-        prevRevenue: 0,
         completed: 0,
         assigned: 0,
         pending: 0,
         cancelled: 0,
         total: 0,
       };
-    });
-
-    for (const b of currentBookings) {
-      const d = parseItemDate(b.date, b.createdAt);
-      if (!d) continue;
-      const idx = Math.min(
-        bucketCount - 1,
-        Math.max(0, Math.floor((d.getTime() - windowInfo.currentStart.getTime()) / bucketMs))
-      );
-      buckets[idx].total += 1;
-      buckets[idx][b.status] += 1;
-      if (b.status !== "cancelled") buckets[idx].revenue += Number(b.price || 0);
+      row.total += 1;
+      row[b.status] += 1;
+      if (b.status !== "cancelled") row.revenue += Number(b.price || 0);
+      currByDay.set(key, row);
     }
 
+    const offsetMs = windowInfo.currentStart.getTime() - windowInfo.prevStart.getTime();
+    const prevByDay = new Map<string, number>();
     for (const b of prevBookings) {
       const d = parseItemDate(b.date, b.createdAt);
-      if (!d) continue;
-      const idx = Math.min(
-        bucketCount - 1,
-        Math.max(0, Math.floor((d.getTime() - windowInfo.prevStart.getTime()) / bucketMs))
-      );
-      if (b.status !== "cancelled") buckets[idx].prevRevenue += Number(b.price || 0);
+      if (!d || b.status === "cancelled") continue;
+      const shiftedKey = toLocalDateKey(new Date(d.getTime() + offsetMs));
+      prevByDay.set(shiftedKey, (prevByDay.get(shiftedKey) || 0) + Number(b.price || 0));
     }
 
-    return buckets.map((bk) => ({
-      ...bk,
-      completionPct: bk.total > 0 ? Math.round((bk.completed / bk.total) * 100) : 0,
-      cancellationPct: bk.total > 0 ? Math.round((bk.cancelled / bk.total) * 100) : 0,
-    }));
-  }, [currentBookings, prevBookings, windowInfo]);
+    const srvSeriesMap = new Map(
+      (reportQuery.data?.series || []).map((s) => [s.date, s])
+    );
+    const srvStatusMap = new Map(
+      (reportQuery.data?.dailyStatusSeries || []).map((s) => [s.date, s])
+    );
+    const srvCompMap = new Map(
+      (reportQuery.data?.completionSeries || []).map((s) => [s.date, s])
+    );
+
+    // If backend returned a canonical day list (e.g. IST-aligned), map over it; otherwise calendar days
+    if (tab === "revenue" && reportQuery.data?.series && reportQuery.data.series.length > 0) {
+      return reportQuery.data.series.map((s) => {
+        const c = currByDay.get(s.date);
+        const total = c?.total ?? s.bookings;
+        const completed = c?.completed ?? 0;
+        const cancelled = c?.cancelled ?? 0;
+        return {
+          label: formatDayAxisLabel(s.date),
+          revenue: s.revenue,
+          prevRevenue: s.prevRevenue,
+          completed,
+          assigned: c?.assigned ?? 0,
+          pending: c?.pending ?? 0,
+          cancelled,
+          total,
+          completionPct: total > 0 ? Math.round((completed / total) * 100) : 0,
+          cancellationPct: total > 0 ? Math.round((cancelled / total) * 100) : 0,
+        };
+      });
+    }
+
+    if (
+      tab === "bookings" &&
+      reportQuery.data?.dailyStatusSeries &&
+      reportQuery.data.dailyStatusSeries.length > 0
+    ) {
+      return reportQuery.data.dailyStatusSeries.map((s) => {
+        const c = currByDay.get(s.date);
+        const total = s.completed + s.assigned + s.pending + s.cancelled;
+        return {
+          label: formatDayAxisLabel(s.date),
+          revenue: c?.revenue ?? 0,
+          prevRevenue: prevByDay.get(s.date) ?? 0,
+          completed: s.completed,
+          assigned: s.assigned,
+          pending: s.pending,
+          cancelled: s.cancelled,
+          total,
+          completionPct: total > 0 ? Math.round((s.completed / total) * 100) : 0,
+          cancellationPct: s.cancellationPct,
+        };
+      });
+    }
+
+    if (
+      tab === "quality" &&
+      reportQuery.data?.completionSeries &&
+      reportQuery.data.completionSeries.length > 0
+    ) {
+      return reportQuery.data.completionSeries.map((s) => {
+        const c = currByDay.get(s.date);
+        return {
+          label: formatDayAxisLabel(s.date),
+          revenue: c?.revenue ?? 0,
+          prevRevenue: prevByDay.get(s.date) ?? 0,
+          completed: c?.completed ?? 0,
+          assigned: c?.assigned ?? 0,
+          pending: c?.pending ?? 0,
+          cancelled: c?.cancelled ?? 0,
+          total: c?.total ?? 0,
+          completionPct: s.completionPct,
+          cancellationPct: 0,
+        };
+      });
+    }
+
+    return days.map((day) => {
+      const srv = srvSeriesMap.get(day.key);
+      const st = srvStatusMap.get(day.key);
+      const cp = srvCompMap.get(day.key);
+      const c = currByDay.get(day.key);
+      const completed = st?.completed ?? c?.completed ?? 0;
+      const assigned = st?.assigned ?? c?.assigned ?? 0;
+      const pending = st?.pending ?? c?.pending ?? 0;
+      const cancelled = st?.cancelled ?? c?.cancelled ?? 0;
+      const total = completed + assigned + pending + cancelled;
+      return {
+        label: day.label,
+        revenue: srv?.revenue ?? c?.revenue ?? 0,
+        prevRevenue: srv?.prevRevenue ?? prevByDay.get(day.key) ?? 0,
+        completed,
+        assigned,
+        pending,
+        cancelled,
+        total,
+        completionPct:
+          cp?.completionPct ?? (total > 0 ? Math.round((completed / total) * 100) : 0),
+        cancellationPct:
+          st?.cancellationPct ?? (total > 0 ? Math.round((cancelled / total) * 100) : 0),
+      };
+    });
+  }, [tab, reportQuery.data, currentBookings, prevBookings, windowInfo]);
+
+  const bucketSeries = dailySeries;
+  const chartSpanCls = getChartSpanClass(bucketSeries.length);
+  const isDenseSeries = bucketSeries.length > 10;
 
   const revenueSummary = useMemo(() => {
     const curr = currentBookings
@@ -292,8 +424,8 @@ export function ReportsScreen({
 
   const handleFullExport = async () => {
     try {
-      const from = windowInfo.currentStart.toISOString().slice(0, 10);
-      const to = windowInfo.currentEnd.toISOString().slice(0, 10);
+      const from = toLocalDateKey(windowInfo.currentStart);
+      const to = toLocalDateKey(windowInfo.currentEnd);
       await adminApi.downloadExportCsv(
         `/admin/reports/${tab}/export?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
         `servigo-${tab}-report-${dateRange.preset}.csv`
@@ -381,39 +513,48 @@ export function ReportsScreen({
               )
             }
           >
-            <div className="adm-chart-box">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
-                <AreaChart data={bucketSeries}>
-                  <CartesianGrid stroke="#e7ecea" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
-                  <YAxis
-                    width={52}
-                    tick={{ fontSize: 12, fontFamily: "var(--font-num)" }}
-                    tickFormatter={(v) => formatINRCompact(Number(v))}
-                  />
-                  <Tooltip content={<ReportTooltip isMoney />} />
-                  {dateRange.compare && (
+            <div className="adm-chart-scroll">
+              <div className={`adm-chart-box ${chartSpanCls}`}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
+                  <AreaChart data={bucketSeries} margin={{ top: 8, right: 12, left: 0, bottom: isDenseSeries ? 8 : 0 }}>
+                    <CartesianGrid stroke="#e7ecea" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      interval={0}
+                      angle={isDenseSeries ? -35 : 0}
+                      textAnchor={isDenseSeries ? "end" : "middle"}
+                      height={isDenseSeries ? 48 : 28}
+                      tick={{ fontSize: isDenseSeries ? 11 : 12, fontFamily: "var(--font-num)" }}
+                    />
+                    <YAxis
+                      width={52}
+                      tick={{ fontSize: 12, fontFamily: "var(--font-num)" }}
+                      tickFormatter={(v) => formatINRCompact(Number(v))}
+                    />
+                    <Tooltip content={<ReportTooltip isMoney />} />
+                    {dateRange.compare && (
+                      <Area
+                        type="monotone"
+                        dataKey="prevRevenue"
+                        name="Previous"
+                        stroke="#94a39e"
+                        strokeDasharray="4 4"
+                        fill="transparent"
+                        isAnimationActive={false}
+                      />
+                    )}
                     <Area
                       type="monotone"
-                      dataKey="prevRevenue"
-                      name="Previous"
-                      stroke="#94a39e"
-                      strokeDasharray="4 4"
-                      fill="transparent"
+                      dataKey="revenue"
+                      name="Revenue"
+                      stroke="#0a6c5b"
+                      strokeWidth={2}
+                      fill="#e8f5ef"
                       isAnimationActive={false}
                     />
-                  )}
-                  <Area
-                    type="monotone"
-                    dataKey="revenue"
-                    name="Revenue"
-                    stroke="#0a6c5b"
-                    strokeWidth={2}
-                    fill="#e8f5ef"
-                    isAnimationActive={false}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           </ChartCard>
 
@@ -553,19 +694,28 @@ export function ReportsScreen({
               )
             }
           >
-            <div className="adm-chart-box">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
-                <BarChart data={bucketSeries}>
-                  <CartesianGrid stroke="#e7ecea" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
-                  <YAxis width={36} tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
-                  <Tooltip content={<ReportTooltip />} />
-                  <Bar dataKey="completed" stackId="s" name="Completed" fill="#0a6c5b" isAnimationActive={false} />
-                  <Bar dataKey="assigned" stackId="s" name="Assigned" fill="#0e7490" isAnimationActive={false} />
-                  <Bar dataKey="pending" stackId="s" name="Pending" fill="#d97706" isAnimationActive={false} />
-                  <Bar dataKey="cancelled" stackId="s" name="Cancelled" fill="#ee7b42" isAnimationActive={false} />
-                </BarChart>
-              </ResponsiveContainer>
+            <div className="adm-chart-scroll">
+              <div className={`adm-chart-box ${chartSpanCls}`}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
+                  <BarChart data={bucketSeries} margin={{ top: 8, right: 12, left: 0, bottom: isDenseSeries ? 8 : 0 }}>
+                    <CartesianGrid stroke="#e7ecea" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      interval={0}
+                      angle={isDenseSeries ? -35 : 0}
+                      textAnchor={isDenseSeries ? "end" : "middle"}
+                      height={isDenseSeries ? 48 : 28}
+                      tick={{ fontSize: isDenseSeries ? 11 : 12, fontFamily: "var(--font-num)" }}
+                    />
+                    <YAxis width={36} tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
+                    <Tooltip content={<ReportTooltip />} />
+                    <Bar dataKey="completed" stackId="s" name="Completed" fill="#0a6c5b" isAnimationActive={false} />
+                    <Bar dataKey="assigned" stackId="s" name="Assigned" fill="#0e7490" isAnimationActive={false} />
+                    <Bar dataKey="pending" stackId="s" name="Pending" fill="#d97706" isAnimationActive={false} />
+                    <Bar dataKey="cancelled" stackId="s" name="Cancelled" fill="#ee7b42" isAnimationActive={false} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           </ChartCard>
 
@@ -578,23 +728,32 @@ export function ReportsScreen({
             ]}
             tableRows={bucketSeries}
           >
-            <div className="adm-chart-box">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
-                <LineChart data={bucketSeries}>
-                  <CartesianGrid stroke="#e7ecea" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
-                  <YAxis width={42} unit="%" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
-                  <Tooltip content={<ReportTooltip suffix="%" />} />
-                  <Line
-                    type="monotone"
-                    dataKey="cancellationPct"
-                    name="Cancelled %"
-                    stroke="#ee7b42"
-                    strokeWidth={2}
-                    isAnimationActive={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+            <div className="adm-chart-scroll">
+              <div className={`adm-chart-box ${chartSpanCls}`}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
+                  <LineChart data={bucketSeries} margin={{ top: 8, right: 12, left: 0, bottom: isDenseSeries ? 8 : 0 }}>
+                    <CartesianGrid stroke="#e7ecea" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      interval={0}
+                      angle={isDenseSeries ? -35 : 0}
+                      textAnchor={isDenseSeries ? "end" : "middle"}
+                      height={isDenseSeries ? 48 : 28}
+                      tick={{ fontSize: isDenseSeries ? 11 : 12, fontFamily: "var(--font-num)" }}
+                    />
+                    <YAxis width={42} unit="%" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
+                    <Tooltip content={<ReportTooltip suffix="%" />} />
+                    <Line
+                      type="monotone"
+                      dataKey="cancellationPct"
+                      name="Cancelled %"
+                      stroke="#ee7b42"
+                      strokeWidth={2}
+                      isAnimationActive={false}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           </ChartCard>
 
@@ -646,23 +805,32 @@ export function ReportsScreen({
             ]}
             tableRows={bucketSeries}
           >
-            <div className="adm-chart-box">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
-                <LineChart data={bucketSeries}>
-                  <CartesianGrid stroke="#e7ecea" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
-                  <YAxis width={42} unit="%" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
-                  <Tooltip content={<ReportTooltip suffix="%" />} />
-                  <Line
-                    type="monotone"
-                    dataKey="completionPct"
-                    name="Completion rate"
-                    stroke="#0a6c5b"
-                    strokeWidth={2.5}
-                    isAnimationActive={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+            <div className="adm-chart-scroll">
+              <div className={`adm-chart-box ${chartSpanCls}`}>
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
+                  <LineChart data={bucketSeries} margin={{ top: 8, right: 12, left: 0, bottom: isDenseSeries ? 8 : 0 }}>
+                    <CartesianGrid stroke="#e7ecea" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      interval={0}
+                      angle={isDenseSeries ? -35 : 0}
+                      textAnchor={isDenseSeries ? "end" : "middle"}
+                      height={isDenseSeries ? 48 : 28}
+                      tick={{ fontSize: isDenseSeries ? 11 : 12, fontFamily: "var(--font-num)" }}
+                    />
+                    <YAxis width={42} unit="%" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
+                    <Tooltip content={<ReportTooltip suffix="%" />} />
+                    <Line
+                      type="monotone"
+                      dataKey="completionPct"
+                      name="Completion rate"
+                      stroke="#0a6c5b"
+                      strokeWidth={2.5}
+                      isAnimationActive={false}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           </ChartCard>
 

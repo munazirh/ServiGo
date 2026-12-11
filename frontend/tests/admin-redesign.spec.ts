@@ -313,6 +313,16 @@ test.describe("Admin redesigned workspace comprehensive checks", () => {
       .getByRole("dialog", { name: "Global date range" })
       .getByRole("option", { name: "Last 30 days" })
       .click();
+    await page.waitForTimeout(450);
+
+    // Assert Hero X-axis renders daily labels (no 2-day skipping) and Demand Heatmap shows 14 hourly slots
+    const heroTickCount = await page
+      .locator(".adm-hero-chart-box .recharts-xAxis .recharts-cartesian-axis-tick")
+      .count();
+    expect(heroTickCount, "30-day Hero chart must render daily X-axis ticks without 2-day gaps").toBeGreaterThanOrEqual(28);
+    const heatmapColCount = await page.locator(".adm-heatmap-header .adm-hm-col-label").count();
+    expect(heatmapColCount, "Demand heatmap must show 14 hourly slots (08h..21h)").toBe(14);
+    await page.locator(".adm-heatmap-wrap").screenshot({ path: `${ARTIFACT_SHOTS_DIR}/fix_heatmap_1280.png` });
 
     // Live dynamic resize across breakpoints without reload
     const resizeSequence = [

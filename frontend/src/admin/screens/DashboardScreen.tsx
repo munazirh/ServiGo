@@ -36,15 +36,18 @@ import type {
   DateRangeState,
 } from "../types";
 import {
+  buildDailyRangeDays,
   computeDeltaPct,
   exportRowsToCsv,
   formatAbsoluteTime,
+  formatDayAxisLabel,
   formatINRCompact,
   formatINRFull,
   formatRelativeTime,
   isWithinWindow,
   parseItemDate,
   resolveDateWindow,
+  toLocalDateKey,
 } from "../utils/format";
 
 interface DashboardScreenProps {
@@ -199,12 +202,20 @@ function ChartTooltipBox({
 
 const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const HOUR_SLOTS = [
-  { label: "08–10", from: 8, to: 10 },
-  { label: "10–12", from: 10, to: 12 },
-  { label: "12–14", from: 12, to: 14 },
-  { label: "14–16", from: 14, to: 16 },
-  { label: "16–18", from: 16, to: 18 },
-  { label: "18–21", from: 18, to: 22 },
+  { label: "08h", hour: 8 },
+  { label: "09h", hour: 9 },
+  { label: "10h", hour: 10 },
+  { label: "11h", hour: 11 },
+  { label: "12h", hour: 12 },
+  { label: "13h", hour: 13 },
+  { label: "14h", hour: 14 },
+  { label: "15h", hour: 15 },
+  { label: "16h", hour: 16 },
+  { label: "17h", hour: 17 },
+  { label: "18h", hour: 18 },
+  { label: "19h", hour: 19 },
+  { label: "20h", hour: 20 },
+  { label: "21h", hour: 21 },
 ];
 
 const STATUS_DONUT_META: Record<
@@ -321,86 +332,52 @@ export function DashboardScreen({
     return items.filter((item) => item.count > 0);
   }, [bookings, providers, tickets, products]);
 
-  // Hero timeseries (prefer server aggregation when available, else bucket client bookings)
+  // Hero timeseries (strictly daily 1-day buckets across entire selected range)
   const heroSeries = useMemo(() => {
     if (serverDashboard?.timeSeries && serverDashboard.timeSeries.length > 0) {
-      return serverDashboard.timeSeries.map((pt) => {
-        const parsed = new Date(`${pt.date}T00:00:00`);
-        const label = Number.isNaN(parsed.getTime())
-          ? pt.date
-          : parsed.toLocaleDateString("en-IN", {
-              day: "numeric",
-              month: "short",
-            });
-        return {
-          label,
-          currentRevenue: pt.revenue,
-          prevRevenue: pt.prevRevenue,
-          currentBookings: pt.bookings,
-          prevBookings: pt.prevBookings,
-        };
-      });
+      return serverDashboard.timeSeries.map((pt) => ({
+        label: formatDayAxisLabel(pt.date),
+        currentRevenue: pt.revenue,
+        prevRevenue: pt.prevRevenue,
+        currentBookings: pt.bookings,
+        prevBookings: pt.prevBookings,
+      }));
     }
 
-    const spanDays = Math.max(
-      1,
-      Math.round(
-        (windowInfo.currentEnd.getTime() - windowInfo.currentStart.getTime()) /
-          86_400_000
-      )
-    );
-    const bucketCount = spanDays <= 14 ? spanDays : spanDays <= 45 ? 10 : 12;
-    const bucketMs = Math.max(
-      86_400_000,
-      (windowInfo.currentEnd.getTime() - windowInfo.currentStart.getTime() + 1) /
-        bucketCount
-    );
-
-    const currRev = new Array<number>(bucketCount).fill(0);
-    const currCnt = new Array<number>(bucketCount).fill(0);
-    const prevRev = new Array<number>(bucketCount).fill(0);
-    const prevCnt = new Array<number>(bucketCount).fill(0);
-
+    const days = buildDailyRangeDays(windowInfo.currentStart, windowInfo.currentEnd);
+    const currMap = new Map<string, { rev: number; cnt: number }>();
     for (const b of currentBookings) {
       const d = parseItemDate(b.date, b.createdAt);
       if (!d) continue;
-      const idx = Math.min(
-        bucketCount - 1,
-        Math.max(0, Math.floor((d.getTime() - windowInfo.currentStart.getTime()) / bucketMs))
-      );
-      currCnt[idx] += 1;
-      if (b.status !== "cancelled") {
-        currRev[idx] += Number(b.price || 0);
-      }
+      const k = toLocalDateKey(d);
+      const prev = currMap.get(k) || { rev: 0, cnt: 0 };
+      prev.cnt += 1;
+      if (b.status !== "cancelled") prev.rev += Number(b.price || 0);
+      currMap.set(k, prev);
     }
 
+    const offsetMs = windowInfo.currentStart.getTime() - windowInfo.prevStart.getTime();
+    const prevMap = new Map<string, { rev: number; cnt: number }>();
     for (const b of prevBookings) {
       const d = parseItemDate(b.date, b.createdAt);
       if (!d) continue;
-      const idx = Math.min(
-        bucketCount - 1,
-        Math.max(0, Math.floor((d.getTime() - windowInfo.prevStart.getTime()) / bucketMs))
-      );
-      prevCnt[idx] += 1;
-      if (b.status !== "cancelled") {
-        prevRev[idx] += Number(b.price || 0);
-      }
+      const shifted = new Date(d.getTime() + offsetMs);
+      const k = toLocalDateKey(shifted);
+      const prev = prevMap.get(k) || { rev: 0, cnt: 0 };
+      prev.cnt += 1;
+      if (b.status !== "cancelled") prev.rev += Number(b.price || 0);
+      prevMap.set(k, prev);
     }
 
-    return Array.from({ length: bucketCount }, (_, i) => {
-      const bucketDate = new Date(
-        windowInfo.currentStart.getTime() + i * bucketMs
-      );
-      const label = bucketDate.toLocaleDateString("en-IN", {
-        day: "numeric",
-        month: "short",
-      });
+    return days.map((day) => {
+      const c = currMap.get(day.key);
+      const p = prevMap.get(day.key);
       return {
-        label,
-        currentRevenue: currRev[i],
-        prevRevenue: prevRev[i],
-        currentBookings: currCnt[i],
-        prevBookings: prevCnt[i],
+        label: day.label,
+        currentRevenue: c?.rev || 0,
+        prevRevenue: p?.rev || 0,
+        currentBookings: c?.cnt || 0,
+        prevBookings: p?.cnt || 0,
       };
     });
   }, [serverDashboard, currentBookings, prevBookings, windowInfo]);
@@ -615,15 +592,26 @@ export function DashboardScreen({
     const grid = Array.from({ length: 7 }, () =>
       new Array<number>(HOUR_SLOTS.length).fill(0)
     );
-    for (const b of currentBookings) {
-      const d = parseItemDate(b.date, b.createdAt);
-      if (!d) continue;
-      const jsDay = d.getDay(); // 0=Sun..6=Sat
-      const monIdx = jsDay === 0 ? 6 : jsDay - 1;
-      const hr = parseBookingHour(b.time, b.createdAt);
-      const slotIdx = HOUR_SLOTS.findIndex((s) => hr >= s.from && hr < s.to);
-      if (slotIdx >= 0) {
-        grid[monIdx][slotIdx] += 1;
+    if (serverDashboard?.demandHeatmap && serverDashboard.demandHeatmap.length > 0) {
+      for (const cell of serverDashboard.demandHeatmap) {
+        // Mongo $dayOfWeek: 1=Sun..7=Sat -> convert to Mon=0..Sun=6
+        const monIdx = cell.dayOfWeek === 1 ? 6 : cell.dayOfWeek - 2;
+        const slotIdx = HOUR_SLOTS.findIndex((s) => s.hour === cell.hour);
+        if (monIdx >= 0 && monIdx < 7 && slotIdx >= 0) {
+          grid[monIdx][slotIdx] += Number(cell.count || 0);
+        }
+      }
+    } else {
+      for (const b of currentBookings) {
+        const d = parseItemDate(b.date, b.createdAt);
+        if (!d) continue;
+        const jsDay = d.getDay(); // 0=Sun..6=Sat
+        const monIdx = jsDay === 0 ? 6 : jsDay - 1;
+        const hr = parseBookingHour(b.time, b.createdAt);
+        const slotIdx = HOUR_SLOTS.findIndex((s) => s.hour === hr);
+        if (slotIdx >= 0) {
+          grid[monIdx][slotIdx] += 1;
+        }
       }
     }
     const maxVal = Math.max(
@@ -631,7 +619,7 @@ export function DashboardScreen({
       ...grid.flatMap((row) => row)
     );
     return { grid, maxVal };
-  }, [currentBookings]);
+  }, [serverDashboard, currentBookings]);
 
   // Row 6: Recent Activity Feed + Open Tickets
   const activityFeed = useMemo<ActivityEvent[]>(() => {
@@ -841,61 +829,84 @@ export function DashboardScreen({
           </div>
         }
       >
-        <div className="adm-chart-box adm-hero-chart-box">
-          <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
-            <AreaChart data={heroSeries} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="admHeroLimeGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#d9f14d" stopOpacity={0.38} />
-                  <stop offset="95%" stopColor="#d9f14d" stopOpacity={0.02} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid stroke="rgba(255,255,255,0.10)" vertical={false} />
-              <XAxis
-                dataKey="label"
-                stroke="#9fd3c4"
-                tick={{ fill: "#cce7df", fontSize: 12, fontFamily: "var(--font-num)" }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                stroke="#9fd3c4"
-                width={52}
-                tick={{ fill: "#cce7df", fontSize: 12, fontFamily: "var(--font-num)" }}
-                axisLine={false}
-                tickLine={false}
-                tickFormatter={(v) =>
-                  heroMetric === "revenue" ? formatINRCompact(Number(v)) : String(v)
-                }
-              />
-              <Tooltip
-                content={
-                  <ChartTooltipBox isMoney={heroMetric === "revenue"} />
-                }
-              />
-              {dateRange.compare && (
+        <div className="adm-chart-scroll">
+          <div
+            className={`adm-chart-box adm-hero-chart-box ${
+              heroSeries.length > 100
+                ? "adm-chart-span-xl"
+                : heroSeries.length > 35
+                  ? "adm-chart-span-lg"
+                  : heroSeries.length > 10
+                    ? "adm-chart-span-md"
+                    : ""
+            }`}
+          >
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
+              <AreaChart
+                data={heroSeries}
+                margin={{ top: 10, right: 14, left: 0, bottom: heroSeries.length > 10 ? 8 : 0 }}
+              >
+                <defs>
+                  <linearGradient id="admHeroLimeGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#d9f14d" stopOpacity={0.38} />
+                    <stop offset="95%" stopColor="#d9f14d" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid stroke="rgba(255,255,255,0.10)" vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  interval={0}
+                  angle={heroSeries.length > 10 ? -35 : 0}
+                  textAnchor={heroSeries.length > 10 ? "end" : "middle"}
+                  height={heroSeries.length > 10 ? 48 : 28}
+                  stroke="#9fd3c4"
+                  tick={{
+                    fill: "#cce7df",
+                    fontSize: heroSeries.length > 10 ? 11 : 12,
+                    fontFamily: "var(--font-num)",
+                  }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  stroke="#9fd3c4"
+                  width={52}
+                  tick={{ fill: "#cce7df", fontSize: 12, fontFamily: "var(--font-num)" }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(v) =>
+                    heroMetric === "revenue" ? formatINRCompact(Number(v)) : String(v)
+                  }
+                />
+                <Tooltip
+                  content={
+                    <ChartTooltipBox isMoney={heroMetric === "revenue"} />
+                  }
+                />
+                {dateRange.compare && (
+                  <Area
+                    type="monotone"
+                    dataKey={heroMetric === "revenue" ? "prevRevenue" : "prevBookings"}
+                    name="Previous period"
+                    stroke="#9fd3c4"
+                    strokeWidth={2}
+                    strokeDasharray="4 4"
+                    fill="transparent"
+                    isAnimationActive={false}
+                  />
+                )}
                 <Area
                   type="monotone"
-                  dataKey={heroMetric === "revenue" ? "prevRevenue" : "prevBookings"}
-                  name="Previous period"
-                  stroke="#9fd3c4"
-                  strokeWidth={2}
-                  strokeDasharray="4 4"
-                  fill="transparent"
+                  dataKey={heroMetric === "revenue" ? "currentRevenue" : "currentBookings"}
+                  name="Current period"
+                  stroke="#d9f14d"
+                  strokeWidth={2.5}
+                  fill="url(#admHeroLimeGrad)"
                   isAnimationActive={false}
                 />
-              )}
-              <Area
-                type="monotone"
-                dataKey={heroMetric === "revenue" ? "currentRevenue" : "currentBookings"}
-                name="Current period"
-                stroke="#d9f14d"
-                strokeWidth={2.5}
-                fill="url(#admHeroLimeGrad)"
-                isAnimationActive={false}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
         </div>
       </ChartCard>
       </SectionErrorBoundary>
