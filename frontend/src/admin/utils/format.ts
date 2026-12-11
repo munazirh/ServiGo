@@ -97,6 +97,47 @@ export interface ResolvedDateWindow {
   label: string;
 }
 
+export function toLocalDateKey(d: Date): string {
+  const yr = d.getFullYear();
+  const mo = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${yr}-${mo}-${day}`;
+}
+
+export function formatDayAxisLabel(dateKey: string): string {
+  const parsed = new Date(`${dateKey}T12:00:00`);
+  if (Number.isNaN(parsed.getTime())) return dateKey;
+  return parsed.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+export function buildDailyRangeDays(
+  start: Date,
+  end: Date
+): Array<{ key: string; label: string; startMs: number; endMs: number }> {
+  const endMs = end.getTime();
+  const totalDays = Math.max(1, Math.ceil((endMs - start.getTime() + 1) / 86_400_000));
+  const capDays = 365;
+  const cursor = new Date(
+    totalDays > capDays ? endMs - (capDays - 1) * 86_400_000 : start.getTime()
+  );
+  cursor.setHours(0, 0, 0, 0);
+
+  const out: Array<{ key: string; label: string; startMs: number; endMs: number }> = [];
+  while (cursor.getTime() <= endMs && out.length < capDays) {
+    const dayStart = cursor.getTime();
+    const dayEnd = dayStart + 86_400_000 - 1;
+    const key = toLocalDateKey(cursor);
+    out.push({
+      key,
+      label: formatDayAxisLabel(key),
+      startMs: dayStart,
+      endMs: dayEnd,
+    });
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return out;
+}
+
 export function resolveDateWindow(state: DateRangeState): ResolvedDateWindow {
   const now = new Date();
   const endOfToday = new Date(

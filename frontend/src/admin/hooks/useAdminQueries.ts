@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { AdminApiError, adminApi } from "../services/adminApiClient";
 import type { DateRangeState } from "../types";
-import { resolveDateWindow } from "../utils/format";
+import { resolveDateWindow, toLocalDateKey } from "../utils/format";
 
 export function createAdminQueryClient() {
   return new QueryClient({
@@ -65,8 +65,8 @@ export function useTabVisible() {
 export function useDashboardQuery(dateRange: DateRangeState, enabled = true) {
   const visible = useTabVisible();
   const win = resolveDateWindow(dateRange);
-  const from = win.currentStart.toISOString().slice(0, 10);
-  const to = win.currentEnd.toISOString().slice(0, 10);
+  const from = toLocalDateKey(win.currentStart);
+  const to = toLocalDateKey(win.currentEnd);
 
   return useQuery({
     queryKey: ["admin", "dashboard", from, to, dateRange.compare],
@@ -83,8 +83,8 @@ export function useReportQuery<T = Record<string, unknown>>(
   enabled = true
 ) {
   const win = resolveDateWindow(dateRange);
-  const from = win.currentStart.toISOString().slice(0, 10);
-  const to = win.currentEnd.toISOString().slice(0, 10);
+  const from = toLocalDateKey(win.currentStart);
+  const to = toLocalDateKey(win.currentEnd);
 
   return useQuery({
     queryKey: ["admin", "report", type, from, to, dateRange.compare],
