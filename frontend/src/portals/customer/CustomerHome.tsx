@@ -1,0 +1,710 @@
+import { useEffect, useId, useMemo, useState } from "react";
+import { Icon, LazyImage } from "../../components/Icons";
+import { CardsSkeleton } from "../../components/loading";
+import { EmptyState } from "../../components/ui";
+import { resolveMediaUrl } from "../../shared/services/api";
+import { formatINR, imageUrl } from "../../shared/utils/media";
+import type { BookingItem, ProductItem, ServiceItem } from "../../types";
+import {
+  BRANDS_CATALOG,
+  CATEGORY_PRESETS,
+  getCategoryPreset,
+  OFFERS,
+  POPULAR_SEARCH_TAGS,
+} from "../../utils/catalog";
+
+const RECENT_SEARCH_KEY = "servigo-recent-searches";
+
+const SEARCH_PROMPTS = [
+  "Search 'Split AC foam-jet servicing'...",
+  "Search 'Gas refill R32 / cooling check'...",
+  "Search 'Front-load washing machine'...",
+  "Search 'RO 5-stage filter change'...",
+  "Search 'Geyser thermostat or install'...",
+];
+
+const HOME_FAQS = [
+  {
+    q: "How soon can a verified technician visit?",
+    a: "Same-day and next-day time slots are available across Godda and nearby areas between 9 AM and 6 PM.",
+  },
+  {
+    q: "What does the 30-day service warranty cover?",
+    a: "If the exact same issue recurs within 30 days of service completion, a technician revisits at zero labor charge.",
+  },
+  {
+    q: "Can I pay after inspection via UPI or Cash?",
+    a: "Yes. You can pay online via UPI or Card upfront, or choose Cash on Visit once the service is completed.",
+  },
+];
+
+function getTimeGreeting(): string {
+  const hr = new Date().getHours();
+  if (hr < 12) return "Good morning";
+  if (hr < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function getRecentSearches(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_SEARCH_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentSearch(q: string) {
+  const clean = q.trim();
+  if (clean.length < 2) return;
+  try {
+    const prev = getRecentSearches().filter((x) => x.toLowerCase() !== clean.toLowerCase());
+    localStorage.setItem(RECENT_SEARCH_KEY, JSON.stringify([clean, ...prev].slice(0, 5)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+interface CustomerHomeProps {
+  userName?: string;
+  services: ServiceItem[];
+  products: ProductItem[];
+  bookings: BookingItem[];
+  loadingServices: boolean;
+  catalogError?: string;
+  activeCategory: string;
+  onCategoryChange: (cat: string) => void;
+  onOpenService: (service: ServiceItem) => void;
+  onOpenCatalog: (cat?: string) => void;
+  onBook: (idOrCat?: string) => void;
+  onTrack: () => void;
+  onSupport: () => void;
+  onRefreshServices: () => void;
+  onNotify: (msg: string, isError?: boolean) => void;
+}
+
+export function CustomerHome({
+  userName,
+  services,
+  products,
+  bookings,
+  loadingServices,
+  catalogError = "",
+  activeCategory,
+  onCategoryChange,
+  onOpenService,
+  onOpenCatalog,
+  onBook,
+  onTrack,
+  onSupport,
+  onRefreshServices,
+  onNotify,
+}: CustomerHomeProps) {
+  const [query, setQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [placeholderIdx, setPlaceholderIdx] = useState(0);
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => getRecentSearches());
+  const [brandsModalOpen, setBrandsModalOpen] = useState(false);
+  const [brandQuery, setBrandQuery] = useState("");
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const brandsHeadingId = useId();
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setPlaceholderIdx((i) => (i + 1) % SEARCH_PROMPTS.length);
+    }, 3200);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const firstName = userName?.split(" ")[0] || "";
+  const greeting = firstName ? `${getTimeGreeting()}, ${firstName}` : `${getTimeGreeting()}!`;
+
+  const visibleServices = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return services
+      .filter((s) => {
+        if (activeCategory !== "all" && s.category.toLowerCase() !== activeCategory) {
+          return false;
+        }
+        if (!q) return true;
+        return `${s.name} ${s.description} ${s.category}`.toLowerCase().includes(q);
+      })
+      .slice(0, 9);
+  }, [services, activeCategory, query]);
+
+  const bookAgainItems = useMemo(() => {
+    const seen = new Set<string>();
+    const list: BookingItem[] = [];
+    for (const b of bookings) {
+      if (b.status === "cancelled") continue;
+      if (seen.has(b.serviceName)) continue;
+      seen.add(b.serviceName);
+      list.push(b);
+      if (list.length >= 5) break;
+    }
+    return list;
+  }, [bookings]);
+
+  const realReviews = useMemo(
+    () =>
+      bookings
+        .filter((b) => b.status === "completed" && typeof b.rating === "number" && b.rating > 0)
+        .slice(0, 4),
+    [bookings]
+  );
+
+  const filteredBrands = useMemo(() => {
+    const q = brandQuery.trim().toLowerCase();
+    if (!q) return BRANDS_CATALOG;
+    return BRANDS_CATALOG.filter((b) => `${b.name} ${b.specialty}`.toLowerCase().includes(q));
+  }, [brandQuery]);
+
+  const handleApplySearch = (term: string) => {
+    setQuery(term);
+    saveRecentSearch(term);
+    setRecentSearches(getRecentSearches());
+    setSearchFocused(false);
+  };
+
+  const handleCopyCode = async (code: string) => {
+    try {
+      await navigator.clipboard?.writeText(code);
+    } catch {
+      // ignore clipboard restriction
+    }
+    setCopiedCode(code);
+    onNotify(`Offer code ${code} copied!`);
+    window.setTimeout(() => setCopiedCode(null), 1800);
+  };
+
+  return (
+    <div>
+      {/* Expressive Consumer Hero */}
+      <section className="cust-hero" aria-label="ServiGo home care welcome">
+        <div>
+          <span className="cust-hero-kicker">
+            <Icon name="shield" size={14} /> 30-DAY SERVICE WARRANTY · GODDA &amp; NEARBY
+          </span>
+          <h1>{greeting} Reliable appliance care at your doorstep.</h1>
+          <p className="cust-hero-sub">
+            Book background-verified AC, fridge, washer, geyser &amp; RO experts in 60 seconds with clear upfront rates.
+          </p>
+          <div className="cust-hero-actions">
+            <button type="button" className="cust-btn cust-btn-lime" onClick={() => onBook()}>
+              <Icon name="plus" size={16} /> Book a technician
+            </button>
+            <button type="button" className="cust-btn cust-btn-secondary" onClick={onTrack}>
+              Track bookings
+            </button>
+          </div>
+        </div>
+
+        <div className="cust-hero-panel">
+          <div className="cust-hero-stat-row">
+            <div className="cust-hero-stat">
+              <strong className="cust-tnum">{services.length || 8}+</strong>
+              <span>Verified home services</span>
+            </div>
+            <div className="cust-hero-stat">
+              <strong className="cust-tnum">30 days</strong>
+              <span>Post-visit warranty</span>
+            </div>
+            <div className="cust-hero-stat">
+              <strong className="cust-tnum">₹0</strong>
+              <span>Hidden inspection fees</span>
+            </div>
+            <div className="cust-hero-stat">
+              <strong className="cust-tnum">Same day</strong>
+              <span>Doorstep visit slots</span>
+            </div>
+          </div>
+          <button type="button" className="cust-btn cust-btn-primary" onClick={onSupport}>
+            <Icon name="headset" size={16} /> Helpline · +91 79705 03756
+          </button>
+        </div>
+      </section>
+
+      {/* Search with recent searches + suggestions */}
+      <section className="cust-search-section" aria-label="Search home services">
+        <div className="cust-search-bar">
+          <Icon name="search" size={18} />
+          <input
+            type="search"
+            aria-label="Search appliance services"
+            placeholder={SEARCH_PROMPTS[placeholderIdx]}
+            value={query}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && query.trim()) {
+                handleApplySearch(query);
+              }
+            }}
+          />
+          {query && (
+            <button
+              type="button"
+              className="cust-search-clear"
+              aria-label="Clear search"
+              onClick={() => setQuery("")}
+            >
+              <Icon name="close" size={15} />
+            </button>
+          )}
+        </div>
+
+        {(searchFocused || query.trim().length > 0) && (
+          <div className="cust-search-dropdown">
+            {recentSearches.length > 0 && !query.trim() && (
+              <div>
+                <small>Recent searches</small>
+                <div className="cust-chip-row">
+                  {recentSearches.map((item) => (
+                    <button
+                      type="button"
+                      key={item}
+                      className="cust-tag-chip"
+                      onMouseDown={() => handleApplySearch(item)}
+                    >
+                      {item}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div>
+              <small>Popular searches</small>
+              <div className="cust-chip-row">
+                {POPULAR_SEARCH_TAGS.map((tag) => (
+                  <button
+                    type="button"
+                    key={tag}
+                    className="cust-tag-chip"
+                    onMouseDown={() => handleApplySearch(tag)}
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Categories Grid */}
+      <section className="cust-section" aria-label="Service categories">
+        <div className="cust-section-head">
+          <div>
+            <h2>What needs fixing today?</h2>
+            <p>Tap an appliance category to browse services</p>
+          </div>
+          <button
+            type="button"
+            className="cust-link-btn"
+            onClick={() => {
+              onCategoryChange("all");
+              onOpenCatalog("all");
+            }}
+          >
+            All services →
+          </button>
+        </div>
+
+        <div className="cust-cat-grid">
+          {CATEGORY_PRESETS.map((cat) => (
+            <button
+              type="button"
+              key={cat.id}
+              className={`cust-cat-tile ${activeCategory === cat.id ? "is-active" : ""}`}
+              onClick={() =>
+                onCategoryChange(activeCategory === cat.id ? "all" : cat.id)
+              }
+            >
+              <div className="cust-cat-thumb">
+                <LazyImage src={cat.image} alt={cat.name} />
+              </div>
+              <div>
+                <b>{cat.name}</b>
+                <small>{cat.subtitle}</small>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Book Again (returning customers only) */}
+      {bookAgainItems.length > 0 && (
+        <section className="cust-section" aria-label="Book again">
+          <div className="cust-section-head">
+            <div>
+              <h2>Book again</h2>
+              <p>Quickly repeat one of your recent visits</p>
+            </div>
+          </div>
+          <div className="cust-hscroll">
+            {bookAgainItems.map((bk) => (
+              <article className="cust-book-again-card" key={bk._id}>
+                <span className="cust-service-cat">{bk.category}</span>
+                <b>{bk.serviceName}</b>
+                <small className="cust-tnum">{formatINR(bk.price)}</small>
+                <button
+                  type="button"
+                  className="cust-btn cust-btn-secondary"
+                  onClick={() =>
+                    onBook(
+                      typeof bk.service === "string"
+                        ? bk.service
+                        : bk.service?._id || bk.category
+                    )
+                  }
+                >
+                  Rebook
+                </button>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Popular Near You Service Grid */}
+      <section className="cust-section" aria-label="Popular services">
+        <div className="cust-section-head">
+          <div>
+            <h2>
+              {activeCategory === "all"
+                ? "Popular near you"
+                : `${getCategoryPreset(activeCategory).name} services`}
+            </h2>
+            <p>Transparent upfront pricing with verified technicians</p>
+          </div>
+          {activeCategory !== "all" && (
+            <button
+              type="button"
+              className="cust-link-btn"
+              onClick={() => onCategoryChange("all")}
+            >
+              Clear filter
+            </button>
+          )}
+        </div>
+
+        {loadingServices ? (
+          <CardsSkeleton count={6} />
+        ) : catalogError ? (
+          <EmptyState
+            icon="shield"
+            title="Unable to load services"
+            description={catalogError}
+            action={
+              <button
+                type="button"
+                className="cust-btn cust-btn-secondary"
+                onClick={() => void onRefreshServices()}
+              >
+                Retry
+              </button>
+            }
+          />
+        ) : visibleServices.length === 0 ? (
+          <EmptyState
+            icon="search"
+            title="No matching services"
+            description="Try a different keyword or view our complete catalog."
+            action={
+              <button
+                type="button"
+                className="cust-btn cust-btn-secondary"
+                onClick={() => {
+                  setQuery("");
+                  onCategoryChange("all");
+                }}
+              >
+                Show all services
+              </button>
+            }
+          />
+        ) : (
+          <div className="cust-service-grid">
+            {visibleServices.map((srv) => {
+              const preset = getCategoryPreset(srv.category);
+              const thumb = imageUrl(resolveMediaUrl(srv.image) || preset.image, {
+                w: 560,
+                h: 350,
+              });
+              return (
+                <article className="cust-service-card" key={srv._id}>
+                  <div
+                    className="cust-service-media"
+                    onClick={() => onOpenService(srv)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onOpenService(srv);
+                      }
+                    }}
+                  >
+                    <LazyImage src={thumb} alt={srv.name} />
+                    <span className="cust-eta-badge cust-tnum">
+                      {srv.etaMinutes || 60} mins
+                    </span>
+                  </div>
+                  <div className="cust-service-body">
+                    <span className="cust-service-cat">{preset.name}</span>
+                    <h3
+                      className="cust-service-title"
+                      onClick={() => onOpenService(srv)}
+                    >
+                      {srv.name}
+                    </h3>
+                    <p className="cust-service-desc">{srv.description}</p>
+                    <div className="cust-service-foot">
+                      <span className="cust-price-tag cust-tnum">
+                        {formatINR(srv.price)}
+                      </span>
+                      <button
+                        type="button"
+                        className="cust-btn cust-btn-primary"
+                        onClick={() => onBook(srv._id)}
+                      >
+                        Book now
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Offers Carousel */}
+      <section className="cust-section" aria-label="Offers">
+        <div className="cust-section-head">
+          <div>
+            <h2>Offers for you</h2>
+            <p>Tap a promo code to copy before checkout</p>
+          </div>
+        </div>
+        <div className="cust-hscroll">
+          {OFFERS.map((offer) => (
+            <article className={`cust-offer-card ${offer.tone}`} key={offer.code}>
+              <small>{offer.label}</small>
+              <h4>{offer.title}</h4>
+              <span>
+                Code: <strong className="cust-tnum">{offer.code}</strong>
+              </span>
+              <button
+                type="button"
+                className="cust-btn cust-btn-secondary"
+                onClick={() => void handleCopyCode(offer.code)}
+              >
+                {copiedCode === offer.code ? "Copied!" : "Copy code"}
+              </button>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* Genuine Spare Parts */}
+      {products.length > 0 && (
+        <section className="cust-section" aria-label="Spare parts">
+          <div className="cust-section-head">
+            <div>
+              <h2>Genuine spare parts</h2>
+              <p>Stocked locally for faster appliance turnarounds</p>
+            </div>
+          </div>
+          <div className="cust-hscroll">
+            {products.slice(0, 6).map((p) => (
+              <article className="cust-book-again-card" key={p._id}>
+                <span className="cust-service-cat">{p.category}</span>
+                <b>{p.name}</b>
+                <span className="cust-tnum">{formatINR(p.price)}</span>
+                <small>
+                  {p.stock > 0 ? `${p.stock} in stock` : "Restocking soon"}
+                </small>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Supported Brands */}
+      <section className="cust-section" aria-label="Supported brands">
+        <div className="cust-section-head">
+          <div>
+            <h2>Every major brand supported</h2>
+            <p>Original diagnostics across leading home appliances</p>
+          </div>
+          <button
+            type="button"
+            className="cust-link-btn"
+            onClick={() => setBrandsModalOpen(true)}
+          >
+            All {BRANDS_CATALOG.length} brands →
+          </button>
+        </div>
+        <div className="cust-brand-grid">
+          {BRANDS_CATALOG.filter((b) => b.featured).map((b) => (
+            <div className="cust-brand-card" key={b.id}>
+              <LazyImage src={b.logo} alt={`${b.name} logo`} />
+              <div>
+                <b>{b.name}</b>
+                <small>{b.specialty}</small>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Trust Strip */}
+      <section className="cust-section" aria-label="Why choose ServiGo">
+        <div className="cust-trust-grid">
+          <div className="cust-trust-card">
+            <span className="cust-trust-icon">
+              <Icon name="shield" size={18} />
+            </span>
+            <b>Verified Technicians</b>
+            <small>Background and ID verified experts approved by Admin.</small>
+          </div>
+          <div className="cust-trust-card">
+            <span className="cust-trust-icon">
+              <Icon name="wallet" size={18} />
+            </span>
+            <b>Upfront Pricing</b>
+            <small>Clear standard rates shown upfront before booking.</small>
+          </div>
+          <div className="cust-trust-card">
+            <span className="cust-trust-icon">
+              <Icon name="check" size={18} />
+            </span>
+            <b>30-Day Warranty</b>
+            <small>Covered labor revisit if the repaired fault recurs.</small>
+          </div>
+          <div className="cust-trust-card">
+            <span className="cust-trust-icon">
+              <Icon name="headset" size={18} />
+            </span>
+            <b>Local Support Desk</b>
+            <small>Direct call &amp; ticket assistance in Godda, Jharkhand.</small>
+          </div>
+        </div>
+      </section>
+
+      {/* Verified Reviews (ONLY if real reviews exist in customer bookings) */}
+      {realReviews.length > 0 && (
+        <section className="cust-section" aria-label="Your verified ratings">
+          <div className="cust-section-head">
+            <div>
+              <h2>Your rated visits</h2>
+              <p>Feedback from your completed ServiGo bookings</p>
+            </div>
+          </div>
+          <div className="cust-grid-2">
+            {realReviews.map((bk) => (
+              <article className="cust-card" key={bk._id}>
+                <b>{bk.serviceName}</b>
+                <span className="cust-tnum">{bk.rating}/5 ★</span>
+                {bk.review && <p>{bk.review}</p>}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* FAQ Teaser */}
+      <section className="cust-section" aria-label="Frequently asked questions">
+        <div className="cust-section-head">
+          <div>
+            <h2>Quick answers</h2>
+            <p>Common questions about visits, warranty &amp; payment</p>
+          </div>
+          <button type="button" className="cust-link-btn" onClick={onSupport}>
+            More help →
+          </button>
+        </div>
+        <div className="cust-form-grid">
+          {HOME_FAQS.map((item, idx) => (
+            <div className="cust-faq-item" key={item.q}>
+              <button
+                type="button"
+                className="cust-faq-q"
+                aria-expanded={openFaqIdx === idx}
+                onClick={() => setOpenFaqIdx(openFaqIdx === idx ? null : idx)}
+              >
+                <span>{item.q}</span>
+                <Icon name="chevron" size={16} />
+              </button>
+              {openFaqIdx === idx && <p className="cust-faq-a">{item.a}</p>}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <footer className="cust-footer">
+        <span>© {new Date().getFullYear()} ServiGo Home Services · Godda, Jharkhand</span>
+        <span>Support: +91 79705 03756</span>
+      </footer>
+
+      {/* All Brands Modal Sheet */}
+      {brandsModalOpen && (
+        <div
+          className="cust-wizard-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setBrandsModalOpen(false);
+          }}
+        >
+          <div
+            className="cust-wizard-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={brandsHeadingId}
+          >
+            <div className="cust-wizard-head">
+              <h2 id={brandsHeadingId}>All Supported Brands ({BRANDS_CATALOG.length})</h2>
+              <button
+                type="button"
+                className="cust-icon-btn"
+                aria-label="Close brands"
+                onClick={() => setBrandsModalOpen(false)}
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+            <div className="cust-wizard-body">
+              <div className="cust-field">
+                <label htmlFor="cust-brand-filter">Search brands</label>
+                <input
+                  id="cust-brand-filter"
+                  type="search"
+                  className="cust-input"
+                  placeholder="Type brand or appliance..."
+                  value={brandQuery}
+                  onChange={(e) => setBrandQuery(e.target.value)}
+                />
+              </div>
+              <div className="cust-brand-grid">
+                {filteredBrands.map((b) => (
+                  <div className="cust-brand-card" key={b.id}>
+                    <LazyImage src={b.logo} alt={`${b.name} logo`} />
+                    <div>
+                      <b>{b.name}</b>
+                      <small>{b.specialty}</small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
