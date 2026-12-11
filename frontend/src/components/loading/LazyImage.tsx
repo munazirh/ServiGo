@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { imageUrl } from "../../admin/utils/format";
+import { imageUrl } from "../../shared/utils/media";
 import { Icon, type IconName } from "../Icons";
 
 interface LazyImageProps {

@@ -1,3 +1,4 @@
+import "../../styles/admin.css";
 import { PortalErrorBoundary } from "../../shared/components/PortalErrorBoundary";
 import { AdminWorkspace } from "../../admin/AdminWorkspace";
 import type {

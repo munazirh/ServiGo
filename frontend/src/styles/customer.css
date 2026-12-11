@@ -1064,7 +1064,7 @@
 .cust-select {
   width: 100%;
   min-height: 44px;
-  padding: 10px 12px;
+  padding: 10px 34px 10px 12px;
   border-radius: 12px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
@@ -1072,6 +1072,7 @@
   font: inherit;
   font-size: 16px;
   box-sizing: border-box;
+  text-overflow: ellipsis;
 }
 
 @media (min-width: 768px) {

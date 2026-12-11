@@ -120,7 +120,7 @@ export function CustomerHome({
   }, []);
 
   const firstName = userName?.split(" ")[0] || "";
-  const greeting = firstName ? `${getTimeGreeting()}, ${firstName}` : `${getTimeGreeting()}!`;
+  const greeting = firstName ? `${getTimeGreeting()}, ${firstName}!` : `${getTimeGreeting()}!`;
 
   const visibleServices = useMemo(() => {
     const q = query.trim().toLowerCase();
