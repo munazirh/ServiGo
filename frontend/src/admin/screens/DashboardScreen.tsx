@@ -202,20 +202,20 @@ function ChartTooltipBox({
 
 const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const HOUR_SLOTS = [
-  { label: "08h", hour: 8 },
-  { label: "09h", hour: 9 },
-  { label: "10h", hour: 10 },
-  { label: "11h", hour: 11 },
-  { label: "12h", hour: 12 },
-  { label: "13h", hour: 13 },
-  { label: "14h", hour: 14 },
-  { label: "15h", hour: 15 },
-  { label: "16h", hour: 16 },
-  { label: "17h", hour: 17 },
-  { label: "18h", hour: 18 },
-  { label: "19h", hour: 19 },
-  { label: "20h", hour: 20 },
-  { label: "21h", hour: 21 },
+  { label: "8 AM", rangeLabel: "8:00 AM – 9:00 AM", hour: 8 },
+  { label: "9 AM", rangeLabel: "9:00 AM – 10:00 AM", hour: 9 },
+  { label: "10 AM", rangeLabel: "10:00 AM – 11:00 AM", hour: 10 },
+  { label: "11 AM", rangeLabel: "11:00 AM – 12:00 PM", hour: 11 },
+  { label: "12 PM", rangeLabel: "12:00 PM – 1:00 PM", hour: 12 },
+  { label: "1 PM", rangeLabel: "1:00 PM – 2:00 PM", hour: 13 },
+  { label: "2 PM", rangeLabel: "2:00 PM – 3:00 PM", hour: 14 },
+  { label: "3 PM", rangeLabel: "3:00 PM – 4:00 PM", hour: 15 },
+  { label: "4 PM", rangeLabel: "4:00 PM – 5:00 PM", hour: 16 },
+  { label: "5 PM", rangeLabel: "5:00 PM – 6:00 PM", hour: 17 },
+  { label: "6 PM", rangeLabel: "6:00 PM – 7:00 PM", hour: 18 },
+  { label: "7 PM", rangeLabel: "7:00 PM – 8:00 PM", hour: 19 },
+  { label: "8 PM", rangeLabel: "8:00 PM – 9:00 PM", hour: 20 },
+  { label: "9 PM", rangeLabel: "9:00 PM – 10:00 PM", hour: 21 },
 ];
 
 const STATUS_DONUT_META: Record<
@@ -262,6 +262,11 @@ export function DashboardScreen({
 }: DashboardScreenProps) {
   const [heroMetric, setHeroMetric] = useState<"revenue" | "bookings">("revenue");
   const [assigningId, setAssigningId] = useState<string | null>(null);
+  const [selectedHeatCell, setSelectedHeatCell] = useState<{
+    day: string;
+    rangeLabel: string;
+    count: number;
+  } | null>(null);
 
   const windowInfo = useMemo(() => resolveDateWindow(dateRange), [dateRange]);
 
@@ -614,11 +619,29 @@ export function DashboardScreen({
         }
       }
     }
-    const maxVal = Math.max(
-      1,
-      ...grid.flatMap((row) => row)
-    );
-    return { grid, maxVal };
+    const rowTotals = grid.map((row) => row.reduce((s, n) => s + n, 0));
+    const totalCount = rowTotals.reduce((s, n) => s + n, 0);
+    let maxVal = 0;
+    let peakDay = "";
+    let peakSlot = "";
+    grid.forEach((row, dIdx) => {
+      row.forEach((val, sIdx) => {
+        if (val > maxVal) {
+          maxVal = val;
+          peakDay = WEEKDAY_LABELS[dIdx];
+          peakSlot = HOUR_SLOTS[sIdx].label;
+        }
+      });
+    });
+    const scaleMax = Math.max(4, maxVal);
+    return {
+      grid,
+      rowTotals,
+      totalCount,
+      maxVal,
+      scaleMax,
+      peakLabel: maxVal > 0 ? `${peakDay} ${peakSlot} (${maxVal})` : "No orders yet",
+    };
   }, [serverDashboard, currentBookings]);
 
   // Row 6: Recent Activity Feed + Open Tickets
@@ -1339,18 +1362,22 @@ export function DashboardScreen({
           <div className="adm-panel-head">
             <div>
               <h3>Demand heatmap</h3>
-              <p>Booking density by day &amp; time slot</p>
+              <p>Orders by weekday &amp; hour (IST) — darker green = higher demand</p>
             </div>
+            <span className="adm-hm-peak-pill tnum" title="Busiest day and hour in selected range">
+              {heatmap.totalCount > 0 ? `Peak: ${heatmap.peakLabel}` : "No bookings"}
+            </span>
           </div>
           <div className="adm-heatmap-scroll">
           <div className="adm-heatmap-wrap" role="grid" aria-label="Booking demand heatmap">
             <div className="adm-heatmap-header">
-              <span />
+              <span className="adm-hm-corner">Day</span>
               {HOUR_SLOTS.map((slot) => (
                 <span key={slot.label} className="adm-hm-col-label tnum">
                   {slot.label}
                 </span>
               ))}
+              <span className="adm-hm-col-label adm-hm-total-head">Total</span>
             </div>
             {WEEKDAY_LABELS.map((day, dIdx) => (
               <div className="adm-heatmap-row" key={day}>
@@ -1360,20 +1387,49 @@ export function DashboardScreen({
                   const level =
                     val === 0
                       ? 0
-                      : Math.min(4, Math.max(1, Math.ceil((val / heatmap.maxVal) * 4)));
+                      : Math.min(4, Math.max(1, Math.ceil((val / heatmap.scaleMax) * 4)));
+                  const isActive =
+                    selectedHeatCell?.day === day &&
+                    selectedHeatCell?.rangeLabel === slot.rangeLabel;
                   return (
-                    <span
+                    <button
+                      type="button"
                       key={slot.label}
-                      className={`adm-hm-cell lv-${level} tnum`}
-                      title={`${day} ${slot.label}: ${val} bookings`}
+                      className={`adm-hm-cell lv-${level} tnum ${isActive ? "is-selected" : ""}`}
+                      title={`${day}, ${slot.rangeLabel}: ${val} ${val === 1 ? "booking" : "bookings"}`}
+                      aria-label={`${day}, ${slot.rangeLabel}: ${val} ${val === 1 ? "booking" : "bookings"}`}
+                      onClick={() =>
+                        setSelectedHeatCell({
+                          day,
+                          rangeLabel: slot.rangeLabel,
+                          count: val,
+                        })
+                      }
                     >
                       {val > 0 ? val : ""}
-                    </span>
+                    </button>
                   );
                 })}
+                <span className="adm-hm-row-total tnum">{heatmap.rowTotals[dIdx]}</span>
               </div>
             ))}
           </div>
+          </div>
+          <div className="adm-hm-footer">
+            <span className="adm-hm-selection tnum">
+              {selectedHeatCell
+                ? `${selectedHeatCell.day} · ${selectedHeatCell.rangeLabel}: ${selectedHeatCell.count} ${selectedHeatCell.count === 1 ? "booking" : "bookings"}`
+                : `Tap any time box to inspect · ${heatmap.totalCount} total`}
+            </span>
+            <div className="adm-hm-legend" aria-label="Heatmap color key">
+              <span>0</span>
+              <i className="adm-hm-swatch lv-0" />
+              <i className="adm-hm-swatch lv-1" />
+              <i className="adm-hm-swatch lv-2" />
+              <i className="adm-hm-swatch lv-3" />
+              <i className="adm-hm-swatch lv-4" />
+              <span>Peak</span>
+            </div>
           </div>
         </section>
       </section>
