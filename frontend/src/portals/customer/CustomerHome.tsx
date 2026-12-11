@@ -187,53 +187,8 @@ export function CustomerHome({
 
   return (
     <div>
-      {/* Expressive Consumer Hero */}
-      <section className="cust-hero" aria-label="ServiGo home care welcome">
-        <div>
-          <span className="cust-hero-kicker">
-            <Icon name="shield" size={14} /> 30-DAY SERVICE WARRANTY · GODDA &amp; NEARBY
-          </span>
-          <h1>{greeting} Reliable appliance care at your doorstep.</h1>
-          <p className="cust-hero-sub">
-            Book background-verified AC, fridge, washer, geyser &amp; RO experts in 60 seconds with clear upfront rates.
-          </p>
-          <div className="cust-hero-actions">
-            <button type="button" className="cust-btn cust-btn-lime" onClick={() => onBook()}>
-              <Icon name="plus" size={16} /> Book a technician
-            </button>
-            <button type="button" className="cust-btn cust-btn-secondary" onClick={onTrack}>
-              Track bookings
-            </button>
-          </div>
-        </div>
-
-        <div className="cust-hero-panel">
-          <div className="cust-hero-stat-row">
-            <div className="cust-hero-stat">
-              <strong className="cust-tnum">{services.length || 8}+</strong>
-              <span>Verified home services</span>
-            </div>
-            <div className="cust-hero-stat">
-              <strong className="cust-tnum">30 days</strong>
-              <span>Post-visit warranty</span>
-            </div>
-            <div className="cust-hero-stat">
-              <strong className="cust-tnum">₹0</strong>
-              <span>Hidden inspection fees</span>
-            </div>
-            <div className="cust-hero-stat">
-              <strong className="cust-tnum">Same day</strong>
-              <span>Doorstep visit slots</span>
-            </div>
-          </div>
-          <button type="button" className="cust-btn cust-btn-primary" onClick={onSupport}>
-            <Icon name="headset" size={16} /> Helpline · +91 79705 03756
-          </button>
-        </div>
-      </section>
-
-      {/* Search with recent searches + suggestions */}
-      <section className="cust-search-section" aria-label="Search home services">
+      {/* Search Bar Above Hero */}
+      <section className="cust-search-section cust-search-top" aria-label="Search home services">
         <div className="cust-search-bar">
           <Icon name="search" size={18} />
           <input
@@ -263,7 +218,7 @@ export function CustomerHome({
         </div>
 
         {(searchFocused || query.trim().length > 0) && (
-          <div className="cust-search-dropdown">
+          <div className="cust-search-dropdown cust-search-dropdown-float">
             {recentSearches.length > 0 && !query.trim() && (
               <div>
                 <small>Recent searches</small>
@@ -298,6 +253,48 @@ export function CustomerHome({
             </div>
           </div>
         )}
+      </section>
+
+      {/* Classic Photographic Hero (Mobile dark-fade overlay / Desktop split editorial) */}
+      <section className="cust-hero" aria-label="ServiGo home care welcome">
+        <img
+          src="/assets/servigo-technician.png"
+          alt="ServiGo verified appliance repair technician"
+          className="cust-hero-img"
+          loading="eager"
+          decoding="sync"
+        />
+        <div className="cust-hero-shade" aria-hidden="true" />
+
+        <div className="cust-hero-float">
+          <b className="cust-tnum">{services.length || 11}+</b>
+          <Icon name="shield" size={13} />
+          <small>Verified services · Godda</small>
+        </div>
+
+        <div className="cust-hero-copy">
+          <span className="cust-hero-kicker">
+            <Icon name="shield" size={14} /> 30-DAY SERVICE WARRANTY
+          </span>
+          <h1>
+            <span className="cust-hero-greet">{greeting}</span>
+            <span>Repairs that feel effortless.</span>
+          </h1>
+          <p className="cust-hero-sub">
+            Verified AC, fridge, washer, geyser &amp; RO experts at your doorstep with transparent upfront pricing.
+          </p>
+          <div className="cust-hero-actions">
+            <button type="button" className="cust-btn cust-hero-cta" onClick={() => onBook()}>
+              <Icon name="plus" size={16} /> Book a technician
+            </button>
+            <button type="button" className="cust-btn cust-btn-secondary" onClick={onTrack}>
+              Track bookings
+            </button>
+            <button type="button" className="cust-btn cust-hero-help-btn" onClick={onSupport}>
+              <Icon name="headset" size={15} /> +91 79705 03756
+            </button>
+          </div>
+        </div>
       </section>
 
       {/* Categories Grid */}
