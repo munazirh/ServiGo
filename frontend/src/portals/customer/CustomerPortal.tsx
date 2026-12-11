@@ -101,6 +101,11 @@ export default function CustomerPortal({
     }
   }, [session, pendingBookTarget, onClearPendingBookTarget]);
 
+  // Reset scroll to top cleanly when switching customer routes
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [route.screen, route.id]);
+
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.isRead).length,
     [notifications]
