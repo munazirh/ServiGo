@@ -348,8 +348,7 @@
   gap: 8px 12px;
   min-height: 64px;
   padding: 10px 14px;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.98);
   border-bottom: 1px solid var(--line);
 }
 
