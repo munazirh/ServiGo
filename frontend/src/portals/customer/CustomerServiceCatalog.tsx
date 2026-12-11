@@ -89,25 +89,29 @@ export function CustomerServiceCatalog({
         </button>
 
         <article className="cust-card">
-          <div className="cust-service-media">
-            <LazyImage src={heroImg} alt={selectedService.name} />
-            <span className="cust-eta-badge cust-tnum">
-              Estimated arrival: {selectedService.etaMinutes || 60} mins
-            </span>
-          </div>
+          <div className="cust-detail-hero">
+            <div className="cust-service-media">
+              <LazyImage src={heroImg} alt={selectedService.name} />
+              <span className="cust-eta-badge cust-tnum">
+                Estimated arrival: {selectedService.etaMinutes || 60} mins
+              </span>
+            </div>
 
-          <span className="cust-service-cat">{preset.name}</span>
-          <h2>{selectedService.name}</h2>
-          <p>{selectedService.description}</p>
+            <div className="cust-detail-hero-info">
+              <span className="cust-service-cat">{preset.name}</span>
+              <h2>{selectedService.name}</h2>
+              <p>{selectedService.description}</p>
 
-          <div className="cust-price-summary-box">
-            <div>
-              <small>Standard upfront rate</small>
-              <div className="cust-price-tag cust-tnum">
-                {formatINR(selectedService.price)}
+              <div className="cust-price-summary-box">
+                <div>
+                  <small>Standard upfront rate</small>
+                  <div className="cust-price-tag cust-tnum">
+                    {formatINR(selectedService.price)}
+                  </div>
+                </div>
+                <span>30-day warranty included</span>
               </div>
             </div>
-            <span>30-day warranty included</span>
           </div>
 
           <div>
