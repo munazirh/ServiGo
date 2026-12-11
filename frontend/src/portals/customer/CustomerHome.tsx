@@ -255,23 +255,8 @@ export function CustomerHome({
         )}
       </section>
 
-      {/* Classic Photographic Hero (Mobile dark-fade overlay / Desktop split editorial) */}
+      {/* Clean Photographic Hero (Unified studio-light theme across Mobile & Desktop) */}
       <section className="cust-hero" aria-label="ServiGo home care welcome">
-        <img
-          src="/assets/servigo-technician.png"
-          alt="ServiGo verified appliance repair technician"
-          className="cust-hero-img"
-          loading="eager"
-          decoding="sync"
-        />
-        <div className="cust-hero-shade" aria-hidden="true" />
-
-        <div className="cust-hero-float">
-          <b className="cust-tnum">{services.length || 11}+</b>
-          <Icon name="shield" size={13} />
-          <small>Verified services · Godda</small>
-        </div>
-
         <div className="cust-hero-copy">
           <span className="cust-hero-kicker">
             <Icon name="shield" size={14} /> 30-DAY SERVICE WARRANTY
@@ -281,7 +266,7 @@ export function CustomerHome({
             <span>Repairs that feel effortless.</span>
           </h1>
           <p className="cust-hero-sub">
-            Verified AC, fridge, washer, geyser &amp; RO experts at your doorstep with transparent upfront pricing.
+            Verified AC, fridge, washer, geyser &amp; RO experts at your doorstep with clear upfront rates.
           </p>
           <div className="cust-hero-actions">
             <button type="button" className="cust-btn cust-hero-cta" onClick={() => onBook()}>
@@ -290,10 +275,18 @@ export function CustomerHome({
             <button type="button" className="cust-btn cust-btn-secondary" onClick={onTrack}>
               Track bookings
             </button>
-            <button type="button" className="cust-btn cust-hero-help-btn" onClick={onSupport}>
-              <Icon name="headset" size={15} /> +91 79705 03756
-            </button>
           </div>
+        </div>
+
+        <div className="cust-hero-media">
+          <img
+            src="/assets/servigo-technician.png"
+            alt="ServiGo verified appliance repair technician"
+            className="cust-hero-img"
+            loading="eager"
+            decoding="sync"
+          />
+          <div className="cust-hero-shade" aria-hidden="true" />
         </div>
       </section>
 
