@@ -90,3 +90,51 @@ npm run indexes    # Sync indexes on local DB only (refuses non-localhost withou
    - SMS/Email OTP verification token for `/api/customer/reset-password`.
    - Dedicated `Settings` collection & `/api/admin/settings` routes if workspace-wide SLA toggles move server-side.
    - Short-lived access token (`15m`) + HttpOnly `refreshToken` rotation for admin/support portals.
+
+---
+
+## 8. Role Guard, Additive Notifications & Real-Time Socket.IO Architecture
+
+### Architecture Flow (DB Source of Truth)
+```text
++--------------------+         HTTP API (POST/PATCH)          +--------------------------+
+| Customer / Staff / | -------------------------------------> | Express 5 Controllers    |
+| Technician App     |                                        | 1. Validate + Auth + DB  |
++--------------------+                                        | 2. Notification.create   |
+         ^                                                    +------------+-------------+
+         | Socket.IO (wss/polling fallback)                                |
+         | Handshake JWT verified against MongoDB                          v
+         | Auto-joined ONLY by server:                        +--------------------------+
+         |  - user:<userId>                                   | utils/notify.js          |
+         |  - role:admin / role:support (staff only)          |  - notifyUser()          |
++--------+-------------------------------------------+        |  - notifyRoles()         |
+| backend/services/socketServer.js                   | <----- |  - forceLogoutUser()     |
+| Max 5 sockets/user, 30 ev/10s rate limit, 10KB cap |        +--------------------------+
++----------------------------------------------------+
+```
+
+### New Additive REST Endpoints & Model Extensions
+- `GET /api/customer/me`: Authoritative session role verifier (`auth` middleware -> `{ user, role }`). Prevents tampered `localStorage` role escalation.
+- `Notification` schema (`models/Notification.js`): Added `entity: { kind, id }`, `deepLink`, and `readAt` additively.
+- `GET /api/notifications?page&limit&unread`: Paginated owner-scoped notification feed with `unreadCount`.
+- `GET /api/notifications/unread-count`: Fast unread badge counter for the authenticated user.
+- `PATCH /api/notifications/read-all`: Marks all unread notifications belonging to `req.user.id` as read with `readAt`.
+
+### Socket.IO Room & Event Matrix
+| Event | Target Rooms | Emitted When | Key Payload |
+| :--- | :--- | :--- | :--- |
+| `notification:new` | `user:<id>` | DB `Notification` created for customer, staff, or technician | `{ id, _id, type, title, message, entity, deepLink, meta, createdAt }` |
+| `booking:updated` | `user:<customerId>`, `role:admin`, `role:support`, `user:<techId>` (status changes) | Booking created, status updated, tech accept/reject/complete, caller desk booking | `{ bookingId, status, technicianAction?, booking? }` |
+| `booking:assigned` | `user:<assignedTechId>` ONLY | Admin/Support assigns or reassigns a booking | `{ booking }` (includes customer/address ONLY for assigned tech) |
+| `booking:unassigned` | `user:<prevTechId>` ONLY | Reassigned away, declined by tech, or cancelled | `{ bookingId, serviceName }` |
+| `ticket:updated` | `user:<creatorId>`, `role:admin`, `role:support`, `user:<assigneeId>` | Ticket created, status/resolution updated, or staff assigned | `{ ticketId, status?, priority?, ticket? }` |
+| `provider:updated` | `role:admin`, `role:support` | Technician approved or paused | `{ providerId, isApproved }` |
+| `user:updated` | `role:admin` | Customer/user blocked or unblocked | `{ userId, isBlocked }` |
+| `session:force-logout` | `user:<blockedUserId>` | Admin blocks user or pauses active technician | `{ reason }` followed by server `socket.disconnect(true)` |
+| `notifications:markRead` / `notifications:markAllRead` | Client -> Server | Customer/staff/tech marks notification(s) read over active socket | `{ id }` + callback `ack({ ok })` |
+
+### Hosting & Scaling Notes (`Render` + Optional Redis)
+- `backend/render.yaml` deploys as a persistent Node web service, supporting long-lived WebSocket upgrades alongside Express HTTP on the same port.
+- Set `CORS_ORIGINS` (comma-separated) in production for exact Vercel/custom frontend origins (`servigo.me`, `www.servigo.me`).
+- Single-instance Socket.IO works out of the box with zero extra infrastructure. If scaling to multiple backend replicas later, set `SOCKET_REDIS_URL` and install `@socket.io/redis-adapter` + `redis` to enable cross-instance broadcasting without changing application code.
+

@@ -13,3 +13,15 @@ All admin screens currently operate strictly using the existing backend endpoint
 | **Workspace / Notification Settings** | `GET /api/admin/settings` & `PUT /api/admin/settings` | Admin Account settings preferences, operating hours, warranty days, and helpline configuration currently have no persistence route. | `200 { businessName, operatingCity, helplinePhone, warrantyDays, notifications: { ... } }` |
 | **Technician Payouts & Ratings Summary** | `GET /api/admin/providers/:id/summary` | Technician profile drawer currently derives jobs done & completed revenue from bookings list client-side and lacks a consolidated payout/rating ledger. | `200 { jobsDone, completedRevenue, avgRating, reviewCount, recentJobs: [...] }` |
 | **Support Agent Management** | `PATCH /api/admin/staff/support/:id` / `DELETE /api/admin/staff/support/:id` | Currently Admin can create support agents (`POST /api/admin/staff/support`) and block/unblock via `/users/:id/block`, but cannot edit or remove staff roles cleanly. | `PATCH` body `{ name, phone, email }` / `DELETE` -> `200 { user }` |
+
+---
+
+## Customer Portal — Backend Gaps
+
+| Feature Area | Needed Endpoint / Schema Change | Why It Matters | Suggested Request / Response Shape |
+| :--- | :--- | :--- | :--- |
+| **Live In-Visit Booking States** | Extend `Booking.status` enum (`on_the_way`, `in_progress`) + technician status transition route | Currently `Booking.status` supports `pending \| assigned \| completed \| cancelled` (plus `technicianAction`). Customer stepper displays strictly real states (`Booked -> Assigned -> Completed`). | `PATCH /api/technician/bookings/:id/action` `{ action: "en_route" \| "start_work" }` -> emits `booking:updated` |
+| **Customer Reschedule Flow** | `PATCH /api/bookings/:id/reschedule` | Currently customers must cancel pending bookings and create a new one; self-serve slot rescheduling improves UX. | Body `{ date, time }` (validates future IST slot on `pending \| assigned` booking) -> `200 { booking }` |
+| **Saved Addresses Sync** | `GET / POST / DELETE /api/customer/addresses` | Saved addresses in Customer Account & Booking Wizard currently persist in browser `localStorage` across sessions on that device only. | Array `{ _id, label, fullName, phone, addressLine1, city, state, pincode, isDefault }` |
+| **Customer Notification & Account Preferences** | `GET / PATCH /api/customer/preferences` | Alert chime & channel opt-ins currently live per-browser in `localStorage`. | `{ soundEnabled: boolean, smsUpdates: boolean, emailUpdates: boolean }` |
+
