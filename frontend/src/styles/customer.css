@@ -389,7 +389,7 @@
   border-bottom: 1px solid var(--status-warning-bd);
 }
 
-/* Home Hero Banner (Unified studio #f1f4f3 theme on Mobile & Desktop) */
+/* Home Hero Banner (Unified studio #f1f4f3 theme on Mobile, Tablet & Desktop) */
 .cust-hero {
   position: relative;
   border-radius: 26px;
@@ -405,33 +405,36 @@
 .cust-hero-media {
   position: relative;
   order: -1;
-  height: auto;
-  aspect-ratio: 1 / 1;
-  max-height: 360px;
+  width: 100%;
+  height: 270px;
   overflow: hidden;
   background: #e7ecea;
-  border-bottom: 1px solid #e3e9e6;
 }
 
 .cust-hero-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 12%;
+  object-position: center 14%;
   display: block;
 }
 
 .cust-hero-shade {
-  display: none;
   position: absolute;
   inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(241, 244, 243, 0) 76%,
+    rgba(241, 244, 243, 0.55) 90%,
+    #f1f4f3 100%
+  );
   pointer-events: none;
 }
 
 .cust-hero-copy {
   position: relative;
   z-index: 2;
-  padding: 14px 20px 22px;
+  padding: 8px 20px 22px;
 }
 
 .cust-hero-kicker {
@@ -494,22 +497,24 @@
   background: var(--brand);
 }
 
-@media (min-width: 900px) {
+@media (min-width: 720px) {
   .cust-hero {
-    height: 440px;
-    min-height: 440px;
+    height: 430px;
+    min-height: 430px;
     border-radius: 28px;
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-    align-items: stretch;
+    display: flex;
+    align-items: center;
   }
 
   .cust-hero-media {
+    position: absolute;
     order: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 42%;
+    width: 58%;
     height: 100%;
-    min-height: 440px;
-    max-height: none;
-    aspect-ratio: auto;
-    border-bottom: 0;
   }
 
   .cust-hero-img {
@@ -521,17 +526,17 @@
   }
 
   .cust-hero-shade {
-    display: block;
     background: linear-gradient(
       90deg,
       #f1f4f3 0%,
-      rgba(241, 244, 243, 0.72) 18%,
-      rgba(241, 244, 243, 0) 42%
+      rgba(241, 244, 243, 0.78) 22%,
+      rgba(241, 244, 243, 0) 48%
     );
   }
 
   .cust-hero-copy {
-    padding: 44px 20px 44px 44px;
+    max-width: 50%;
+    padding: 40px 24px 40px 44px;
     display: flex;
     flex-direction: column;
     justify-content: center;
