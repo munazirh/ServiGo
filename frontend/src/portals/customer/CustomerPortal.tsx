@@ -404,7 +404,7 @@ export default function CustomerPortal({
                 className={`cust-avatar-btn ${session ? "" : "is-guest"}`}
                 aria-label={session ? "Account" : "Sign in"}
                 onClick={() =>
-                  session ? navigate("account") : onRequireLogin({ type: "screen", screen: "account" })
+                  session ? navigate("account") : onRequireLogin()
                 }
               >
                 {session ? (
