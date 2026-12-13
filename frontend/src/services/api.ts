@@ -126,10 +126,35 @@ export function resolveMediaUrl(url?: string): string {
   return url;
 }
 
+export class ApiHttpError extends Error {
+  status: number;
+  code: string;
+  retryAfterSec?: number;
+  details?: Record<string, unknown>;
+
+  constructor(
+    message: string,
+    opts: {
+      status: number;
+      code?: string;
+      retryAfterSec?: number;
+      details?: Record<string, unknown>;
+    }
+  ) {
+    super(message);
+    this.name = "ApiHttpError";
+    this.status = opts.status;
+    this.code = opts.code || "HTTP_ERROR";
+    this.retryAfterSec = opts.retryAfterSec;
+    this.details = opts.details;
+  }
+}
+
 interface RequestOptions {
   method?: string;
   body?: unknown;
   auth?: boolean;
+  headers?: Record<string, string>;
 }
 
 async function fetchWithTimeout(
@@ -148,7 +173,7 @@ async function fetchWithTimeout(
 
 export async function apiRequest<T>(
   endpoint: string,
-  { method = "GET", body, auth = false }: RequestOptions = {}
+  { method = "GET", body, auth = false, headers: extraHeaders }: RequestOptions = {}
 ): Promise<T> {
   const upperMethod = method.toUpperCase();
   const isMutation = upperMethod !== "GET";
@@ -171,6 +196,7 @@ export async function apiRequest<T>(
   try {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
+      ...(extraHeaders || {}),
     };
 
     if (auth) {
@@ -228,15 +254,34 @@ export async function apiRequest<T>(
     if (!response.ok) {
       if (response.status === 405 && API_BASE_URL === "/api") {
         console.error("Production API URL missing: received 405 on /api", endpoint);
-        throw new Error(
-          "We're having trouble connecting to ServiGo right now. Please try again in a moment."
+        throw new ApiHttpError(
+          "We're having trouble connecting to ServiGo right now. Please try again in a moment.",
+          { status: 405, code: "METHOD_NOT_ALLOWED" }
         );
       }
+      const typedPayload = payload as {
+        message?: string;
+        error?: string;
+        code?: string;
+        details?: Record<string, unknown>;
+      };
       const msg =
-        (payload as { message?: string; error?: string }).message ||
-        (payload as { error?: string }).error ||
+        typedPayload.message ||
+        typedPayload.error ||
         "Something went wrong. Please try again.";
-      throw new Error(msg);
+      const retryHdr = response.headers.get("Retry-After");
+      const retryAfterSec =
+        retryHdr && /^\d+$/.test(retryHdr.trim())
+          ? Number(retryHdr.trim())
+          : typeof typedPayload.details?.retryAfterSec === "number"
+            ? typedPayload.details.retryAfterSec
+            : undefined;
+      throw new ApiHttpError(msg, {
+        status: response.status,
+        code: typedPayload.code || "HTTP_ERROR",
+        retryAfterSec,
+        details: typedPayload.details,
+      });
     }
 
     return payload as T;
@@ -270,19 +315,61 @@ export function registerCustomer(input: {
   phone: string;
   password: string;
 }) {
-  return apiRequest<{ message: string; token: string; user: AuthUser }>(
-    "/customer/register",
-    {
-      method: "POST",
-      body: input,
-    }
-  );
+  return apiRequest<{
+    message: string;
+    requiresEmailVerification?: boolean;
+    email?: string;
+    cooldownSeconds?: number;
+    expiresInSeconds?: number;
+    token?: string;
+    user?: AuthUser;
+  }>("/customer/register", {
+    method: "POST",
+    body: input,
+  });
 }
 
-export function resetCustomerPassword(phone: string, newPassword: string) {
+export function requestEmailOtp(
+  email: string,
+  purpose: "signup_verify" | "password_reset"
+) {
+  return apiRequest<{
+    success: boolean;
+    message: string;
+    cooldownSeconds: number;
+    expiresInSeconds: number;
+  }>("/auth/otp/request", {
+    method: "POST",
+    body: { email, purpose },
+  });
+}
+
+export function verifyEmailOtp(
+  email: string,
+  purpose: "signup_verify" | "password_reset",
+  code: string
+) {
+  return apiRequest<{
+    message?: string;
+    token?: string;
+    user?: AuthUser;
+    verified?: boolean;
+    resetToken?: string;
+    expiresInSeconds?: number;
+  }>("/auth/otp/verify", {
+    method: "POST",
+    body: { email, purpose, code },
+  });
+}
+
+export function resetCustomerPassword(
+  email: string,
+  resetToken: string,
+  newPassword: string
+) {
   return apiRequest<{ message: string }>("/customer/reset-password", {
     method: "POST",
-    body: { phone, newPassword },
+    body: { email, resetToken, newPassword },
   });
 }
 
@@ -360,11 +447,19 @@ export function createBooking(input: {
   date: string;
   time: string;
   paymentMethod: "upi" | "card" | "cash";
+  idempotencyKey?: string;
 }) {
+  const { idempotencyKey, ...body } = input;
+  const key =
+    idempotencyKey ||
+    (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
   return apiRequest<BookingItem>("/bookings", {
     method: "POST",
-    body: input,
+    body,
     auth: true,
+    headers: { "Idempotency-Key": key },
   });
 }
 
@@ -501,13 +596,14 @@ export function updateTechnicianAvailability(
 
 export function updateTechnicianBookingAction(
   bookingId: string,
-  action: "accept" | "reject" | "complete"
+  action: "accept" | "reject" | "complete",
+  cashCollected?: boolean
 ) {
   return apiRequest<{ message: string; booking: BookingItem }>(
     `/technician/bookings/${bookingId}/action`,
     {
       method: "PATCH",
-      body: { action },
+      body: { action, ...(cashCollected !== undefined ? { cashCollected } : {}) },
       auth: true,
     }
   );
@@ -621,6 +717,68 @@ export function assignTechnicianToBooking(
   );
 }
 
+export function verifyAdminBookingPayment(
+  bookingId: string,
+  input: {
+    paymentStatus: "pending" | "paid" | "failed";
+    paymentMethod?: "upi" | "card" | "cash";
+    paymentNote?: string;
+  }
+) {
+  return apiRequest<{ message: string; booking: BookingItem }>(
+    `/admin/bookings/${bookingId}/payment`,
+    {
+      method: "PATCH",
+      body: input,
+      auth: true,
+    }
+  );
+}
+
+export async function uploadAdminPrivateDocument(
+  file: File,
+  docType: "id_proof" | "certificate"
+) {
+  activeRequestsCount += 1;
+  activeMutationsCount += 1;
+  currentActivityLabel = "Uploading private document";
+  emitActivity();
+
+  try {
+    const token = localStorage.getItem("token");
+    const formData = new FormData();
+    formData.append("document", file);
+    const response = await fetch(
+      `${API_BASE_URL}/admin/uploads/document?docType=${encodeURIComponent(docType)}`,
+      {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      }
+    );
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error((payload as { message?: string }).message || "Document upload failed");
+    }
+    return payload as { publicId: string; hasDocument: boolean; storage: string };
+  } finally {
+    activeRequestsCount = Math.max(0, activeRequestsCount - 1);
+    activeMutationsCount = Math.max(0, activeMutationsCount - 1);
+    if (activeRequestsCount === 0) currentActivityLabel = "";
+    emitActivity();
+  }
+}
+
+export function fetchProviderDocumentUrl(
+  providerId: string,
+  doc: "idProof" | "certificate"
+) {
+  return apiRequest<{ url: string; expiresInSeconds: number }>(
+    `/admin/providers/${providerId}/document-url?doc=${encodeURIComponent(doc)}`,
+    { auth: true }
+  );
+}
+
 export function fetchAdminProviders(approved?: boolean) {
   const qs =
     approved === undefined ? "" : `?approved=${approved ? "true" : "false"}`;
@@ -638,7 +796,9 @@ export function createAdminProvider(input: {
   aadhaarNumber: string;
   panNumber?: string;
   idProofUrl?: string;
+  idProofPublicId?: string;
   skillCertificateUrl?: string;
+  skillCertificatePublicId?: string;
   documentsVerified: boolean;
   verificationNotes?: string;
 }) {

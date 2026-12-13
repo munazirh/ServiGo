@@ -494,7 +494,8 @@ export function ReportsScreen({
         <SectionErrorBoundary scope="Revenue Reports" key={`rev-${reportQuery.dataUpdatedAt}`}>
         <div className="adm-grid-2">
           <ChartCard
-            title="Revenue trajectory"
+            title="Scheduled order value trajectory"
+            subtitle="Includes completed & active bookings; verified collections tracked separately per booking"
             headline={formatINRCompact(revenueSummary.curr)}
             headlineTooltip={formatINRFull(revenueSummary.curr)}
             delta={dateRange.compare ? revenueSummary.delta : undefined}

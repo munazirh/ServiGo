@@ -297,7 +297,82 @@
 
 .login-modal .auth-card-premium > p { font-size: 12px; }
 .login-modal .auth-card-premium form label, .login-modal .register-row > div > label { font-size: 11px; }
-.login-modal .auth-field input { font-size: 11px; }
+.login-modal .auth-field input {
+  font-size: 16px;
+}
+
+.auth-info-banner {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid #a9d3c2;
+  background: #e8f5ef;
+  color: #0a6c5b;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.otp-digit-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+
+.otp-digit-box {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  text-align: center;
+  border: 1px solid #cbd5d0;
+  border-radius: 12px;
+  background: #fbfdfc;
+  color: var(--ink);
+  font-family: var(--font-num, "Manrope", "Inter", sans-serif);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+  box-sizing: border-box;
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out;
+}
+
+.otp-digit-box:focus {
+  border-color: var(--brand);
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(10, 108, 91, 0.14);
+}
+
+.auth-otp-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.auth-link-btn {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.auth-link-btn:disabled {
+  opacity: 0.55;
+  text-decoration: none;
+  cursor: not-allowed;
+}
 .login-modal .auth-options > label, .login-modal .auth-options > button, .login-modal .terms-check span { font-size: 10px; }
 .login-modal .auth-secure, .login-modal .auth-footer span, .login-modal .login-assurance small { font-size: 9px; }
 

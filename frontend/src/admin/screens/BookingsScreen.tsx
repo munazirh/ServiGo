@@ -14,6 +14,7 @@ import { ConfirmDialog } from "../../components/ui";
 import {
   assignTechnicianToBooking,
   updateAdminBookingStatus,
+  verifyAdminBookingPayment,
 } from "../../services/api";
 import type { AuthUser, BookingItem } from "../../types";
 import { formatBookingStatus } from "../../utils/catalog";
@@ -1142,8 +1143,70 @@ export function BookingsScreen({
                       <span className="tnum">
                         {formatINRFull(drawerBooking.price)} ·{" "}
                         {drawerBooking.paymentMethod.toUpperCase()} (
-                        {drawerBooking.paymentStatus})
+                        {drawerBooking.paymentStatus === "paid"
+                          ? drawerBooking.paymentVerifiedAt
+                            ? "verified"
+                            : "marked paid - unverified"
+                          : drawerBooking.paymentStatus}
+                        )
                       </span>
+                    </div>
+                    <div className="adm-kv-row">
+                      <span>Payment verification</span>
+                      <div className="adm-copy-row">
+                        <button
+                          type="button"
+                          className="adm-mini-btn"
+                          disabled={busyAction || (drawerBooking.paymentStatus === "paid" && Boolean(drawerBooking.paymentVerifiedAt))}
+                          onClick={async () => {
+                            setBusyAction(true);
+                            try {
+                              await verifyAdminBookingPayment(drawerBooking._id, {
+                                paymentStatus: "paid",
+                              });
+                              onNotify("Payment verified.");
+                              await onRefresh();
+                            } catch (err) {
+                              onNotify(
+                                err instanceof Error ? err.message : "Failed to verify payment",
+                                true
+                              );
+                            } finally {
+                              setBusyAction(false);
+                            }
+                          }}
+                        >
+                          {drawerBooking.paymentStatus === "paid" && drawerBooking.paymentVerifiedAt
+                            ? "Verified ✓"
+                            : "Verify paid"}
+                        </button>
+                        {drawerBooking.paymentStatus === "paid" && (
+                          <button
+                            type="button"
+                            className="adm-mini-btn"
+                            disabled={busyAction}
+                            onClick={async () => {
+                              setBusyAction(true);
+                              try {
+                                await verifyAdminBookingPayment(drawerBooking._id, {
+                                  paymentStatus: "pending",
+                                });
+                                onNotify("Payment marked pending.");
+                                await onRefresh();
+                              } catch (err) {
+                                onNotify(
+                                  err instanceof Error ? err.message : "Failed to update payment",
+                                  true
+                                );
+                              } finally {
+                                setBusyAction(false);
+                              }
+                            }}
+                          >
+                            Reset pending
+                          </button>
+                        )}
+                      </div>
                     </div>
                     {drawerBooking.createdAt && (
                       <div className="adm-kv-row">

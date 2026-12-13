@@ -154,6 +154,7 @@ export function TechnicianPortal({
 }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
+  const [confirmCashJob, setConfirmCashJob] = useState<BookingItem | null>(null);
   const [togglingAvail, setTogglingAvail] = useState(false);
 
   const activeJobs = data?.assignedJobs || [];
@@ -168,16 +169,27 @@ export function TechnicianPortal({
 
   const handleAction = async (
     bookingId: string,
-    action: "accept" | "reject" | "complete"
+    action: "accept" | "reject" | "complete",
+    cashCollected?: boolean
   ) => {
+    if (action === "complete" && cashCollected === undefined) {
+      const targetJob = activeJobs.find((j) => j._id === bookingId);
+      if (targetJob && targetJob.paymentMethod === "cash" && targetJob.paymentStatus !== "paid") {
+        setConfirmCashJob(targetJob);
+        return;
+      }
+    }
     try {
       setBusyId(bookingId);
       setConfirmRejectId(null);
-      await updateTechnicianBookingAction(bookingId, action);
+      setConfirmCashJob(null);
+      await updateTechnicianBookingAction(bookingId, action, cashCollected);
       await onRefresh();
       onNotify(
         action === "complete"
-          ? "Job marked completed!"
+          ? cashCollected
+            ? "Job marked completed & cash collected!"
+            : "Job marked completed!"
           : action === "accept"
           ? "Job accepted!"
           : "Job declined and returned to queue."
@@ -229,6 +241,32 @@ export function TechnicianPortal({
         <div style={{ padding: "0 14px 10px" }}>
           <div className="auth-error-premium" role="alert">
             {error}
+          </div>
+        </div>
+      )}
+
+      {confirmCashJob && (
+        <div className="confirm-reject-bar" role="dialog" aria-label="Confirm cash collection">
+          <span>
+            Cash job ({confirmCashJob.serviceName} · ₹{confirmCashJob.price}): Was cash collected from the customer?
+          </span>
+          <div>
+            <button
+              type="button"
+              className="secondary-pill-btn"
+              disabled={busyId === confirmCashJob._id}
+              onClick={() => void handleAction(confirmCashJob._id, "complete", false)}
+            >
+              Complete (unpaid)
+            </button>
+            <button
+              type="button"
+              className="primary-pill-btn"
+              disabled={busyId === confirmCashJob._id}
+              onClick={() => void handleAction(confirmCashJob._id, "complete", true)}
+            >
+              Cash collected · Complete
+            </button>
           </div>
         </div>
       )}

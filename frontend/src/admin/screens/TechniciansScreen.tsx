@@ -4,9 +4,10 @@ import { GearLoader } from "../../components/loading";
 import { ConfirmDialog } from "../../components/ui";
 import {
   createAdminProvider,
-  resolveMediaUrl,
+  fetchProviderDocumentUrl,
   updateProviderApproval,
   updateUserBlockStatus,
+  uploadAdminPrivateDocument,
 } from "../../services/api";
 import type { AuthUser, BookingItem } from "../../types";
 import { CATEGORY_PRESETS, getInitials } from "../../utils/catalog";
@@ -17,7 +18,6 @@ import {
   SearchField,
   TextInput,
 } from "../components/FormControls";
-import { ImageDropzone } from "../components/ImageDropzone";
 import type { AdminNavParams } from "../types";
 import { copyTextToClipboard, formatINRFull } from "../utils/format";
 
@@ -84,6 +84,9 @@ export function TechniciansScreen({
   const [wPan, setWPan] = useState("");
   const [wIdUrl, setWIdUrl] = useState("");
   const [wCertUrl, setWCertUrl] = useState("");
+  const [wIdPublicId, setWIdPublicId] = useState("");
+  const [wCertPublicId, setWCertPublicId] = useState("");
+  const [uploadingDoc, setUploadingDoc] = useState<"id_proof" | "certificate" | null>(null);
   const [wNotes, setWNotes] = useState("");
   const [wVerified, setWVerified] = useState(true);
   const [wizardError, setWizardError] = useState("");
@@ -181,6 +184,8 @@ export function TechniciansScreen({
     setWPan("");
     setWIdUrl("");
     setWCertUrl("");
+    setWIdPublicId("");
+    setWCertPublicId("");
     setWNotes("");
     setWVerified(true);
     setWizardError("");
@@ -190,8 +195,8 @@ export function TechniciansScreen({
   const validateStep = (step: 1 | 2 | 3): boolean => {
     setWizardError("");
     if (step === 1) {
-      if (!wName.trim() || !wPhone.trim() || !wEmail.trim() || wPassword.length < 5) {
-        setWizardError("Name, phone, email, and password (min 5 chars) are required.");
+      if (!wName.trim() || !wPhone.trim() || !wEmail.trim() || wPassword.length < 6) {
+        setWizardError("Name, phone, email, and password (min 6 chars) are required.");
         return false;
       }
     } else if (step === 2) {
@@ -222,6 +227,8 @@ export function TechniciansScreen({
         experienceYears: Number(wExp) || 1,
         aadhaarNumber: wAadhaar.trim(),
         panNumber: wPan.trim() || undefined,
+        idProofPublicId: wIdPublicId || undefined,
+        skillCertificatePublicId: wCertPublicId || undefined,
         idProofUrl: wIdUrl.trim() || undefined,
         skillCertificateUrl: wCertUrl.trim() || undefined,
         documentsVerified: wVerified,
@@ -662,34 +669,47 @@ export function TechniciansScreen({
                 </div>
 
                 <div className="adm-doc-previews">
-                  {tp?.idProofUrl ? (
-                    <a
-                      href={resolveMediaUrl(tp.idProofUrl)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="adm-doc-card"
+                  {tp?.hasIdProof || tp?.idProofUrl ? (
+                    <button
+                      type="button"
+                      className="adm-secondary-btn"
+                      onClick={async () => {
+                        try {
+                          const { url } = await fetchProviderDocumentUrl(tid, "idProof");
+                          window.open(url, "_blank", "noopener,noreferrer");
+                        } catch (err) {
+                          onNotify(
+                            err instanceof Error ? err.message : "Could not load ID proof link",
+                            true
+                          );
+                        }
+                      }}
                     >
-                      <img src={resolveMediaUrl(tp.idProofUrl)} alt="ID proof" />
-                      <span>ID proof</span>
-                    </a>
+                      View ID proof (signed)
+                    </button>
                   ) : (
-                    <div className="adm-doc-missing">No ID proof image</div>
+                    <div className="adm-doc-missing">No ID proof uploaded</div>
                   )}
-                  {tp?.skillCertificateUrl ? (
-                    <a
-                      href={resolveMediaUrl(tp.skillCertificateUrl)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="adm-doc-card"
+                  {tp?.hasSkillCertificate || tp?.skillCertificateUrl ? (
+                    <button
+                      type="button"
+                      className="adm-secondary-btn"
+                      onClick={async () => {
+                        try {
+                          const { url } = await fetchProviderDocumentUrl(tid, "certificate");
+                          window.open(url, "_blank", "noopener,noreferrer");
+                        } catch (err) {
+                          onNotify(
+                            err instanceof Error ? err.message : "Could not load certificate link",
+                            true
+                          );
+                        }
+                      }}
                     >
-                      <img
-                        src={resolveMediaUrl(tp.skillCertificateUrl)}
-                        alt="Skill certificate"
-                      />
-                      <span>Skill certificate</span>
-                    </a>
+                      View skill certificate (signed)
+                    </button>
                   ) : (
-                    <div className="adm-doc-missing">No skill certificate image</div>
+                    <div className="adm-doc-missing">No skill certificate uploaded</div>
                   )}
                 </div>
               </div>
@@ -878,18 +898,56 @@ export function TechniciansScreen({
                   onChange={(e) => setWPan(e.target.value)}
                 />
               </div>
-              <ImageDropzone
-                label="ID proof document (private server upload)"
-                value={wIdUrl}
-                onChange={setWIdUrl}
-                onNotify={onNotify}
-              />
-              <ImageDropzone
-                label="Skill certificate (private server upload)"
-                value={wCertUrl}
-                onChange={setWCertUrl}
-                onNotify={onNotify}
-              />
+              <div className="adm-ctrl-field">
+                <span className="adm-ctrl-label">ID proof document (private authenticated upload)</span>
+                <div className="adm-row-inline">
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    disabled={uploadingDoc !== null}
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setUploadingDoc("id_proof");
+                      try {
+                        const res = await uploadAdminPrivateDocument(f, "id_proof");
+                        setWIdPublicId(res.publicId);
+                        onNotify("ID proof uploaded privately.");
+                      } catch (err) {
+                        onNotify(err instanceof Error ? err.message : "Upload failed", true);
+                      } finally {
+                        setUploadingDoc(null);
+                      }
+                    }}
+                  />
+                  {wIdPublicId && <span className="adm-chip-subtle">Private doc ready</span>}
+                </div>
+              </div>
+              <div className="adm-ctrl-field">
+                <span className="adm-ctrl-label">Skill certificate (private authenticated upload)</span>
+                <div className="adm-row-inline">
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    disabled={uploadingDoc !== null}
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setUploadingDoc("certificate");
+                      try {
+                        const res = await uploadAdminPrivateDocument(f, "certificate");
+                        setWCertPublicId(res.publicId);
+                        onNotify("Certificate uploaded privately.");
+                      } catch (err) {
+                        onNotify(err instanceof Error ? err.message : "Upload failed", true);
+                      } finally {
+                        setUploadingDoc(null);
+                      }
+                    }}
+                  />
+                  {wCertPublicId && <span className="adm-chip-subtle">Private doc ready</span>}
+                </div>
+              </div>
               <TextInput
                 label="Verification notes"
                 value={wNotes}

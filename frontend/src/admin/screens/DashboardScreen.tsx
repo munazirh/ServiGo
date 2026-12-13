@@ -673,7 +673,32 @@ export function DashboardScreen({
     serverDashboard?.totals?.approvedTechnicians ?? metrics.approvedTechCount
   );
 
-  const heroRevenueVal = serverDashboard?.totals?.revenue ?? metrics.revCurr;
+  const heroRevenueVal =
+    serverDashboard?.totals?.completedValue ??
+    currentBookings
+      .filter((b) => b.status === "completed")
+      .reduce((s, b) => s + Number(b.price || 0), 0);
+  const collectedVerifiedVal =
+    serverDashboard?.totals?.collectedVerified ??
+    currentBookings
+      .filter(
+        (b) =>
+          b.status !== "cancelled" &&
+          b.paymentStatus === "paid" &&
+          Boolean(b.paymentVerifiedAt)
+      )
+      .reduce((s, b) => s + Number(b.price || 0), 0);
+  const markedPaidUnverifiedVal =
+    serverDashboard?.totals?.markedPaidUnverified ??
+    currentBookings
+      .filter(
+        (b) =>
+          b.status !== "cancelled" &&
+          b.paymentStatus === "paid" &&
+          !b.paymentVerifiedAt
+      )
+      .reduce((s, b) => s + Number(b.price || 0), 0);
+
   const heroCountVal = serverDashboard?.totals?.bookings ?? metrics.cntCurr;
   const heroHeadline =
     heroMetric === "revenue"
@@ -681,7 +706,7 @@ export function DashboardScreen({
       : heroCountVal.toLocaleString("en-IN");
   const heroTooltip =
     heroMetric === "revenue"
-      ? `${formatINRFull(heroRevenueVal)} (${windowInfo.label})`
+      ? `Completed value: ${formatINRFull(heroRevenueVal)} · Collected (verified): ${formatINRFull(collectedVerifiedVal)}${markedPaidUnverifiedVal > 0 ? ` · Marked paid (unverified): ${formatINRFull(markedPaidUnverifiedVal)}` : ""}`
       : `${heroCountVal} bookings (${windowInfo.label})`;
   const heroDelta = heroMetric === "revenue" ? metrics.revDelta : metrics.cntDelta;
 
@@ -716,14 +741,16 @@ export function DashboardScreen({
       <ChartCard
         variant="hero"
         kicker="PERFORMANCE PULSE"
-        title={heroMetric === "revenue" ? "Gross Revenue" : "Bookings Volume"}
+        title={heroMetric === "revenue" ? "Completed Value & Revenue" : "Bookings Volume"}
         headline={heroHeadline}
         headlineTooltip={heroTooltip}
         delta={dateRange.compare ? heroDelta : undefined}
         subtitle={
-          dateRange.compare
-            ? `${windowInfo.label} (lime) compared against previous period (soft line)`
-            : `${windowInfo.label} · ${currentBookings.length} total orders`
+          heroMetric === "revenue"
+            ? `Collected (verified): ${formatINRFull(collectedVerifiedVal)}${markedPaidUnverifiedVal > 0 ? ` · Marked paid (unverified): ${formatINRFull(markedPaidUnverifiedVal)}` : ""} · Order value: ${formatINRFull(metrics.revCurr)}`
+            : dateRange.compare
+              ? `${windowInfo.label} (lime) compared against previous period (soft line)`
+              : `${windowInfo.label} · ${currentBookings.length} total orders`
         }
         loading={loading}
         isEmpty={heroSeries.length === 0}

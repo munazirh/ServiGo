@@ -317,6 +317,9 @@ export interface BackendDashboardPayload {
   totals: {
     bookings: number;
     revenue: number;
+    completedValue?: number;
+    collectedVerified?: number;
+    markedPaidUnverified?: number;
     paidRevenue: number;
     pendingRevenue: number;
     completed: number;
