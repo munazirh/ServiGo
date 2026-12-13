@@ -69,6 +69,7 @@ export function StaffLegacyShell({
 
   return (
     <div className="app-shell">
+      <div className="phone-canvas">
       <header className="topbar">
         <div className="topbar-left">
           <button
@@ -114,6 +115,7 @@ export function StaffLegacyShell({
       </header>
 
       <main className="content">{children}</main>
+      </div>
 
       <nav className="bottom-nav" aria-label="Main navigation">
         <div className="desktop-nav-logo">
