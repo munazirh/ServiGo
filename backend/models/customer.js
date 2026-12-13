@@ -19,11 +19,6 @@ const customerSchema = new mongoose.Schema(
     phone: {
       type: String,
       required: false,
-      set: (v) => {
-        if (v === null || v === undefined) return undefined;
-        const normalized = normalizePhone(v);
-        return normalized || undefined;
-      },
       match: [
         /^(\+91\d{10}|\d{10})$/,
         "Phone must be 10 digits or +91 followed by 10 digits",
@@ -130,6 +125,24 @@ const customerSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+customerSchema.pre("validate", function () {
+  if (this.phone !== undefined && this.phone !== null) {
+    const normalized = normalizePhone(this.phone);
+    this.phone = normalized || undefined;
+  }
+});
+
+customerSchema.pre("findOneAndUpdate", function () {
+  const update = this.getUpdate();
+  if (!update || typeof update !== "object") return;
+  if (typeof update.phone === "string") {
+    update.phone = normalizePhone(update.phone) || undefined;
+  }
+  if (update.$set && typeof update.$set.phone === "string") {
+    update.$set.phone = normalizePhone(update.$set.phone) || undefined;
+  }
+});
 
 customerSchema.index({ phone: 1 }, { unique: true, sparse: true });
 customerSchema.index({ role: 1, isApproved: 1, isBlocked: 1, createdAt: -1 });

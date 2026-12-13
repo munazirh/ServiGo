@@ -1,8 +1,14 @@
 const Customer = require("../models/customer");
 const OtpToken = require("../models/OtpToken");
-const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { AppError, asyncHandler } = require("../middleware/resilience");
+const {
+  BCRYPT_COST,
+  DUMMY_BCRYPT_HASH,
+  hashPassword,
+  comparePassword,
+  getHashRounds,
+} = require("../utils/passwordHash");
 const {
   normalizePhone,
   toLegacy10Digit,
@@ -25,7 +31,8 @@ const { sendSecurityNoticeEmail } = require("../services/mailer");
 const { forceLogoutUser } = require("../utils/notify");
 const { recordAudit } = require("../utils/audit");
 
-const BCRYPT_COST = 12;
+const GENERIC_REGISTER_CONFLICT_MSG =
+  "Unable to create account with these details. Please sign in or reset your password.";
 
 // ================= REGISTER (Email Verification Required for New Signups) =================
 exports.register = asyncHandler(async (req, res) => {
@@ -47,26 +54,37 @@ exports.register = asyncHandler(async (req, res) => {
     throw new AppError(400, "WEAK_PASSWORD", policyErr);
   }
 
-  const existingUser = await Customer.findOne({
-    $or: [{ email }, { phone }, { phone: toLegacy10Digit(phone) }],
-  }).lean();
+  const [existingUser, hashedPassword] = await Promise.all([
+    Customer.findOne({
+      $or: [{ email }, { phone }, { phone: toLegacy10Digit(phone) }],
+    })
+      .select("_id")
+      .lean(),
+    hashPassword(password, BCRYPT_COST),
+  ]);
 
   if (existingUser) {
-    throw new AppError(409, "USER_EXISTS", "User already exists");
+    throw new AppError(409, "USER_EXISTS", GENERIC_REGISTER_CONFLICT_MSG);
   }
 
-  const hashedPassword = await bcrypt.hash(password, BCRYPT_COST);
-
-  const newUser = await Customer.create({
-    name,
-    email,
-    phone,
-    password: hashedPassword,
-    role: "customer",
-    isApproved: true,
-    isBlocked: false,
-    emailVerified: false,
-  });
+  let newUser;
+  try {
+    newUser = await Customer.create({
+      name,
+      email,
+      phone,
+      password: hashedPassword,
+      role: "customer",
+      isApproved: true,
+      isBlocked: false,
+      emailVerified: false,
+    });
+  } catch (err) {
+    if (err && err.code === 11000) {
+      throw new AppError(409, "USER_EXISTS", GENERIC_REGISTER_CONFLICT_MSG);
+    }
+    throw err;
+  }
 
   let otpResult;
   try {
@@ -130,6 +148,17 @@ exports.login = asyncHandler(async (req, res) => {
   });
 
   if (!user) {
+    await comparePassword(password, DUMMY_BCRYPT_HASH);
+    await recordFailedLogin(normalizedIdentifier, clientIp);
+    throw new AppError(
+      400,
+      "INVALID_CREDENTIALS",
+      "Incorrect email, mobile number, or password."
+    );
+  }
+
+  const isMatch = await comparePassword(password, user.password);
+  if (!isMatch) {
     await recordFailedLogin(normalizedIdentifier, clientIp);
     throw new AppError(
       400,
@@ -146,16 +175,6 @@ exports.login = asyncHandler(async (req, res) => {
     throw new AppError(403, "TECHNICIAN_UNAPPROVED", "Technician account pending admin approval");
   }
 
-  const isMatch = await bcrypt.compare(password, user.password);
-  if (!isMatch) {
-    await recordFailedLogin(normalizedIdentifier, clientIp);
-    throw new AppError(
-      400,
-      "INVALID_CREDENTIALS",
-      "Incorrect email, mobile number, or password."
-    );
-  }
-
   if (user.emailVerified === false) {
     throw new AppError(
       403,
@@ -167,10 +186,10 @@ exports.login = asyncHandler(async (req, res) => {
 
   await clearLoginFailures(normalizedIdentifier, clientIp);
 
-  // Transparently upgrade legacy cost-10 hashes to cost-12 on verified login
+  // Transparently upgrade legacy cost < 12 hashes to cost-12 on verified login
   try {
-    if (bcrypt.getRounds(user.password) < BCRYPT_COST) {
-      const upgradedHash = await bcrypt.hash(password, BCRYPT_COST);
+    if (getHashRounds(user.password) < BCRYPT_COST) {
+      const upgradedHash = await hashPassword(password, BCRYPT_COST);
       await Customer.updateOne({ _id: user._id }, { $set: { password: upgradedHash } });
     }
   } catch {
@@ -265,7 +284,7 @@ exports.resetPassword = asyncHandler(async (req, res) => {
     throw new AppError(400, "INVALID_RESET_TOKEN", "Reset token has already been used.");
   }
 
-  const hashedPassword = await bcrypt.hash(newPassword, BCRYPT_COST);
+  const hashedPassword = await hashPassword(newPassword, BCRYPT_COST);
   await Customer.updateOne(
     { _id: user._id },
     {

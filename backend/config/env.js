@@ -36,6 +36,8 @@ const envSchema = z
     CLOUDINARY_CLOUD_NAME: z.string().trim().optional().default(""),
     CLOUDINARY_API_KEY: z.string().trim().optional().default(""),
     CLOUDINARY_API_SECRET: z.string().trim().optional().default(""),
+    SENTRY_DSN: z.string().trim().optional().default(""),
+    SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.05),
   })
   .superRefine((data, ctx) => {
     if (data.OTP_SECRET && data.OTP_SECRET.length < 32) {

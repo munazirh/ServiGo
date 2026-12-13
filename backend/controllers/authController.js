@@ -1,15 +1,19 @@
-const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/customer");
 const { AppError, asyncHandler } = require("../middleware/resilience");
 const { sanitizeUser } = require("../utils/sanitize");
 const {
+  BCRYPT_COST,
+  DUMMY_BCRYPT_HASH,
+  hashPassword,
+  comparePassword,
+  getHashRounds,
+} = require("../utils/passwordHash");
+const {
   checkLoginAllowed,
   recordFailedLogin,
   clearLoginFailures,
 } = require("../utils/loginGuard");
-
-const BCRYPT_COST = 12;
 
 exports.loginUser = asyncHandler(async (req, res) => {
   const email = String(req.body.email || "").trim().toLowerCase();
@@ -28,6 +32,13 @@ exports.loginUser = asyncHandler(async (req, res) => {
 
   const user = await User.findOne({ email });
   if (!user) {
+    await comparePassword(password, DUMMY_BCRYPT_HASH);
+    await recordFailedLogin(email, clientIp);
+    throw new AppError(401, "INVALID_CREDENTIALS", "Invalid credentials.");
+  }
+
+  const isMatch = await comparePassword(password, user.password);
+  if (!isMatch) {
     await recordFailedLogin(email, clientIp);
     throw new AppError(401, "INVALID_CREDENTIALS", "Invalid credentials.");
   }
@@ -38,12 +49,6 @@ exports.loginUser = asyncHandler(async (req, res) => {
 
   if (user.role === "technician" && !user.isApproved) {
     throw new AppError(403, "TECHNICIAN_UNAPPROVED", "Technician account pending admin approval.");
-  }
-
-  const isMatch = await bcrypt.compare(password, user.password);
-  if (!isMatch) {
-    await recordFailedLogin(email, clientIp);
-    throw new AppError(401, "INVALID_CREDENTIALS", "Invalid credentials.");
   }
 
   if (user.emailVerified === false) {
@@ -59,8 +64,8 @@ exports.loginUser = asyncHandler(async (req, res) => {
 
   // Transparently upgrade legacy bcrypt cost < 12 hashes on verified login
   try {
-    if (bcrypt.getRounds(user.password) < BCRYPT_COST) {
-      const upgradedHash = await bcrypt.hash(password, BCRYPT_COST);
+    if (getHashRounds(user.password) < BCRYPT_COST) {
+      const upgradedHash = await hashPassword(password, BCRYPT_COST);
       await User.updateOne({ _id: user._id }, { $set: { password: upgradedHash } });
     }
   } catch {

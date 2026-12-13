@@ -1,6 +1,11 @@
+const os = require("node:os");
+if (!process.env.UV_THREADPOOL_SIZE) {
+  process.env.UV_THREADPOOL_SIZE = String(Math.min(16, Math.max(8, os.cpus().length)));
+}
 require("dotenv").config();
 
 const { validateEnv } = require("./config/env");
+const { initSentry } = require("./config/sentry");
 const { logger } = require("./config/logger");
 const { connectDatabase, closeDatabase } = require("./config/db");
 const { isCloudinaryConfigured } = require("./services/cloudinaryService");
@@ -66,6 +71,7 @@ process.on("SIGINT", () => void shutdown("SIGINT", 0));
 
 async function start() {
   const cfg = validateEnv(process.env);
+  initSentry();
   if (!isCloudinaryConfigured()) {
     if (cfg.NODE_ENV === "production") {
       logger.error(

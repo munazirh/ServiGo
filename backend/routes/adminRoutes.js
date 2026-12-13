@@ -2,7 +2,7 @@ const express = require("express");
 const crypto = require("node:crypto");
 const path = require("node:path");
 const fs = require("node:fs");
-const bcrypt = require("bcryptjs");
+const { hashPassword } = require("../utils/passwordHash");
 const multer = require("multer");
 const { z } = require("zod");
 
@@ -89,17 +89,8 @@ const MIME_TO_EXT = {
 };
 const ALLOWED_EXTS = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf"]);
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadsDir),
-  filename: (_req, file, cb) => {
-    const safeExt = MIME_TO_EXT[String(file.mimetype || "").toLowerCase()] || ".bin";
-    const randomName = `${Date.now()}-${crypto.randomBytes(12).toString("hex")}${safeExt}`;
-    cb(null, randomName);
-  },
-});
-
-const upload = multer({
-  storage,
+const legacyImageMemory = multer({
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 10 },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || "").toLowerCase();
@@ -107,7 +98,7 @@ const upload = multer({
     if (ALLOWED_EXTS.has(ext) && Boolean(MIME_TO_EXT[mime])) {
       return cb(null, true);
     }
-    cb(new Error("Only image or PDF files are allowed (jpeg, jpg, png, gif, webp, pdf)"));
+    cb(new Error("Only image files are allowed (jpeg, jpg, png, gif, webp)"));
   },
 });
 
@@ -328,34 +319,79 @@ router.get(
   })
 );
 
-// Legacy file upload endpoint (preserves technician document PDFs & Support fallback)
+// Legacy image-only endpoint: PDF / KYC documents MUST use POST /api/admin/uploads/document (private storage)
 router.post(
   "/upload",
   auth,
   staffOnly,
-  upload.single("image"),
+  uploadLimiter,
+  legacyImageMemory.single("image"),
   asyncHandler(async (req, res) => {
+    const docHint = String(req.query.docType || req.body?.docType || req.body?.purpose || "").toLowerCase();
+    const ext = path.extname(req.file?.originalname || "").toLowerCase();
+    const mime = String(req.file?.mimetype || "").toLowerCase();
+
+    if (
+      mime === "application/pdf" ||
+      ext === ".pdf" ||
+      ["idproof", "id_proof", "certificate", "kyc", "document"].includes(docHint)
+    ) {
+      throw new AppError(
+        410,
+        "LEGACY_DOC_UPLOAD_DISABLED",
+        "Legacy public document upload is disabled. Use POST /api/admin/uploads/document for private storage."
+      );
+    }
+
     if (!req.file) {
       throw new AppError(400, "NO_FILE", "No image file uploaded");
     }
 
-    const host = req.get("host") || "";
-    const isLocalHost = host.includes("localhost") || host.includes("127.0.0.1");
-    const proto = isLocalHost ? req.protocol : "https";
-    const imageUrl = `${proto}://${host}/uploads/${req.file.filename}`;
+    if (!verifyImageMagicBytes(req.file.buffer, mime)) {
+      throw new AppError(
+        400,
+        "INVALID_IMAGE_CONTENT",
+        "Uploaded file content does not match allowed image format."
+      );
+    }
+
+    let imageUrl = "";
+    let filename = "";
+    let storageMode = "local";
+
+    if (isCloudinaryConfigured()) {
+      const uploaded = await uploadBufferToCloudinary({ buffer: req.file.buffer, kind: "services" });
+      imageUrl = uploaded.secureUrl || uploaded.url;
+      filename = uploaded.publicId;
+      storageMode = uploaded.storage;
+    } else if (process.env.NODE_ENV === "production") {
+      throw new AppError(
+        503,
+        "IMAGE_STORAGE_NOT_CONFIGURED",
+        "Cloudinary image storage is required in production."
+      );
+    } else {
+      const safeExt = MIME_TO_EXT[mime] || ".jpg";
+      filename = `${Date.now()}-${crypto.randomBytes(12).toString("hex")}${safeExt}`;
+      await fs.promises.writeFile(path.join(uploadsDir, filename), req.file.buffer);
+      const host = req.get("host") || "";
+      const isLocalHost = host.includes("localhost") || host.includes("127.0.0.1");
+      const proto = isLocalHost ? req.protocol : "https";
+      imageUrl = `${proto}://${host}/uploads/${filename}`;
+    }
 
     await recordAudit({
       req,
       action: "upload.create",
       entity: "upload",
-      entityId: req.file.filename,
-      after: { mimetype: req.file.mimetype, size: req.file.size },
+      entityId: filename,
+      after: { mimetype: mime, size: req.file.size, storage: storageMode },
     });
 
     res.json({
       message: "Image uploaded successfully",
       imageUrl,
-      filename: req.file.filename,
+      filename,
     });
   })
 );
@@ -1635,7 +1671,7 @@ router.post(
       throw new AppError(409, "USER_EXISTS", "An account with this email or mobile number already exists.");
     }
 
-    const hashedPassword = await bcrypt.hash(b.password, 12);
+    const hashedPassword = await hashPassword(b.password, 12);
     const technician = await Customer.create({
       name: b.name,
       email,
@@ -1908,7 +1944,7 @@ router.post(
       throw new AppError(409, "SUPPORT_EXISTS", "Support account already exists for this phone/email");
     }
 
-    const hashedPassword = await bcrypt.hash(req.body.password, 12);
+    const hashedPassword = await hashPassword(req.body.password, 12);
     const supportUser = await Customer.create({
       name: req.body.name,
       email: email || `${phone.replace("+", "")}@support.servigo.local`,
@@ -2072,7 +2108,7 @@ router.post(
     });
 
     if (!customer) {
-      const generatedPassword = await bcrypt.hash(crypto.randomBytes(12).toString("hex"), 10);
+      const generatedPassword = await hashPassword(crypto.randomBytes(12).toString("hex"), 12);
       const fallbackEmail = email || `${phone.replace("+", "")}.${Date.now()}@servigo.local`;
       customer = await Customer.create({
         name: b.customerName || `Caller ${phone.slice(-4)}`,

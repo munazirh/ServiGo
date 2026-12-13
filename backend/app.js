@@ -114,6 +114,18 @@ function createApp(options = {}) {
     options.registerTestRoutes(app);
   }
 
+  // Development-only proxy hop inspection route (NEVER mounted in production/test)
+  if (process.env.NODE_ENV === "development") {
+    app.get("/api/debug/ip", (req, res) => {
+      res.json({
+        ip: req.ip,
+        ips: req.ips,
+        xForwardedFor: req.header("x-forwarded-for") || "",
+        trustProxy: app.get("trust proxy"),
+      });
+    });
+  }
+
   app.use("/api", customerRoutes);
   app.use("/api", serviceRoutes);
   app.use("/api", bookingRoutes);

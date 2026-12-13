@@ -2,6 +2,7 @@ const { rateLimit } = require("express-rate-limit");
 const { ZodError } = require("zod");
 const { isDbReady } = require("../config/db");
 const { logger } = require("../config/logger");
+const { captureSentryException } = require("../config/sentry");
 
 class AppError extends Error {
   constructor(status, code, message, details = undefined) {
@@ -159,7 +160,12 @@ function errorHandler(err, req, res, _next) {
     });
   }
 
-  if (err && typeof err.message === "string" && err.message.startsWith("Only image or PDF files")) {
+  if (
+    err &&
+    typeof err.message === "string" &&
+    (err.message.startsWith("Only image or PDF files") ||
+      err.message.startsWith("Only image files"))
+  ) {
     return res.status(400).json({
       success: false,
       code: "INVALID_FILE_TYPE",
@@ -223,6 +229,13 @@ function errorHandler(err, req, res, _next) {
     },
     "Unhandled request error"
   );
+
+  captureSentryException(err, {
+    requestId,
+    method: req.method,
+    path: req.originalUrl,
+    status: 500,
+  });
 
   res.status(500).json({
     success: false,
