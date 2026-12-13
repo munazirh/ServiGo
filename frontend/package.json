@@ -8,8 +8,10 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint src",
+    "check:contracts": "node scripts/api-contract-check.mjs",
     "preview": "vite preview",
-    "test:ui": "playwright test"
+    "test:ui": "node scripts/api-contract-check.mjs && playwright test"
   },
   "dependencies": {
     "@sentry/react": "^11.27.0",

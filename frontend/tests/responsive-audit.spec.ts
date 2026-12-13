@@ -5,8 +5,8 @@ type RoleName = "guest" | "customer" | "technician" | "support" | "admin";
 const ROLE_SCREENS: Record<RoleName, string[]> = {
   guest: ["home", "services", "bookings", "support", "account"],
   customer: ["home", "services", "bookings", "support", "account"],
-  technician: ["Overview", "Jobs", "Earnings", "Profile"],
-  support: ["Overview", "Tools", "Profile"],
+  technician: ["today", "jobs", "earnings", "profile"],
+  support: ["bookings", "phone-booking", "technicians", "customers", "tickets", "account"],
   admin: [
     "dashboard",
     "bookings",
@@ -24,8 +24,12 @@ const ROLE_SCREENS: Record<RoleName, string[]> = {
 
 const VIEWPORTS = [
   { width: 360, height: 740 },
+  { width: 390, height: 844 },
+  { width: 412, height: 915 },
   { width: 768, height: 1024 },
+  { width: 1024, height: 768 },
   { width: 1440, height: 900 },
+  { width: 844, height: 390 },
 ];
 
 async function navigateTab(page: Page, tabName: string) {
@@ -91,6 +95,14 @@ test.describe("Role responsive overflow & console audit", () => {
           await page.goto(`/#/admin/${screen}`, { waitUntil: "domcontentloaded" });
           await page.locator("#admin-main-content h1").waitFor({ state: "visible", timeout: 12000 });
           await page.waitForTimeout(150);
+        } else if (role === "support") {
+          await page.goto(`/#/support/${screen}`, { waitUntil: "domcontentloaded" });
+          await page.locator("#admin-main-content h1").waitFor({ state: "visible", timeout: 12000 });
+          await page.waitForTimeout(150);
+        } else if (role === "technician") {
+          await page.goto(`/#/technician/${screen}`, { waitUntil: "domcontentloaded" });
+          await page.locator(".tech-main").waitFor({ state: "visible", timeout: 12000 });
+          await page.waitForTimeout(150);
         } else if (role === "guest" || role === "customer") {
           await page.goto(`/#/customer/${screen}`, { waitUntil: "domcontentloaded" });
           await page.locator(".cust-main").waitFor({ state: "visible", timeout: 12000 });
@@ -107,33 +119,36 @@ test.describe("Role responsive overflow & console audit", () => {
           const contentEl =
             document.querySelector("#admin-main-content") ||
             document.querySelector(".cust-main") ||
+            document.querySelector(".tech-main") ||
             document.querySelector(".content");
           const contentLen = contentEl?.textContent?.trim().length ?? 0;
 
           const tinyControls: string[] = [];
-          for (const el of Array.from(
-            document.querySelectorAll("button, a, select, input")
-          )) {
-            const style = window.getComputedStyle(el);
-            if (style.display === "none" || style.visibility === "hidden") continue;
-            if (
-              el instanceof HTMLInputElement &&
-              (el.type === "checkbox" || el.type === "radio" || el.type === "file")
-            ) {
-              continue;
-            }
-            const rect = el.getBoundingClientRect();
-            if (rect.width === 0 || rect.height === 0) continue;
-            if (el.closest(".servigo-toast")) continue;
-            if (rect.width < 40 || rect.height < 40) {
-              const txt = (
-                el.textContent ||
-                el.getAttribute("aria-label") ||
-                ""
-              )
-                .trim()
-                .slice(0, 24);
-              tinyControls.push(`${el.tagName}:${txt}(${Math.round(rect.width)}x${Math.round(rect.height)})`);
+          if (clientW < 768) {
+            for (const el of Array.from(
+              document.querySelectorAll("button, a, select, input")
+            )) {
+              const style = window.getComputedStyle(el);
+              if (style.display === "none" || style.visibility === "hidden") continue;
+              if (
+                el instanceof HTMLInputElement &&
+                (el.type === "checkbox" || el.type === "radio" || el.type === "file")
+              ) {
+                continue;
+              }
+              const rect = el.getBoundingClientRect();
+              if (rect.width === 0 || rect.height === 0) continue;
+              if (el.closest(".servigo-toast")) continue;
+              if (rect.width < 44 || rect.height < 44) {
+                const txt = (
+                  el.textContent ||
+                  el.getAttribute("aria-label") ||
+                  ""
+                )
+                  .trim()
+                  .slice(0, 24);
+                tinyControls.push(`${el.tagName}:${txt}(${Math.round(rect.width)}x${Math.round(rect.height)})`);
+              }
             }
           }
 

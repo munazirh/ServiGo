@@ -9,15 +9,18 @@ interface Props {
 
 interface State {
   hasError: boolean;
+  errorId: string;
   message: string;
 }
 
 export class PortalErrorBoundary extends Component<Props, State> {
-  state: State = { hasError: false, message: "" };
+  state: State = { hasError: false, errorId: "", message: "" };
 
   static getDerivedStateFromError(error: Error): State {
+    const id = `ERR-${Date.now().toString(36).toUpperCase()}`;
     return {
       hasError: true,
+      errorId: id,
       message: error?.message || "Unexpected rendering error.",
     };
   }
@@ -30,7 +33,7 @@ export class PortalErrorBoundary extends Component<Props, State> {
   }
 
   handleReload = () => {
-    this.setState({ hasError: false, message: "" });
+    this.setState({ hasError: false, errorId: "", message: "" });
     this.props.onReset?.();
   };
 
@@ -45,6 +48,13 @@ export class PortalErrorBoundary extends Component<Props, State> {
         <h2>Unable to load {this.props.portalName}</h2>
         <p>{this.state.message}</p>
         <div className="portal-error-actions">
+          <button
+            type="button"
+            className="cust-btn cust-btn-secondary"
+            onClick={() => void navigator.clipboard?.writeText(this.state.errorId)}
+          >
+            Copy ID ({this.state.errorId})
+          </button>
           <button type="button" className="cust-btn cust-btn-primary" onClick={this.handleReload}>
             Reload portal
           </button>

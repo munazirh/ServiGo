@@ -75,12 +75,12 @@ export function useAdminNavigation(
     }
   });
 
-  const [dateRange, setDateRange] = useState<DateRangeState>({
+  const [dateRange, setDateRange] = useState<DateRangeState>(() => ({
     preset: "30d",
     compare: true,
     customFrom: new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10),
     customTo: new Date().toISOString().slice(0, 10),
-  });
+  }));
 
   useEffect(() => {
     const handleHashChange = () => {

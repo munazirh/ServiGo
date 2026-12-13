@@ -63,8 +63,8 @@ async function compressBitmapToFile({
   let sy = 0;
   let sw = srcW;
   let sh = srcH;
-  let targetW = srcW;
-  let targetH = srcH;
+  let targetW: number;
+  let targetH: number;
 
   if (crop) {
     // 4:3 crop window based on zoom and normalized offsets (-1..1)
@@ -169,8 +169,8 @@ export function ImageUploader({
     const { bitmap, zoom, offsetX, offsetY } = cropState;
     const targetRatio = 4 / 3;
     const srcRatio = bitmap.width / bitmap.height;
-    let sw = bitmap.width;
-    let sh = bitmap.height;
+    let sw: number;
+    let sh: number;
     if (srcRatio > targetRatio) {
       sh = bitmap.height / zoom;
       sw = sh * targetRatio;

@@ -253,7 +253,7 @@ export function DashboardScreen({
   services,
   providers,
   users,
-  products,
+  products: _products,
   tickets,
   dateRange,
   loading = false,

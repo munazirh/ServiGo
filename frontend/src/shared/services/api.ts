@@ -1,11 +1,16 @@
 export * from "../../services/api";
 import { API_BASE_URL, apiRequest } from "../../services/api";
 import type { AuthUser, NotificationItem, Role } from "../../types";
+import { MeResponseSchema, validateApiResponse } from "../validation/schemas";
 
-export function fetchCurrentUser(): Promise<{ user: AuthUser; role: Role }> {
-  return apiRequest<{ user: AuthUser; role: Role }>("/customer/me", {
+export async function fetchCurrentUser(): Promise<{ user: AuthUser; role: Role }> {
+  const raw = await apiRequest<{ user: AuthUser; role: Role }>("/customer/me", {
     auth: true,
   });
+  return validateApiResponse(MeResponseSchema, raw, "profile session") as unknown as {
+    user: AuthUser;
+    role: Role;
+  };
 }
 
 export function fetchNotificationsPaginated(

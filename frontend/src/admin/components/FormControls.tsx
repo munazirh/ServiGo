@@ -259,6 +259,16 @@ export function SelectInput({
     window.requestAnimationFrame(() => triggerRef.current?.focus());
   };
 
+  const pickOption = (opt: ParsedSelectOption) => {
+    if (opt.disabled) return;
+    if (!isControlled) setInternalVal(opt.value);
+    onChange?.({
+      target: { value: opt.value },
+      currentTarget: { value: opt.value },
+    } as unknown as React.ChangeEvent<HTMLSelectElement>);
+    closeAndFocusTrigger();
+  };
+
   useEffect(() => {
     if (!open) return;
     const idx = Math.max(
@@ -334,16 +344,6 @@ export function SelectInput({
       if (typeTimerRef.current) window.clearTimeout(typeTimerRef.current);
     };
   }, [open, currentVal, options, activeIdx, isMobileSheet]);
-
-  const pickOption = (opt: ParsedSelectOption) => {
-    if (opt.disabled) return;
-    if (!isControlled) setInternalVal(opt.value);
-    onChange?.({
-      target: { value: opt.value },
-      currentTarget: { value: opt.value },
-    } as unknown as React.ChangeEvent<HTMLSelectElement>);
-    closeAndFocusTrigger();
-  };
 
   return (
     <FormField

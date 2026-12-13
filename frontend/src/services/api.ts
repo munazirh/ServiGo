@@ -13,6 +13,13 @@ import type {
   TicketStatus,
 } from "../types";
 import { clearAuthSession } from "../utils/session";
+import {
+  BookingsArraySchema,
+  NotificationsListSchema,
+  PaginatedBookingsSchema,
+  ProvidersListSchema,
+  validateApiResponse,
+} from "../shared/validation/schemas";
 
 function normalizeApiBase(value: string): string {
   const trimmed = value.trim().replace(/\/+$/, "");
@@ -502,11 +509,12 @@ export function updateBookingPaymentReference(
   );
 }
 
-export function fetchMyBookings() {
-  return apiRequest<BookingItem[]>("/bookings/me", { auth: true });
+export async function fetchMyBookings() {
+  const raw = await apiRequest<BookingItem[]>("/bookings/me", { auth: true });
+  return validateApiResponse(BookingsArraySchema, raw, "my bookings") as unknown as BookingItem[];
 }
 
-export function fetchMyBookingsPaginated(params: {
+export async function fetchMyBookingsPaginated(params: {
   page?: number;
   limit?: number;
 } = {}) {
@@ -514,13 +522,20 @@ export function fetchMyBookingsPaginated(params: {
     page: String(params.page ?? 1),
     limit: String(params.limit ?? 20),
   });
-  return apiRequest<{
+  const raw = await apiRequest<{
     data: BookingItem[];
     page: number;
     limit: number;
     total: number;
     totalPages: number;
   }>(`/bookings/me?${qs.toString()}`, { auth: true });
+  return validateApiResponse(PaginatedBookingsSchema, raw, "bookings page") as unknown as {
+    data: BookingItem[];
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
 }
 
 export function submitBookingReview(
@@ -552,8 +567,13 @@ export function updateBookingStatus(
 }
 
 // ==================== NOTIFICATIONS ====================
-export function fetchMyNotifications() {
-  return apiRequest<NotificationItem[]>("/notifications/me", { auth: true });
+export async function fetchMyNotifications() {
+  const raw = await apiRequest<NotificationItem[]>("/notifications/me", { auth: true });
+  return validateApiResponse(
+    NotificationsListSchema,
+    raw,
+    "notifications"
+  ) as unknown as NotificationItem[];
 }
 
 export function markNotificationRead(id: string) {
@@ -851,10 +871,15 @@ export function fetchProviderDocumentUrl(
   );
 }
 
-export function fetchAdminProviders(approved?: boolean) {
+export async function fetchAdminProviders(approved?: boolean) {
   const qs =
     approved === undefined ? "" : `?approved=${approved ? "true" : "false"}`;
-  return apiRequest<AuthUser[]>(`/admin/providers${qs}`, { auth: true });
+  const raw = await apiRequest<AuthUser[]>(`/admin/providers${qs}`, { auth: true });
+  return validateApiResponse(
+    ProvidersListSchema,
+    raw,
+    "technician providers"
+  ) as unknown as AuthUser[];
 }
 
 export function createAdminProvider(input: {

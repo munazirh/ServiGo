@@ -5,6 +5,12 @@ import type {
   ServiceItem,
   TicketItem,
 } from "../../types";
+import {
+  BookingDetailSchema,
+  DashboardPayloadSchema,
+  User360Schema,
+  validateApiResponse,
+} from "../../shared/validation/schemas";
 
 const PRODUCTION_API_FALLBACK = "https://servigo-j26l.onrender.com/api";
 
@@ -373,14 +379,19 @@ export const adminApi = {
   checkReady: (signal?: AbortSignal) =>
     adminFetch<{ status: string; db: string }>("/ready", { signal, timeoutMs: 5000 }),
 
-  getDashboard: (params: { from?: string; to?: string; compare?: boolean; signal?: AbortSignal }) => {
+  getDashboard: async (params: { from?: string; to?: string; compare?: boolean; signal?: AbortSignal }) => {
     const qs = new URLSearchParams();
     if (params.from) qs.set("from", params.from);
     if (params.to) qs.set("to", params.to);
     qs.set("compare", params.compare === false ? "false" : "true");
-    return adminFetch<BackendDashboardPayload>(`/admin/dashboard?${qs.toString()}`, {
+    const raw = await adminFetch<BackendDashboardPayload>(`/admin/dashboard?${qs.toString()}`, {
       signal: params.signal,
     });
+    return validateApiResponse(
+      DashboardPayloadSchema,
+      raw,
+      "admin dashboard"
+    ) as unknown as BackendDashboardPayload;
   },
 
   searchAll: (q: string, signal?: AbortSignal) =>
@@ -405,11 +416,17 @@ export const adminApi = {
       }>;
     }>(`/admin/activity?limit=${limit}`, { signal }),
 
-  getBookingDetail: (id: string, signal?: AbortSignal) =>
-    adminFetch<{ booking: BookingItem & { internalNotes?: string }; audits: unknown[] }>(
+  getBookingDetail: async (id: string, signal?: AbortSignal) => {
+    const raw = await adminFetch<{ booking: BookingItem & { internalNotes?: string }; audits: unknown[] }>(
       `/admin/bookings/${id}`,
       { signal }
-    ),
+    );
+    return validateApiResponse(
+      BookingDetailSchema,
+      raw,
+      "booking detail"
+    ) as unknown as { booking: BookingItem & { internalNotes?: string }; audits: unknown[] };
+  },
 
   saveBookingNotes: (id: string, internalNotes: string) =>
     adminFetch<{ message: string; booking: BookingItem & { internalNotes?: string } }>(
@@ -434,13 +451,20 @@ export const adminApi = {
       recentJobs: BookingItem[];
     }>(`/admin/providers/${id}`, { signal }),
 
-  getUser360: (id: string, signal?: AbortSignal) =>
-    adminFetch<{
+  getUser360: async (id: string, signal?: AbortSignal) => {
+    const raw = await adminFetch<{
       user: AuthUser;
       stats: { totalOrders: number; lifetimeSpend: number; lastBookingDate: string | null; totalTickets: number };
       bookings: BookingItem[];
       tickets: TicketItem[];
-    }>(`/admin/users/${id}/360`, { signal }),
+    }>(`/admin/users/${id}/360`, { signal });
+    return validateApiResponse(User360Schema, raw, "customer 360") as unknown as {
+      user: AuthUser;
+      stats: { totalOrders: number; lifetimeSpend: number; lastBookingDate: string | null; totalTickets: number };
+      bookings: BookingItem[];
+      tickets: TicketItem[];
+    };
+  },
 
   getReport: <T = Record<string, unknown>>(
     type: "revenue" | "bookings" | "quality" | "technicians",

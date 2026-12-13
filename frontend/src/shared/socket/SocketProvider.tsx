@@ -122,12 +122,14 @@ export function SocketProvider({
     onReconnectSync,
     onForceLogout,
   });
-  callbacksRef.current = {
-    onIncomingNotification,
-    onDomainEvent,
-    onReconnectSync,
-    onForceLogout,
-  };
+  useEffect(() => {
+    callbacksRef.current = {
+      onIncomingNotification,
+      onDomainEvent,
+      onReconnectSync,
+      onForceLogout,
+    };
+  }, [onIncomingNotification, onDomainEvent, onReconnectSync, onForceLogout]);
 
   // Document title unread badge when notifications exist
   useEffect(() => {
