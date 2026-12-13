@@ -1,6 +1,21 @@
 const jwt = require("jsonwebtoken");
 const Customer = require("../models/customer");
 
+function isJwtRevokedByPasswordChange(verified, user) {
+  if (!user) return true;
+  if (verified.tv !== undefined && Number(verified.tv) !== Number(user.tokenVersion || 0)) {
+    return true;
+  }
+  if (user.passwordChangedAt) {
+    const pwdSec = Math.floor(new Date(user.passwordChangedAt).getTime() / 1000);
+    const iatSec = Number(verified.iat || 0);
+    if (iatSec < pwdSec) {
+      return true;
+    }
+  }
+  return false;
+}
+
 async function authenticateJwt(req, res, next) {
   const authHeader = req.header("Authorization");
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -25,7 +40,7 @@ async function authenticateJwt(req, res, next) {
   try {
     const verified = jwt.verify(token, process.env.JWT_SECRET);
     const user = await Customer.findById(verified.id)
-      .select("_id role isBlocked isApproved name email")
+      .select("_id role isBlocked isApproved name email passwordChangedAt tokenVersion emailVerified")
       .lean();
 
     if (!user) {
@@ -33,6 +48,15 @@ async function authenticateJwt(req, res, next) {
         success: false,
         code: "USER_NOT_FOUND",
         message: "Account no longer exists. Please sign in again.",
+        requestId: req.id,
+      });
+    }
+
+    if (isJwtRevokedByPasswordChange(verified, user)) {
+      return res.status(401).json({
+        success: false,
+        code: "TOKEN_REVOKED",
+        message: "Your session is no longer valid after a password or security change. Please sign in again.",
         requestId: req.id,
       });
     }
@@ -60,10 +84,16 @@ async function authenticateJwt(req, res, next) {
       role: user.role,
       name: user.name,
       email: user.email,
+      emailVerified: user.emailVerified,
     };
     next();
   } catch (err) {
-    if (err && (err.name === "JsonWebTokenError" || err.name === "TokenExpiredError" || err.name === "NotBeforeError")) {
+    if (
+      err &&
+      (err.name === "JsonWebTokenError" ||
+        err.name === "TokenExpiredError" ||
+        err.name === "NotBeforeError")
+    ) {
       return res.status(401).json({
         success: false,
         code: "INVALID_TOKEN",
@@ -74,5 +104,7 @@ async function authenticateJwt(req, res, next) {
     return next(err);
   }
 }
+
+authenticateJwt.isJwtRevokedByPasswordChange = isJwtRevokedByPasswordChange;
 
 module.exports = authenticateJwt;

@@ -1,4 +1,5 @@
 const Customer = require("../models/customer");
+const OtpToken = require("../models/OtpToken");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { AppError, asyncHandler } = require("../middleware/resilience");
@@ -13,8 +14,20 @@ const {
   recordFailedLogin,
   clearLoginFailures,
 } = require("../utils/loginGuard");
+const {
+  getAllowedResetRoles,
+  hashResetToken,
+  issueAndSendOtp,
+  timingSafeHexEqual,
+  validateStrongPassword,
+} = require("../services/otpService");
+const { sendSecurityNoticeEmail } = require("../services/mailer");
+const { forceLogoutUser } = require("../utils/notify");
+const { recordAudit } = require("../utils/audit");
 
-// ================= REGISTER =================
+const BCRYPT_COST = 12;
+
+// ================= REGISTER (Email Verification Required for New Signups) =================
 exports.register = asyncHandler(async (req, res) => {
   const name = String(req.body.name || "").trim();
   const email = String(req.body.email || "").trim().toLowerCase();
@@ -29,6 +42,11 @@ exports.register = asyncHandler(async (req, res) => {
     );
   }
 
+  const policyErr = validateStrongPassword(password, { email, phone });
+  if (policyErr) {
+    throw new AppError(400, "WEAK_PASSWORD", policyErr);
+  }
+
   const existingUser = await Customer.findOne({
     $or: [{ email }, { phone }, { phone: toLegacy10Digit(phone) }],
   }).lean();
@@ -37,7 +55,7 @@ exports.register = asyncHandler(async (req, res) => {
     throw new AppError(409, "USER_EXISTS", "User already exists");
   }
 
-  const hashedPassword = await bcrypt.hash(password, 10);
+  const hashedPassword = await bcrypt.hash(password, BCRYPT_COST);
 
   const newUser = await Customer.create({
     name,
@@ -47,24 +65,29 @@ exports.register = asyncHandler(async (req, res) => {
     role: "customer",
     isApproved: true,
     isBlocked: false,
+    emailVerified: false,
   });
 
-  const token = jwt.sign(
-    { id: newUser._id, role: newUser.role },
-    process.env.JWT_SECRET,
-    { expiresIn: "7d" }
-  );
+  let otpResult;
+  try {
+    otpResult = await issueAndSendOtp({
+      email,
+      purpose: "signup_verify",
+      ip: req.ip || "unknown",
+      targetUser: newUser,
+    });
+  } catch (err) {
+    // Clean up unverified signup so the user is not stuck with USER_EXISTS if mail delivery failed
+    await Customer.deleteOne({ _id: newUser._id }).catch(() => {});
+    throw err;
+  }
 
   res.status(201).json({
-    message: "Account created successfully",
-    token,
-    user: {
-      _id: newUser._id,
-      name: newUser.name,
-      email: newUser.email,
-      phone: newUser.phone,
-      role: newUser.role,
-    },
+    message: "Account created. Enter the 6-digit code sent to your email to verify.",
+    requiresEmailVerification: true,
+    email: newUser.email,
+    cooldownSeconds: otpResult.cooldownSeconds,
+    expiresInSeconds: otpResult.expiresInSeconds,
   });
 });
 
@@ -82,13 +105,15 @@ exports.registerTechnician = asyncHandler(async (_req, res) => {
 exports.login = asyncHandler(async (req, res) => {
   const identifier = String(req.body.identifier || "").trim();
   const password = String(req.body.password || "");
+  const clientIp = req.ip || "unknown";
 
   const normalizedIdentifier = identifier.includes("@")
     ? identifier.toLowerCase()
     : normalizePhone(identifier);
 
-  const lock = checkLoginAllowed(normalizedIdentifier);
+  const lock = await checkLoginAllowed(normalizedIdentifier, clientIp);
   if (!lock.allowed) {
+    res.setHeader("Retry-After", String(lock.retryAfterSec));
     throw new AppError(
       429,
       "ACCOUNT_LOCKED",
@@ -105,7 +130,7 @@ exports.login = asyncHandler(async (req, res) => {
   });
 
   if (!user) {
-    recordFailedLogin(normalizedIdentifier);
+    await recordFailedLogin(normalizedIdentifier, clientIp);
     throw new AppError(
       400,
       "INVALID_CREDENTIALS",
@@ -123,7 +148,7 @@ exports.login = asyncHandler(async (req, res) => {
 
   const isMatch = await bcrypt.compare(password, user.password);
   if (!isMatch) {
-    recordFailedLogin(normalizedIdentifier);
+    await recordFailedLogin(normalizedIdentifier, clientIp);
     throw new AppError(
       400,
       "INVALID_CREDENTIALS",
@@ -131,10 +156,29 @@ exports.login = asyncHandler(async (req, res) => {
     );
   }
 
-  clearLoginFailures(normalizedIdentifier);
+  if (user.emailVerified === false) {
+    throw new AppError(
+      403,
+      "EMAIL_NOT_VERIFIED",
+      "Please verify your email address before signing in. You can request a verification code.",
+      { email: user.email, requiresEmailVerification: true }
+    );
+  }
+
+  await clearLoginFailures(normalizedIdentifier, clientIp);
+
+  // Transparently upgrade legacy cost-10 hashes to cost-12 on verified login
+  try {
+    if (bcrypt.getRounds(user.password) < BCRYPT_COST) {
+      const upgradedHash = await bcrypt.hash(password, BCRYPT_COST);
+      await Customer.updateOne({ _id: user._id }, { $set: { password: upgradedHash } });
+    }
+  } catch {
+    // non-fatal
+  }
 
   const token = jwt.sign(
-    { id: user._id, role: user.role },
+    { id: user._id, role: user.role, tv: user.tokenVersion || 0 },
     process.env.JWT_SECRET,
     { expiresIn: "7d" }
   );
@@ -152,38 +196,106 @@ exports.login = asyncHandler(async (req, res) => {
   });
 });
 
-// ================= RESET PASSWORD =================
+// ================= RESET PASSWORD (Email OTP Reset Token Required) =================
 exports.resetPassword = asyncHandler(async (req, res) => {
-  const newPassword = String(req.body.newPassword || "");
-  const phone = normalizePhone(req.body.phone);
-
-  if (!isValidIndianPhone(phone)) {
+  if (req.body && req.body.phone !== undefined && !req.body.resetToken) {
     throw new AppError(
-      400,
-      "INVALID_PHONE",
-      "Phone must be 10 digits or +91 followed by 10 digits"
+      410,
+      "RESET_CONTRACT_DEPRECATED",
+      "Phone-based password reset is retired. Please verify your email using the OTP flow."
     );
   }
 
-  const user = await Customer.findOne({
-    $or: [{ phone }, { phone: toLegacy10Digit(phone) }],
-  });
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const resetToken = String(req.body.resetToken || "").trim();
+  const newPassword = String(req.body.newPassword || "");
 
-  if (!user) {
-    throw new AppError(404, "USER_NOT_FOUND", "User not found");
+  if (!email || !resetToken || !newPassword) {
+    throw new AppError(
+      400,
+      "VALIDATION_ERROR",
+      "Email, resetToken, and newPassword are required."
+    );
   }
 
-  // Prevent unauthenticated privilege account takeover on privileged roles
-  if (["admin", "support", "technician"].includes(user.role)) {
+  const user = await Customer.findOne({ email });
+  if (!user) {
+    throw new AppError(400, "INVALID_RESET_TOKEN", "Invalid or expired reset session.");
+  }
+
+  const allowedRoles = getAllowedResetRoles();
+  if (!allowedRoles.has(String(user.role || "").toLowerCase())) {
     throw new AppError(
       403,
       "PRIVILEGED_RESET_FORBIDDEN",
-      "Password reset for staff and technician accounts requires administrator verification."
+      "Password reset for staff accounts requires administrator assistance."
     );
   }
 
-  user.password = await bcrypt.hash(newPassword, 10);
-  await user.save();
+  const policyErr = validateStrongPassword(newPassword, user);
+  if (policyErr) {
+    throw new AppError(400, "WEAK_PASSWORD", policyErr);
+  }
 
-  res.json({ message: "Password updated successfully" });
+  const expectedHash = hashResetToken(email, resetToken);
+  const now = new Date();
+  const tokenDoc = await OtpToken.findOne({
+    email,
+    purpose: "password_reset",
+    resetTokenConsumedAt: null,
+    resetTokenExpiresAt: { $gt: now },
+  }).lean();
+
+  if (!tokenDoc || !timingSafeHexEqual(tokenDoc.resetTokenHash, expectedHash)) {
+    throw new AppError(400, "INVALID_RESET_TOKEN", "Invalid or expired reset session.");
+  }
+
+  // Enforce atomic single use of resetToken
+  const consumed = await OtpToken.findOneAndUpdate(
+    {
+      _id: tokenDoc._id,
+      resetTokenConsumedAt: null,
+      resetTokenExpiresAt: { $gt: now },
+    },
+    { $set: { resetTokenConsumedAt: now } },
+    { returnDocument: "after" }
+  );
+
+  if (!consumed) {
+    throw new AppError(400, "INVALID_RESET_TOKEN", "Reset token has already been used.");
+  }
+
+  const hashedPassword = await bcrypt.hash(newPassword, BCRYPT_COST);
+  await Customer.updateOne(
+    { _id: user._id },
+    {
+      $set: { password: hashedPassword, passwordChangedAt: now },
+      $inc: { tokenVersion: 1 },
+    }
+  );
+
+  await OtpToken.deleteMany({ email });
+
+  forceLogoutUser(user._id, "Your password was reset. Please sign in again.");
+
+  await recordAudit({
+    req: {
+      id: req.id,
+      user: { id: String(user._id), role: user.role, name: user.name },
+    },
+    action: "auth.password_reset",
+    entity: "user",
+    entityId: user._id,
+    after: { passwordChangedAt: now.toISOString() },
+  });
+
+  void sendSecurityNoticeEmail({
+    to: user.email,
+    name: user.name,
+    kind: "password_changed",
+  });
+
+  res.json({
+    message: "Password updated successfully. Please sign in with your new password.",
+  });
 });
