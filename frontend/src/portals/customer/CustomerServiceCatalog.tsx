@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { Icon, LazyImage } from "../../components/Icons";
 import { CardsSkeleton } from "../../components/loading";
 import { EmptyState } from "../../components/ui";
+import { BUSINESS_CONFIG } from "../../config/business";
+import { COPY } from "../../copy";
 import { resolveMediaUrl } from "../../shared/services/api";
 import { formatINR, imageUrl } from "../../shared/utils/media";
 import type { ServiceItem } from "../../types";
@@ -21,7 +23,11 @@ interface CustomerServiceCatalogProps {
 const INCLUDED_CHECKS = [
   "Complete appliance inspection & fault diagnosis",
   "Verified ServiGo technician with protective toolkit",
-  "30-day labor revisit warranty on the same fault",
+  ...(BUSINESS_CONFIG.verifiedClaims.showWarrantyClaim
+    ? [
+        `${BUSINESS_CONFIG.verifiedClaims.warrantyDays}-day labor revisit warranty on the same fault`,
+      ]
+    : []),
   "Upfront standard rates with transparent invoice",
 ];
 
@@ -47,8 +53,8 @@ export function CustomerServiceCatalog({
   onBackHome,
 }: CustomerServiceCatalogProps) {
   const [search, setSearch] = useState("");
-  const [sortBy, setSortBy] = useState<"popular" | "price-asc" | "price-desc" | "eta">(
-    "popular"
+  const [sortBy, setSortBy] = useState<"default" | "price-asc" | "price-desc" | "eta">(
+    "default"
   );
 
   const filtered = useMemo(() => {
@@ -109,7 +115,9 @@ export function CustomerServiceCatalog({
                     {formatINR(selectedService.price)}
                   </div>
                 </div>
-                <span>30-day warranty included</span>
+                {BUSINESS_CONFIG.verifiedClaims.showWarrantyClaim && (
+                  <span>{BUSINESS_CONFIG.verifiedClaims.warrantyDays}-day warranty included</span>
+                )}
               </div>
             </div>
           </div>
@@ -176,7 +184,7 @@ export function CustomerServiceCatalog({
             id="cust-cat-search"
             type="search"
             className="cust-input"
-            placeholder="Filter services..."
+            placeholder={COPY.placeholders.catalogSearch}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -188,10 +196,10 @@ export function CustomerServiceCatalog({
             className="cust-select"
             value={sortBy}
             onChange={(e) =>
-              setSortBy(e.target.value as "popular" | "price-asc" | "price-desc" | "eta")
+              setSortBy(e.target.value as "default" | "price-asc" | "price-desc" | "eta")
             }
           >
-            <option value="popular">Recommended</option>
+            <option value="default">Default order</option>
             <option value="price-asc">Price: Low to High</option>
             <option value="price-desc">Price: High to Low</option>
             <option value="eta">Fastest ETA</option>

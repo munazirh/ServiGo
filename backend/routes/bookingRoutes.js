@@ -17,6 +17,11 @@ const { recordAudit } = require("../utils/audit");
 
 const router = express.Router();
 
+const paymentReferenceSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9]{8,30}$/, "UPI transaction ID / UTR must be 8-30 letters or digits.");
+
 const createBookingSchema = z.object({
   serviceId: objectIdSchema,
   location: z.string().trim().max(300).optional(),
@@ -36,6 +41,10 @@ const createBookingSchema = z.object({
   date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD"),
   time: z.string().trim().min(2).max(20),
   paymentMethod: z.enum(["upi", "card", "cash"]).default("upi"),
+  paymentReference: z
+    .union([paymentReferenceSchema, z.literal("")])
+    .optional()
+    .default(""),
 });
 
 const reviewSchema = z.object({
@@ -94,7 +103,7 @@ router.post(
       }
     }
 
-    const { serviceId, location, address, date, time, paymentMethod } = req.body;
+    const { serviceId, location, address, date, time, paymentMethod, paymentReference } = req.body;
 
     const service = await Service.findOne({
       _id: serviceId,
@@ -146,6 +155,7 @@ router.post(
       paymentMethod,
       paymentStatus: "pending",
       paymentVerificationMethod: "none",
+      paymentReference: paymentMethod === "upi" ? String(paymentReference || "").trim().toUpperCase() : "",
       status: "pending",
     });
 
@@ -310,6 +320,50 @@ router.patch(
     }
 
     res.json({ message: "Review submitted successfully", booking });
+  })
+);
+
+// Update optional UPI transaction reference on own booking before payment is verified
+router.patch(
+  "/bookings/:id/payment-reference",
+  auth,
+  validate({
+    params: idParamSchema,
+    body: z.object({
+      paymentReference: paymentReferenceSchema,
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const booking = await Booking.findById(req.params.id);
+    if (!booking) {
+      throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found.");
+    }
+    const isStaff = req.user.role === "admin" || req.user.role === "support";
+    if (!isStaff && String(booking.user) !== String(req.user.id)) {
+      throw new AppError(403, "FORBIDDEN", "You can only update your own bookings.");
+    }
+    if (booking.paymentStatus === "paid") {
+      throw new AppError(
+        409,
+        "PAYMENT_ALREADY_VERIFIED",
+        "Verified payments cannot be edited."
+      );
+    }
+    if (booking.status === "cancelled") {
+      throw new AppError(
+        400,
+        "INVALID_BOOKING_STATE",
+        "Cancelled bookings cannot accept payment references."
+      );
+    }
+
+    booking.paymentReference = req.body.paymentReference.trim().toUpperCase();
+    await booking.save();
+
+    res.json({
+      message: "UPI reference saved. Our team will verify and confirm your payment.",
+      booking,
+    });
   })
 );
 

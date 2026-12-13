@@ -1,4 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { BUSINESS_CONFIG } from "../config/business";
+import { COPY } from "../copy";
+import { validateStrongPasswordClient } from "../utils/passwordPolicy";
 import {
   ApiHttpError,
   loginCustomer,
@@ -312,8 +315,16 @@ export default function LoginPanel({
       setError("Please enter a valid email address.");
       return;
     }
-    if (password.length < 8 || password !== confirmPassword) {
-      setError("Password must be at least 8 characters and both passwords must match.");
+    const pwdPolicyErr = validateStrongPasswordClient(password, {
+      email: cleanEmail,
+      phone: phoneDigits,
+    });
+    if (pwdPolicyErr) {
+      setError(pwdPolicyErr);
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Both passwords must match.");
       return;
     }
     if (!accepted) {
@@ -454,6 +465,11 @@ export default function LoginPanel({
       setError("New password must be at least 8 characters.");
       return;
     }
+    const resetPwdErr = validateStrongPasswordClient(resetNewPassword, { email: resetEmail });
+    if (resetPwdErr) {
+      setError(resetPwdErr);
+      return;
+    }
     if (resetNewPassword !== resetConfirmPassword) {
       setError("Both passwords must match.");
       return;
@@ -530,16 +546,40 @@ export default function LoginPanel({
           </div>
           <div className="login-proof">
             <div>
-              <b>4.9</b>
-              <span>Customer rating</span>
+              <b>
+                {BUSINESS_CONFIG.verifiedClaims.showAggregateRating
+                  ? BUSINESS_CONFIG.verifiedClaims.aggregateRatingValue
+                  : "ID Verified"}
+              </b>
+              <span>
+                {BUSINESS_CONFIG.verifiedClaims.showAggregateRating
+                  ? "Customer rating"
+                  : "Trained experts"}
+              </span>
             </div>
             <div>
-              <b>12k+</b>
-              <span>Services completed</span>
+              <b>
+                {BUSINESS_CONFIG.verifiedClaims.showCompletedJobsClaim
+                  ? BUSINESS_CONFIG.verifiedClaims.completedJobsClaimValue
+                  : "Upfront"}
+              </b>
+              <span>
+                {BUSINESS_CONFIG.verifiedClaims.showCompletedJobsClaim
+                  ? "Services completed"
+                  : "Clear pricing"}
+              </span>
             </div>
             <div>
-              <b>30 days</b>
-              <span>Service warranty</span>
+              <b>
+                {BUSINESS_CONFIG.verifiedClaims.showWarrantyClaim
+                  ? `${BUSINESS_CONFIG.verifiedClaims.warrantyDays} days`
+                  : "Live"}
+              </b>
+              <span>
+                {BUSINESS_CONFIG.verifiedClaims.showWarrantyClaim
+                  ? "Service warranty"
+                  : "Visit tracking"}
+              </span>
             </div>
           </div>
         </section>
@@ -699,7 +739,7 @@ export default function LoginPanel({
                       spellCheck={false}
                       value={resetEmail}
                       onChange={(e) => setResetEmail(e.target.value)}
-                      placeholder="you@example.com"
+                      placeholder={COPY.placeholders.emailSample}
                       required
                     />
                   </div>
@@ -802,7 +842,7 @@ export default function LoginPanel({
                       minLength={8}
                       value={resetNewPassword}
                       onChange={(e) => setResetNewPassword(e.target.value)}
-                      placeholder="Minimum 8 characters"
+                      placeholder={COPY.placeholders.passwordMin8}
                       required
                     />
                     <button
@@ -826,7 +866,7 @@ export default function LoginPanel({
                       minLength={8}
                       value={resetConfirmPassword}
                       onChange={(e) => setResetConfirmPassword(e.target.value)}
-                      placeholder="Repeat new password"
+                      placeholder={COPY.placeholders.passwordConfirm}
                       required
                     />
                   </div>
@@ -880,7 +920,7 @@ export default function LoginPanel({
                         autoComplete="name"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="Your full name"
+                        placeholder={COPY.placeholders.fullName}
                         required
                       />
                     </div>
@@ -899,7 +939,7 @@ export default function LoginPanel({
                         onChange={(e) =>
                           setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))
                         }
-                        placeholder="10-digit mobile"
+                        placeholder={COPY.placeholders.mobile10}
                         required
                       />
                     </div>
@@ -917,7 +957,7 @@ export default function LoginPanel({
                     spellCheck={false}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
+                    placeholder={COPY.placeholders.emailSample}
                     required
                   />
                 </div>
@@ -935,7 +975,7 @@ export default function LoginPanel({
                         minLength={8}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Min 8 characters"
+                        placeholder={COPY.placeholders.passwordMin8}
                         required
                       />
                     </div>
@@ -952,7 +992,7 @@ export default function LoginPanel({
                         minLength={8}
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="Repeat password"
+                        placeholder={COPY.placeholders.passwordConfirm}
                         required
                       />
                     </div>
@@ -1042,7 +1082,7 @@ export default function LoginPanel({
                     spellCheck={false}
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="name@example.com or 10-digit phone"
+                    placeholder={COPY.placeholders.loginIdentifier}
                     required
                   />
                 </div>
@@ -1057,7 +1097,7 @@ export default function LoginPanel({
                     autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your password"
+                    placeholder={COPY.placeholders.passwordEnter}
                     required
                   />
                   <button

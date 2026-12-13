@@ -87,6 +87,12 @@ const bookingSchema = new mongoose.Schema(
       maxlength: 300,
       default: "",
     },
+    paymentReference: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+      default: "",
+    },
     status: {
       type: String,
       enum: ["pending", "assigned", "completed", "cancelled"],
@@ -96,6 +102,12 @@ const bookingSchema = new mongoose.Schema(
       type: String,
       enum: ["none", "accepted", "rejected"],
       default: "none",
+    },
+    declineReason: {
+      type: String,
+      trim: true,
+      maxlength: 240,
+      default: "",
     },
     rating: {
       type: Number,

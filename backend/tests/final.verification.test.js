@@ -574,4 +574,162 @@ describe("Final Verification Pass (Items 1-10)", () => {
     expect(scrubbed.extra.note).not.toContain("user@example.com");
     expect(scrubbed.extra.note).not.toContain("eyJhbGci");
   });
+
+  // POLISH PASS: UPI paymentReference, admin password policy, technician declineReason, & support 403 RBAC
+  it("Polish Pass: validates paymentReference lifecycle, enforces strong passwords on admin create, persists declineReason, and blocks support from admin-only endpoints", async () => {
+    const custHash = await bcrypt.hash("PolCust123!", 12);
+    const cust = await Customer.create({
+      name: "Polish Customer",
+      email: "polish.cust@servigo.local",
+      phone: "+919333444555",
+      password: custHash,
+      role: "customer",
+      isApproved: true,
+      emailVerified: true,
+    });
+    const custToken = jwt.sign(
+      { id: String(cust._id), role: "customer", tv: 0 },
+      process.env.JWT_SECRET,
+      { expiresIn: "1d" }
+    );
+
+    // 1) Invalid paymentReference rejected
+    const badUtrRes = await request(app)
+      .post("/api/bookings")
+      .set("Authorization", `Bearer ${custToken}`)
+      .set("Idempotency-Key", crypto.randomUUID())
+      .send({
+        serviceId: String(serviceDoc._id),
+        location: "Block Chowk, Godda",
+        date: "2027-03-18",
+        time: "10:00",
+        paymentMethod: "upi",
+        paymentReference: "bad-ref!",
+      });
+    expect(badUtrRes.status).toBe(400);
+
+    // 2) Valid paymentReference stored & editable until verified
+    const okUtrRes = await request(app)
+      .post("/api/bookings")
+      .set("Authorization", `Bearer ${custToken}`)
+      .set("Idempotency-Key", crypto.randomUUID())
+      .send({
+        serviceId: String(serviceDoc._id),
+        location: "Block Chowk, Godda",
+        date: "2027-03-18",
+        time: "10:00",
+        paymentMethod: "upi",
+        paymentReference: "UTR9988776655",
+      });
+    expect(okUtrRes.status).toBe(201);
+    expect(okUtrRes.body.paymentReference).toBe("UTR9988776655");
+
+    const patchUtrRes = await request(app)
+      .patch(`/api/bookings/${okUtrRes.body._id}/payment-reference`)
+      .set("Authorization", `Bearer ${custToken}`)
+      .send({ paymentReference: "utr1122334455" });
+    expect(patchUtrRes.status).toBe(200);
+    expect(patchUtrRes.body.booking.paymentReference).toBe("UTR1122334455");
+
+    // Technician cannot modify customer paymentReference
+    const forbiddenUtr = await request(app)
+      .patch(`/api/bookings/${okUtrRes.body._id}/payment-reference`)
+      .set("Authorization", `Bearer ${techToken}`)
+      .send({ paymentReference: "UTR0000000000" });
+    expect(forbiddenUtr.status).toBe(403);
+
+    // Verify UPI via staff -> subsequent UTR edit blocked (409)
+    const staffPayVerify = await request(app)
+      .patch(`/api/admin/bookings/${okUtrRes.body._id}/payment`)
+      .set("Authorization", `Bearer ${supportToken}`)
+      .send({ paymentStatus: "paid" });
+    expect(staffPayVerify.status).toBe(200);
+
+    const lockedUtr = await request(app)
+      .patch(`/api/bookings/${okUtrRes.body._id}/payment-reference`)
+      .set("Authorization", `Bearer ${custToken}`)
+      .send({ paymentReference: "UTR5555555555" });
+    expect(lockedUtr.status).toBe(409);
+
+    // 3) Technician reject stores declineReason
+    await request(app)
+      .patch(`/api/admin/bookings/${okUtrRes.body._id}/assign`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ technicianId: String(techDoc._id) });
+
+    const declineRes = await request(app)
+      .patch(`/api/technician/bookings/${okUtrRes.body._id}/action`)
+      .set("Authorization", `Bearer ${techToken}`)
+      .send({ action: "reject", declineReason: "Too far from current route" });
+    expect(declineRes.status).toBe(200);
+    expect(declineRes.body.booking.status).toBe("pending");
+    expect(declineRes.body.booking.declineReason).toBe("Too far from current route");
+
+    // 4) Admin provider & support creation enforce strong password policy
+    const weakProv = await request(app)
+      .post("/api/admin/providers")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        name: "Weak Tech",
+        email: "weak.tech@servigo.local",
+        phone: "+919444555666",
+        password: "short",
+        city: "Godda",
+        skills: ["ac"],
+      });
+    expect(weakProv.status).toBe(400);
+
+    const weakSupport = await request(app)
+      .post("/api/admin/staff/support")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        name: "Weak Support",
+        email: "weak.support@servigo.local",
+        phone: "+919444555777",
+        password: "password",
+      });
+    expect(weakSupport.status).toBe(400);
+
+    // 5) Support role strictly gets 403 on adminOnly routes
+    const supportBlockUser = await request(app)
+      .patch(`/api/admin/users/${String(cust._id)}/block`)
+      .set("Authorization", `Bearer ${supportToken}`)
+      .send({ isBlocked: true });
+    expect(supportBlockUser.status).toBe(403);
+
+    const supportCreateProv = await request(app)
+      .post("/api/admin/providers")
+      .set("Authorization", `Bearer ${supportToken}`)
+      .send({
+        name: "Sup Tech",
+        email: "sup.tech@servigo.local",
+        phone: "+919444555888",
+        password: "StrongPass99!",
+        city: "Godda",
+        skills: ["ac"],
+      });
+    expect(supportCreateProv.status).toBe(403);
+
+    const supportCreateService = await request(app)
+      .post("/api/admin/services")
+      .set("Authorization", `Bearer ${supportToken}`)
+      .send({ name: "Test Service", category: "ac", price: 499 });
+    expect(supportCreateService.status).toBe(403);
+
+    const supportAnalytics = await request(app)
+      .get("/api/admin/analytics")
+      .set("Authorization", `Bearer ${supportToken}`);
+    expect(supportAnalytics.status).toBe(403);
+
+    const supportCreateProduct = await request(app)
+      .post("/api/products/add")
+      .set("Authorization", `Bearer ${supportToken}`)
+      .send({ name: "Test Part", category: "ac", price: 299, stock: 5 });
+    expect(supportCreateProduct.status).toBe(403);
+
+    const supportDocUrl = await request(app)
+      .get(`/api/admin/providers/${String(techDoc._id)}/document-url?kind=idProof`)
+      .set("Authorization", `Bearer ${supportToken}`);
+    expect(supportDocUrl.status).toBe(403);
+  });
 });

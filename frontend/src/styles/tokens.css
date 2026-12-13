@@ -106,6 +106,22 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur-fast: 150ms;
   --dur-base: 200ms;
+
+  /* Z-Index Layer Scale (content < sticky < drawer < dropdown < modal < toast < loader) */
+  --z-content: 1;
+  --z-sticky: 25;
+  --z-drawer: 45;
+  --z-dropdown: 60;
+  --z-modal: 75;
+  --z-toast: 85;
+  --z-loader: 95;
+
+  /* Canonical Viewport Breakpoint Tokens (documentation / container reference) */
+  --bp-xs: 360px;
+  --bp-sm: 640px;
+  --bp-md: 768px;
+  --bp-lg: 1024px;
+  --bp-xl: 1280px;
 }
 
 :root[data-theme="dark"] {

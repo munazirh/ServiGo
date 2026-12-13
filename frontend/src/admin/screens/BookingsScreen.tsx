@@ -1151,6 +1151,30 @@ export function BookingsScreen({
                         )
                       </span>
                     </div>
+                    {drawerBooking.paymentReference && (
+                      <div className="adm-kv-row">
+                        <span>UPI Ref / UTR</span>
+                        <div className="adm-copy-row">
+                          <span className="tnum">{drawerBooking.paymentReference}</span>
+                          <button
+                            type="button"
+                            className="adm-mini-btn"
+                            onClick={async () => {
+                              await copyTextToClipboard(drawerBooking.paymentReference || "");
+                              onNotify("UPI reference copied.");
+                            }}
+                          >
+                            Copy
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {drawerBooking.declineReason && (
+                      <div className="adm-kv-row">
+                        <span>Last decline reason</span>
+                        <span>{drawerBooking.declineReason}</span>
+                      </div>
+                    )}
                     <div className="adm-kv-row">
                       <span>Payment verification</span>
                       <div className="adm-copy-row">

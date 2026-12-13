@@ -24,6 +24,7 @@ const availabilitySchema = z.object({
 const actionSchema = z.object({
   action: z.enum(["accept", "reject", "complete"]),
   cashCollected: z.boolean().optional(),
+  declineReason: z.string().trim().max(240).optional(),
 });
 
 const idParamSchema = z.object({ id: objectIdSchema });
@@ -134,7 +135,7 @@ router.patch(
   "/technician/bookings/:id/action",
   validate({ params: idParamSchema, body: actionSchema }),
   asyncHandler(async (req, res) => {
-    const { action, cashCollected } = req.body;
+    const { action, cashCollected, declineReason } = req.body;
     const existing = await Booking.findById(req.params.id)
       .select("technician status paymentMethod paymentStatus")
       .lean();
@@ -156,9 +157,14 @@ router.patch(
     const now = new Date();
     let updateFields;
     if (action === "accept") {
-      updateFields = { technicianAction: "accepted", status: "assigned" };
+      updateFields = { technicianAction: "accepted", status: "assigned", declineReason: "" };
     } else if (action === "reject") {
-      updateFields = { technicianAction: "rejected", technician: null, status: "pending" };
+      updateFields = {
+        technicianAction: "rejected",
+        technician: null,
+        status: "pending",
+        declineReason: String(declineReason || "").trim(),
+      };
     } else {
       updateFields = { technicianAction: "accepted", status: "completed" };
       if (existing.paymentMethod === "cash" && cashCollected === true) {

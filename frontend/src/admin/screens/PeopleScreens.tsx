@@ -6,6 +6,9 @@ import { createSupportAccount, updateUserBlockStatus } from "../../services/api"
 import type { AuthUser, BookingItem, TicketItem } from "../../types";
 import { AdminPageHeader } from "../components/AdminShell";
 import { Drawer } from "../components/Drawer";
+import { PhoneInput } from "../../components/PhoneInput";
+import { COPY } from "../../copy";
+import { validateStrongPasswordClient } from "../../utils/passwordPolicy";
 import { AdminEmptyCard } from "../components/ErrorBoundary";
 import { SearchField, TextInput } from "../components/FormControls";
 import type { AdminNavParams, AdminRoute } from "../types";
@@ -489,8 +492,16 @@ export function StaffScreen({ users, onRefresh, onNotify }: StaffScreenProps) {
 
   const handleCreateSupport = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !phone.trim() || password.length < 5) {
-      onNotify("Name, phone, and password (min 5 chars) required.", true);
+    if (!name.trim() || !phone.trim()) {
+      onNotify("Agent name and 10-digit phone number are required.", true);
+      return;
+    }
+    const pwError = validateStrongPasswordClient(password, {
+      email: email.trim(),
+      phone: phone.trim(),
+    });
+    if (pwError) {
+      onNotify(pwError, true);
       return;
     }
     setBusy(true);
@@ -655,21 +666,17 @@ export function StaffScreen({ users, onRefresh, onNotify }: StaffScreenProps) {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-          <TextInput
+          <PhoneInput
             label="Phone number"
             required
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            placeholder="+91 9876543210"
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={setPhone}
           />
           <TextInput
             label="Work email (optional)"
             type="email"
             autoComplete="email"
-            placeholder="agent@servigo.in"
+            placeholder={COPY.placeholders.agentEmailSample}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
@@ -677,9 +684,10 @@ export function StaffScreen({ users, onRefresh, onNotify }: StaffScreenProps) {
             label="Initial password"
             required
             type="password"
-            minLength={5}
+            minLength={8}
             autoComplete="new-password"
-            placeholder="Minimum 5 characters"
+            placeholder={COPY.placeholders.passwordMin8}
+            helperText={COPY.helpers.passwordPolicy}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />

@@ -56,6 +56,7 @@ const {
 const { isValidBookingTransition, getTransitionError } = require("../utils/bookingTransitions");
 const { recordAudit } = require("../utils/audit");
 const { clearDashboardCache } = require("../services/adminDashboardService");
+const { validateStrongPassword } = require("../services/otpService");
 
 const router = express.Router();
 const staffOnly = requireRole("admin", "support");
@@ -1626,7 +1627,7 @@ const createProviderSchema = z.object({
   name: z.string().trim().min(2, "Name is required").max(80),
   email: z.string().trim().email("Valid email is required").max(120),
   phone: indianPhoneSchema,
-  password: z.string().min(6, "Password must be at least 6 characters").max(128),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
   skills: z.array(z.string().trim().min(1).max(60)).max(20).optional().default([]),
   city: z.string().trim().max(80).optional().default(""),
   experienceYears: z.coerce.number().min(0).max(70).optional().default(0),
@@ -1666,6 +1667,10 @@ router.post(
     }
 
     const email = b.email.toLowerCase();
+    const pwdErr = validateStrongPassword(b.password, { email, phone });
+    if (pwdErr) {
+      throw new AppError(400, "WEAK_PASSWORD", pwdErr);
+    }
     const existing = await Customer.findOne({ $or: [{ email }, { phone }] }).lean();
     if (existing) {
       throw new AppError(409, "USER_EXISTS", "An account with this email or mobile number already exists.");
@@ -1922,7 +1927,7 @@ router.patch(
 const createSupportSchema = z.object({
   name: z.string().trim().min(2, "Name is required").max(80),
   phone: indianPhoneSchema,
-  password: z.string().min(5, "Password must be at least 5 characters").max(128),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
   email: z.string().trim().email().max(120).optional().or(z.literal("")),
 });
 
@@ -1937,6 +1942,10 @@ router.post(
     }
 
     const email = req.body.email ? req.body.email.toLowerCase() : "";
+    const pwdErr = validateStrongPassword(req.body.password, { email, phone });
+    if (pwdErr) {
+      throw new AppError(400, "WEAK_PASSWORD", pwdErr);
+    }
     const existing = await Customer.findOne({
       $or: [{ phone }, ...(email ? [{ email }] : [])],
     }).lean();

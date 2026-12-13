@@ -1,7 +1,9 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Icon, LazyImage } from "../../components/Icons";
 import { CardsSkeleton } from "../../components/loading";
 import { EmptyState } from "../../components/ui";
+import { BUSINESS_CONFIG } from "../../config/business";
+import { COPY } from "../../copy";
 import { resolveMediaUrl } from "../../shared/services/api";
 import { formatINR, imageUrl } from "../../shared/utils/media";
 import type { BookingItem, ProductItem, ServiceItem } from "../../types";
@@ -9,32 +11,27 @@ import {
   BRANDS_CATALOG,
   CATEGORY_PRESETS,
   getCategoryPreset,
-  OFFERS,
   POPULAR_SEARCH_TAGS,
 } from "../../utils/catalog";
 
 const RECENT_SEARCH_KEY = "servigo-recent-searches";
 
-const SEARCH_PROMPTS = [
-  "Search 'Split AC foam-jet servicing'...",
-  "Search 'Gas refill R32 / cooling check'...",
-  "Search 'Front-load washing machine'...",
-  "Search 'RO 5-stage filter change'...",
-  "Search 'Geyser thermostat or install'...",
-];
-
 const HOME_FAQS = [
   {
     q: "How soon can a verified technician visit?",
-    a: "Same-day and next-day time slots are available across Godda and nearby areas between 9 AM and 6 PM.",
+    a: `Same-day and next-day time slots are available across ${BUSINESS_CONFIG.city} and nearby areas between 9 AM and 6 PM.`,
   },
-  {
-    q: "What does the 30-day service warranty cover?",
-    a: "If the exact same issue recurs within 30 days of service completion, a technician revisits at zero labor charge.",
-  },
+  ...(BUSINESS_CONFIG.verifiedClaims.showWarrantyClaim
+    ? [
+        {
+          q: `What does the ${BUSINESS_CONFIG.verifiedClaims.warrantyDays}-day service warranty cover?`,
+          a: `If the exact same issue recurs within ${BUSINESS_CONFIG.verifiedClaims.warrantyDays} days of service completion, a technician revisits at zero labor charge.`,
+        },
+      ]
+    : []),
   {
     q: "Can I pay after inspection via UPI or Cash?",
-    a: "Yes. You can pay online via UPI or Card upfront, or choose Cash on Visit once the service is completed.",
+    a: "Yes. You can pay via UPI or Card (confirmed by our team) or pay cash on visit after completion.",
   },
 ];
 
@@ -110,14 +107,55 @@ export function CustomerHome({
   const [brandQuery, setBrandQuery] = useState("");
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [marqueeVisible, setMarqueeVisible] = useState(true);
+  const [tabHidden, setTabHidden] = useState(
+    () => typeof document !== "undefined" && document.hidden
+  );
+  const [searchVisible, setSearchVisible] = useState(true);
   const brandsHeadingId = useId();
+  const marqueeRef = useRef<HTMLDivElement | null>(null);
+  const searchSectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    const onVis = () => setTabHidden(document.hidden);
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const observers: IntersectionObserver[] = [];
+    if (marqueeRef.current) {
+      const ob = new IntersectionObserver(
+        (entries) => setMarqueeVisible(entries[0]?.isIntersecting ?? true),
+        { threshold: 0.05 }
+      );
+      ob.observe(marqueeRef.current);
+      observers.push(ob);
+    }
+    if (searchSectionRef.current) {
+      const ob2 = new IntersectionObserver(
+        (entries) => setSearchVisible(entries[0]?.isIntersecting ?? true),
+        { threshold: 0.05 }
+      );
+      ob2.observe(searchSectionRef.current);
+      observers.push(ob2);
+    }
+    return () => observers.forEach((o) => o.disconnect());
+  }, []);
+
+  useEffect(() => {
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || tabHidden || !searchVisible || searchFocused || query.trim().length > 0) {
+      return;
+    }
     const id = window.setInterval(() => {
-      setPlaceholderIdx((i) => (i + 1) % SEARCH_PROMPTS.length);
+      setPlaceholderIdx((i) => (i + 1) % COPY.rotatingHomeSearchPrompts.length);
     }, 3200);
     return () => window.clearInterval(id);
-  }, []);
+  }, [tabHidden, searchVisible, searchFocused, query]);
 
   const firstName = userName?.split(" ")[0] || "";
   const greeting = firstName ? `${getTimeGreeting()}, ${firstName}!` : `${getTimeGreeting()}!`;
@@ -188,13 +226,17 @@ export function CustomerHome({
   return (
     <div>
       {/* Search Bar Above Hero */}
-      <section className="cust-search-section cust-search-top" aria-label="Search home services">
+      <section
+        ref={searchSectionRef}
+        className="cust-search-section cust-search-top"
+        aria-label="Search home services"
+      >
         <div className="cust-search-bar">
           <Icon name="search" size={18} />
           <input
             type="search"
             aria-label="Search appliance services"
-            placeholder={SEARCH_PROMPTS[placeholderIdx]}
+            placeholder={COPY.rotatingHomeSearchPrompts[placeholderIdx]}
             value={query}
             onFocus={() => setSearchFocused(true)}
             onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
@@ -259,7 +301,10 @@ export function CustomerHome({
       <section className="cust-hero" aria-label="ServiGo home care welcome">
         <div className="cust-hero-copy">
           <span className="cust-hero-kicker">
-            <Icon name="shield" size={14} /> 30-DAY SERVICE WARRANTY
+            <Icon name="shield" size={14} />{" "}
+            {BUSINESS_CONFIG.verifiedClaims.showWarrantyClaim
+              ? `${BUSINESS_CONFIG.verifiedClaims.warrantyDays}-DAY SERVICE WARRANTY`
+              : `VERIFIED CARE · ${BUSINESS_CONFIG.city.toUpperCase()}`}
           </span>
           <h1>
             <span className="cust-hero-greet">{greeting}</span>
@@ -371,7 +416,7 @@ export function CustomerHome({
           <div>
             <h2>
               {activeCategory === "all"
-                ? "Popular near you"
+                ? "Available services"
                 : `${getCategoryPreset(activeCategory).name} services`}
             </h2>
             <p>Transparent upfront pricing with verified technicians</p>
@@ -478,33 +523,35 @@ export function CustomerHome({
         )}
       </section>
 
-      {/* Offers Carousel */}
-      <section className="cust-section" aria-label="Offers">
-        <div className="cust-section-head">
-          <div>
-            <h2>Offers for you</h2>
-            <p>Tap a promo code to copy before checkout</p>
+      {/* Offers Carousel (only shown when owner-confirmed offers exist) */}
+      {BUSINESS_CONFIG.verifiedClaims.showOffers && BUSINESS_CONFIG.offers.length > 0 && (
+        <section className="cust-section" aria-label="Offers">
+          <div className="cust-section-head">
+            <div>
+              <h2>Offers for you</h2>
+              <p>Tap a promo code to copy before checkout</p>
+            </div>
           </div>
-        </div>
-        <div className="cust-hscroll">
-          {OFFERS.map((offer) => (
-            <article className={`cust-offer-card ${offer.tone}`} key={offer.code}>
-              <small>{offer.label}</small>
-              <h4>{offer.title}</h4>
-              <span>
-                Code: <strong className="cust-tnum">{offer.code}</strong>
-              </span>
-              <button
-                type="button"
-                className="cust-btn cust-btn-secondary"
-                onClick={() => void handleCopyCode(offer.code)}
-              >
-                {copiedCode === offer.code ? "Copied!" : "Copy code"}
-              </button>
-            </article>
-          ))}
-        </div>
-      </section>
+          <div className="cust-hscroll">
+            {BUSINESS_CONFIG.offers.map((offer) => (
+              <article className={`cust-offer-card ${offer.tone}`} key={offer.code}>
+                <small>{offer.label}</small>
+                <h4>{offer.title}</h4>
+                <span>
+                  Code: <strong className="cust-tnum">{offer.code}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="cust-btn cust-btn-secondary"
+                  onClick={() => void handleCopyCode(offer.code)}
+                >
+                  {copiedCode === offer.code ? "Copied!" : "Copy code"}
+                </button>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Genuine Spare Parts */}
       {products.length > 0 && (
@@ -546,7 +593,11 @@ export function CustomerHome({
             All {BRANDS_CATALOG.length} brands →
           </button>
         </div>
-        <div className="cust-brand-marquee-stack" aria-label="Supported appliance brands marquee">
+        <div
+          ref={marqueeRef}
+          className={`cust-brand-marquee-stack ${tabHidden || !marqueeVisible ? "is-paused" : ""}`}
+          aria-label="Supported appliance brands marquee"
+        >
           {brandRows.map((row, rowIdx) => (
             <div className="cust-brand-marquee" key={rowIdx}>
               <div className={`cust-brand-track ${rowIdx === 1 ? "is-reverse" : ""}`}>
@@ -617,15 +668,25 @@ export function CustomerHome({
             <span className="cust-trust-icon">
               <Icon name="check" size={18} />
             </span>
-            <b>30-Day Warranty</b>
-            <small>Covered labor revisit if the repaired fault recurs.</small>
+            <b>
+              {BUSINESS_CONFIG.verifiedClaims.showWarrantyClaim
+                ? `${BUSINESS_CONFIG.verifiedClaims.warrantyDays}-Day Warranty`
+                : "Live Status Tracking"}
+            </b>
+            <small>
+              {BUSINESS_CONFIG.verifiedClaims.showWarrantyClaim
+                ? "Covered labor revisit if the repaired fault recurs."
+                : "Real-time updates from booking through completion."}
+            </small>
           </div>
           <div className="cust-trust-card">
             <span className="cust-trust-icon">
               <Icon name="headset" size={18} />
             </span>
             <b>Local Support Desk</b>
-            <small>Direct call &amp; ticket assistance in Godda, Jharkhand.</small>
+            <small>
+              Direct call &amp; ticket assistance in {BUSINESS_CONFIG.city}, {BUSINESS_CONFIG.state}.
+            </small>
           </div>
         </div>
       </section>
@@ -681,8 +742,10 @@ export function CustomerHome({
       </section>
 
       <footer className="cust-footer">
-        <span>© {new Date().getFullYear()} ServiGo Home Services · Godda, Jharkhand</span>
-        <span>Support: +91 79705 03756</span>
+        <span>
+          © {new Date().getFullYear()} {BUSINESS_CONFIG.brandName} Home Services · {BUSINESS_CONFIG.city}, {BUSINESS_CONFIG.state}
+        </span>
+        <span>Support: {BUSINESS_CONFIG.helplineDisplay}</span>
       </footer>
 
       {/* All Brands Modal Sheet */}
@@ -718,7 +781,7 @@ export function CustomerHome({
                   id="cust-brand-filter"
                   type="search"
                   className="cust-input"
-                  placeholder="Type brand or appliance..."
+                  placeholder={COPY.placeholders.brandFilter}
                   value={brandQuery}
                   onChange={(e) => setBrandQuery(e.target.value)}
                 />

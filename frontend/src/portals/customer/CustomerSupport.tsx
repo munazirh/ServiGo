@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon, StatusPill } from "../../components/Icons";
 import { TableSkeleton } from "../../components/loading";
 import { EmptyState } from "../../components/ui";
+import { BUSINESS_CONFIG } from "../../config/business";
+import { COPY } from "../../copy";
 import { createTicket } from "../../shared/services/api";
 import type {
   BookingItem,
@@ -20,13 +22,17 @@ const SUPPORT_FAQS = [
     q: "What if the technician finds extra part costs?",
     a: "Labor & diagnostic check are fixed upfront. Spare parts are quoted cleanly before any replacement begins.",
   },
-  {
-    q: "How does the 30-day warranty work?",
-    a: "Raise a support ticket linked to your completed booking or call +91 79705 03756 within 30 days for a free labor revisit.",
-  },
+  ...(BUSINESS_CONFIG.verifiedClaims.showWarrantyClaim
+    ? [
+        {
+          q: `How does the ${BUSINESS_CONFIG.verifiedClaims.warrantyDays}-day warranty work?`,
+          a: `Raise a support ticket linked to your completed booking or call ${BUSINESS_CONFIG.helplineDisplay} within ${BUSINESS_CONFIG.verifiedClaims.warrantyDays} days for a free labor revisit.`,
+        },
+      ]
+    : []),
   {
     q: "What are the support desk hours?",
-    a: "Our Godda operations team is reachable daily from 8:00 AM to 9:00 PM.",
+    a: `Our ${BUSINESS_CONFIG.city} operations team is reachable ${BUSINESS_CONFIG.supportHours}.`,
   },
 ];
 
@@ -109,7 +115,7 @@ export function CustomerSupport({
       <div className="cust-section-head">
         <div>
           <h2>Customer Help &amp; Support</h2>
-          <p>Talk directly to our Godda desk or raise a tracked request</p>
+          <p>Talk directly to our {BUSINESS_CONFIG.city} desk or raise a tracked request</p>
         </div>
       </div>
 
@@ -117,16 +123,16 @@ export function CustomerSupport({
       <div className="cust-grid-2">
         <div className="cust-card">
           <b>Call Helpline</b>
-          <p>Speak directly with our local dispatch desk (8 AM – 9 PM).</p>
-          <a href="tel:+917970503756" className="cust-btn cust-btn-primary">
-            <Icon name="phone" size={16} /> +91 79705 03756
+          <p>Speak directly with our local dispatch desk ({BUSINESS_CONFIG.supportHours}).</p>
+          <a href={`tel:${BUSINESS_CONFIG.helplineTel}`} className="cust-btn cust-btn-primary">
+            <Icon name="phone" size={16} /> {BUSINESS_CONFIG.helplineDisplay}
           </a>
         </div>
         <div className="cust-card">
           <b>WhatsApp Desk</b>
           <p>Share photos of an appliance fault for faster assistance.</p>
           <a
-            href="https://wa.me/917970503756"
+            href={`https://wa.me/${BUSINESS_CONFIG.whatsappNumber}`}
             target="_blank"
             rel="noopener noreferrer"
             className="cust-btn cust-btn-secondary"
@@ -197,7 +203,7 @@ export function CustomerSupport({
               id="cs-title"
               type="text"
               className="cust-input"
-              placeholder="e.g., Technician ETA inquiry"
+              placeholder={COPY.placeholders.ticketSubject}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
@@ -209,7 +215,7 @@ export function CustomerSupport({
               id="cs-desc"
               rows={3}
               className="cust-textarea"
-              placeholder="Include details so our support staff can resolve this quickly..."
+              placeholder={COPY.placeholders.ticketDetails}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
@@ -281,7 +287,7 @@ export function CustomerSupport({
             id="cs-faq-q"
             type="search"
             className="cust-input"
-            placeholder="Search warranty, billing, technician..."
+            placeholder={COPY.placeholders.faqSearch}
             value={faqSearch}
             onChange={(e) => setFaqSearch(e.target.value)}
           />

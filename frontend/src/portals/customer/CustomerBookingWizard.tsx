@@ -1,14 +1,17 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { Icon, InlineSpinner } from "../../components/Icons";
+import { PhoneInput } from "../../components/PhoneInput";
+import { BUSINESS_CONFIG } from "../../config/business";
+import { COPY } from "../../copy";
 import { createBooking } from "../../shared/services/api";
 import { formatINR } from "../../shared/utils/media";
 import type { AuthUser, BookingItem, SavedAddress, ServiceItem } from "../../types";
 import {
   CATEGORY_PRESETS,
   getCategoryPreset,
-  SERVICE_AREA_SUBCITIES,
   TIME_SLOTS,
 } from "../../utils/catalog";
+import { UPI_REF_REGEX } from "../../utils/passwordPolicy";
 import {
   extract10Digits,
   getSavedAddresses,
@@ -137,6 +140,7 @@ export function CustomerBookingWizard({
   const [selectedDate, setSelectedDate] = useState(days[1]?.iso || days[0].iso);
   const [selectedTime, setSelectedTime] = useState("10:00");
   const [paymentMethod, setPaymentMethod] = useState<"upi" | "card" | "cash">("upi");
+  const [paymentReference, setPaymentReference] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [confirmedBooking, setConfirmedBooking] = useState<BookingItem | null>(null);
@@ -334,6 +338,11 @@ export function CustomerBookingWizard({
 
   const handleConfirmBooking = async () => {
     if (!activeService || submitting) return;
+    const cleanRef = paymentReference.trim();
+    if (paymentMethod === "upi" && cleanRef && !UPI_REF_REGEX.test(cleanRef)) {
+      setError("UPI transaction ID / UTR must be 8-30 letters or digits (no spaces).");
+      return;
+    }
     setError("");
     try {
       setSubmitting(true);
@@ -351,6 +360,7 @@ export function CustomerBookingWizard({
         date: selectedDate,
         time: selectedTime,
         paymentMethod,
+        paymentReference: paymentMethod === "upi" && cleanRef ? cleanRef : undefined,
         idempotencyKey: attemptKey,
         location: `${addressLine1.trim()}, ${subcity}, ${city.trim()}`,
         address: {
@@ -603,19 +613,12 @@ export function CustomerBookingWizard({
                       />
                     </div>
                     <div className="cust-field">
-                      <label htmlFor="bw-phone">10-digit mobile (+91)</label>
-                      <input
+                      <PhoneInput
                         id="bw-phone"
-                        type="tel"
-                        inputMode="numeric"
-                        maxLength={10}
-                        className="cust-input cust-tnum"
-                        autoComplete="tel-national"
-                        placeholder="9876543210"
+                        label="Mobile number (+91)"
+                        required
                         value={phoneDigits}
-                        onChange={(e) =>
-                          setPhoneDigits(e.target.value.replace(/\D/g, "").slice(0, 10))
-                        }
+                        onChange={setPhoneDigits}
                       />
                     </div>
                   </div>
@@ -642,7 +645,7 @@ export function CustomerBookingWizard({
                         value={subcity}
                         onChange={(e) => setSubcity(e.target.value)}
                       >
-                        {SERVICE_AREA_SUBCITIES.map((area) => (
+                        {BUSINESS_CONFIG.subcities.map((area) => (
                           <option key={area} value={area}>
                             {area}
                           </option>
@@ -825,11 +828,26 @@ export function CustomerBookingWizard({
                     <div className="cust-card">
                       <b>UPI Quick Pay</b>
                       <p>
-                        UPI ID: <strong className="cust-tnum">7970503756@ybl</strong> · Amount:{" "}
+                        UPI ID: <strong className="cust-tnum">{BUSINESS_CONFIG.upiId}</strong> · Amount:{" "}
                         <strong className="cust-tnum">
                           {formatINR(activeService?.price || 0)}
                         </strong>
                       </p>
+                      <div className="cust-field">
+                        <label htmlFor="bw-upi-ref">UPI transaction ID / UTR (optional)</label>
+                        <input
+                          id="bw-upi-ref"
+                          type="text"
+                          className="cust-input cust-tnum"
+                          maxLength={30}
+                          placeholder={COPY.placeholders.upiReference}
+                          value={paymentReference}
+                          onChange={(e) =>
+                            setPaymentReference(e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 30))
+                          }
+                        />
+                        <small>{COPY.helpers.upiReference}</small>
+                      </div>
                     </div>
                   )}
                 </div>

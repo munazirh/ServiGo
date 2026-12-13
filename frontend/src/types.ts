@@ -88,12 +88,14 @@ export interface BookingItem {
   price: number;
   paymentMethod: "upi" | "card" | "cash";
   paymentStatus: "pending" | "paid" | "failed";
+  paymentReference?: string;
   paymentVerifiedBy?: { _id?: string; name?: string; role?: string } | string | null;
   paymentVerifiedAt?: string | null;
   paymentVerificationMethod?: "none" | "cash_collected" | "staff_verified";
   paymentNote?: string;
   status: "pending" | "assigned" | "completed" | "cancelled";
   technicianAction?: "none" | "accepted" | "rejected";
+  declineReason?: string;
   rating?: number;
   review?: string;
   createdAt?: string;

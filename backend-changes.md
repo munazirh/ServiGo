@@ -241,5 +241,15 @@ Always create an online database backup (Atlas snapshot / `mongodump`) before ru
 - **`backend/utils/passwordHash.js`**: Uses native C++ `bcrypt` (libuv worker threads, `BCRYPT_COST = 12`, compatible with `$2a$`/`$2b$` hashes, with `bcryptjs` fallback + `MAX_CONCURRENT_BCRYPT = 24` concurrency guard) and sets `UV_THREADPOOL_SIZE=16` (`index.js`, `ecosystem.config.js`, `render.yaml`).
 - **Optional Sentry (`backend/config/sentry.js`, `frontend/src/utils/sentry.ts`)**: Inactive unless `SENTRY_DSN` / `VITE_SENTRY_DSN` is set; automatically scrubs JWTs, OTPs, emails, phone numbers, addresses, and KYC document fields before sending. See [docs/monitoring.md](docs/monitoring.md).
 
+---
+
+## 11. Integration & Polish Pass Additions (Additive Only)
+
+| Area | File(s) | Additive Change |
+|---|---|---|
+| **UPI Transaction ID / UTR (`paymentReference`)** | `backend/models/Booking.js`, `backend/routes/bookingRoutes.js` | Added optional `paymentReference` (`^[A-Za-z0-9]{8,30}$`, uppercase-normalized) to `Booking` schema and `POST /api/bookings`. Added `PATCH /api/bookings/:id/payment-reference` (booking owner or `admin`/`support`; rejects `409 PAYMENT_ALREADY_VERIFIED` once `paymentStatus === "paid"` and `400` if `cancelled`). |
+| **Technician Decline Reason (`declineReason`)** | `backend/models/Booking.js`, `backend/routes/technicianRoutes.js` | Added optional `declineReason` (`maxlength: 240`) on `Booking` and `PATCH /api/technician/bookings/:id/action` when `action === "reject"` (cleared on subsequent `"accept"`). |
+| **Admin Account Creation Password Policy** | `backend/routes/adminRoutes.js` | Enforced `.min(8)` and `validateStrongPassword` on `POST /api/admin/providers` and `POST /api/admin/staff/support` so admin-provisioned passwords satisfy the same rules as public registration/OTP reset. |
+
 
 

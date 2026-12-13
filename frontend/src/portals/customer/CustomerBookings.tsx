@@ -2,13 +2,26 @@ import { useMemo, useState } from "react";
 import { Icon, StatusPill } from "../../components/Icons";
 import { TableSkeleton } from "../../components/loading";
 import { ConfirmDialog, EmptyState } from "../../components/ui";
+import { COPY } from "../../copy";
 import {
   submitBookingReview,
+  updateBookingPaymentReference,
   updateBookingStatus,
 } from "../../shared/services/api";
 import { formatINR } from "../../shared/utils/media";
 import type { BookingItem } from "../../types";
 import { formatBookingStatus, statusToTone } from "../../utils/catalog";
+import { UPI_REF_REGEX } from "../../utils/passwordPolicy";
+
+function formatCustomerPaymentLabel(booking: BookingItem): string {
+  if (booking.paymentStatus === "paid") {
+    return COPY.customerPaymentStatus.paid;
+  }
+  if (booking.paymentMethod === "cash") {
+    return COPY.customerPaymentStatus.cash;
+  }
+  return COPY.customerPaymentStatus.confirming;
+}
 
 interface CustomerBookingsProps {
   bookings: BookingItem[];
@@ -48,6 +61,9 @@ export function CustomerBookings({
   const [nextPage, setNextPage] = useState<number>(2);
   const [hasMorePages, setHasMorePages] = useState<boolean>(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [upiRefDraft, setUpiRefDraft] = useState("");
+  const [editingUpiBookingId, setEditingUpiBookingId] = useState<string | null>(null);
+  const [savingUpiRef, setSavingUpiRef] = useState(false);
 
   const allBookings = useMemo(() => {
     if (extraPages.length === 0) return bookings;
@@ -234,25 +250,102 @@ export function CustomerBookings({
             <div>
               <small>Payment ({selectedBooking.paymentMethod.toUpperCase()})</small>
               <div>
-                <b>
-                  {selectedBooking.paymentStatus === "paid"
-                    ? selectedBooking.paymentVerifiedAt
-                      ? selectedBooking.paymentMethod === "cash"
-                        ? "Paid (Cash collected)"
-                        : "Paid (Verified)"
-                      : "Paid (Unverified)"
-                    : selectedBooking.paymentStatus === "failed"
-                      ? "Payment failed"
-                      : selectedBooking.paymentMethod === "cash"
-                        ? "Pay on visit (Pending)"
-                        : "Payment pending verification"}
-                </b>
+                <b>{formatCustomerPaymentLabel(selectedBooking)}</b>
               </div>
+              {selectedBooking.paymentReference && (
+                <small className="cust-tnum">
+                  UPI Ref / UTR: {selectedBooking.paymentReference}
+                </small>
+              )}
+              {selectedBooking.paymentStatus !== "paid" &&
+                selectedBooking.paymentMethod === "upi" &&
+                selectedBooking.status !== "cancelled" && (
+                  <small>{COPY.helpers.upiAfterBooking}</small>
+                )}
             </div>
             <strong className="cust-price-tag cust-tnum">
               {formatINR(selectedBooking.price)}
             </strong>
           </div>
+
+          {selectedBooking.paymentMethod === "upi" &&
+            selectedBooking.paymentStatus !== "paid" &&
+            selectedBooking.status !== "cancelled" && (
+              <div className="cust-card">
+                <div className="cust-section-head">
+                  <div>
+                    <b>UPI Transaction Reference</b>
+                    <small>{COPY.helpers.upiReference}</small>
+                  </div>
+                  {editingUpiBookingId !== selectedBooking._id && (
+                    <button
+                      type="button"
+                      className="cust-btn cust-btn-secondary"
+                      onClick={() => {
+                        setEditingUpiBookingId(selectedBooking._id);
+                        setUpiRefDraft(selectedBooking.paymentReference || "");
+                      }}
+                    >
+                      {selectedBooking.paymentReference ? "Edit UTR" : "Add UTR"}
+                    </button>
+                  )}
+                </div>
+                {editingUpiBookingId === selectedBooking._id && (
+                  <form
+                    className="cust-form-grid"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const clean = upiRefDraft.trim();
+                      if (!UPI_REF_REGEX.test(clean)) {
+                        onNotify("Enter an 8-30 character alphanumeric UPI Ref / UTR.", true);
+                        return;
+                      }
+                      try {
+                        setSavingUpiRef(true);
+                        await updateBookingPaymentReference(selectedBooking._id, clean);
+                        setEditingUpiBookingId(null);
+                        onNotify("UPI reference saved. Our team will confirm payment shortly.");
+                        await onRefresh();
+                      } catch (err) {
+                        onNotify(
+                          err instanceof Error ? err.message : "Could not save UPI reference.",
+                          true
+                        );
+                      } finally {
+                        setSavingUpiRef(false);
+                      }
+                    }}
+                  >
+                    <input
+                      type="text"
+                      className="cust-input cust-tnum"
+                      maxLength={30}
+                      placeholder={COPY.placeholders.upiReference}
+                      value={upiRefDraft}
+                      onChange={(e) =>
+                        setUpiRefDraft(e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 30))
+                      }
+                    />
+                    <div className="cust-chip-row">
+                      <button
+                        type="submit"
+                        className="cust-btn cust-btn-primary"
+                        disabled={savingUpiRef}
+                      >
+                        {savingUpiRef ? "Saving..." : "Save UPI Ref"}
+                      </button>
+                      <button
+                        type="button"
+                        className="cust-btn cust-btn-ghost"
+                        onClick={() => setEditingUpiBookingId(null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
 
           <div className="cust-chip-row">
             {selectedBooking.status === "pending" && (

@@ -13,6 +13,10 @@ import type { AuthUser, BookingItem } from "../../types";
 import { CATEGORY_PRESETS, getInitials } from "../../utils/catalog";
 import { AdminPageHeader } from "../components/AdminShell";
 import { Drawer } from "../components/Drawer";
+import { PhoneInput } from "../../components/PhoneInput";
+import { BUSINESS_CONFIG } from "../../config/business";
+import { COPY } from "../../copy";
+import { validateStrongPasswordClient } from "../../utils/passwordPolicy";
 import {
   NumberInput,
   SearchField,
@@ -77,7 +81,7 @@ export function TechniciansScreen({
   const [wPhone, setWPhone] = useState("");
   const [wEmail, setWEmail] = useState("");
   const [wPassword, setWPassword] = useState("");
-  const [wCity, setWCity] = useState("Godda");
+  const [wCity, setWCity] = useState(BUSINESS_CONFIG.city);
   const [wExp, setWExp] = useState("2");
   const [wSkills, setWSkills] = useState<string[]>(["ac"]);
   const [wAadhaar, setWAadhaar] = useState("");
@@ -195,8 +199,16 @@ export function TechniciansScreen({
   const validateStep = (step: 1 | 2 | 3): boolean => {
     setWizardError("");
     if (step === 1) {
-      if (!wName.trim() || !wPhone.trim() || !wEmail.trim() || wPassword.length < 6) {
-        setWizardError("Name, phone, email, and password (min 6 chars) are required.");
+      if (!wName.trim() || !wPhone.trim() || !wEmail.trim()) {
+        setWizardError("Name, phone, and email are required.");
+        return false;
+      }
+      const pwError = validateStrongPasswordClient(wPassword, {
+        email: wEmail,
+        phone: wPhone,
+      });
+      if (pwError) {
+        setWizardError(pwError);
         return false;
       }
     } else if (step === 2) {
@@ -807,15 +819,11 @@ export function TechniciansScreen({
                 onChange={(e) => setWName(e.target.value)}
                 placeholder="Technician full name"
               />
-              <TextInput
+              <PhoneInput
                 label="Phone number"
                 required
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
                 value={wPhone}
-                onChange={(e) => setWPhone(e.target.value)}
-                placeholder="10-digit mobile number"
+                onChange={setWPhone}
               />
               <TextInput
                 label="Email address"
@@ -824,16 +832,18 @@ export function TechniciansScreen({
                 autoComplete="email"
                 value={wEmail}
                 onChange={(e) => setWEmail(e.target.value)}
-                placeholder="tech@example.com"
+                placeholder={COPY.placeholders.techEmailSample}
               />
               <TextInput
                 label="Initial login password"
                 required
                 type="password"
+                minLength={8}
                 autoComplete="new-password"
                 value={wPassword}
                 onChange={(e) => setWPassword(e.target.value)}
-                placeholder="Minimum 5 characters"
+                placeholder={COPY.placeholders.passwordMin8}
+                helperText={COPY.helpers.passwordPolicy}
               />
             </>
           )}

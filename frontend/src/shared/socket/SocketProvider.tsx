@@ -208,6 +208,7 @@ export function SocketProvider({
       const msg = String(err?.message || "");
       if (
         msg === "TOKEN_EXPIRED" ||
+        msg === "TOKEN_REVOKED" ||
         msg === "INVALID_TOKEN" ||
         msg === "ACCOUNT_BLOCKED" ||
         msg === "TECHNICIAN_UNAPPROVED" ||

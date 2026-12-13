@@ -129,6 +129,7 @@ export function resolveMediaUrl(url?: string): string {
 export class ApiHttpError extends Error {
   status: number;
   code: string;
+  requestId?: string;
   retryAfterSec?: number;
   details?: Record<string, unknown>;
 
@@ -137,6 +138,7 @@ export class ApiHttpError extends Error {
     opts: {
       status: number;
       code?: string;
+      requestId?: string;
       retryAfterSec?: number;
       details?: Record<string, unknown>;
     }
@@ -145,9 +147,19 @@ export class ApiHttpError extends Error {
     this.name = "ApiHttpError";
     this.status = opts.status;
     this.code = opts.code || "HTTP_ERROR";
+    this.requestId = opts.requestId;
     this.retryAfterSec = opts.retryAfterSec;
     this.details = opts.details;
   }
+}
+
+export function isSessionInvalidError(err: unknown): boolean {
+  if (!(err instanceof ApiHttpError)) return false;
+  if (err.status === 401) return true;
+  if (err.status === 403 && (err.code === "ACCOUNT_BLOCKED" || err.code === "TECHNICIAN_UNAPPROVED")) {
+    return true;
+  }
+  return false;
 }
 
 interface RequestOptions {
@@ -237,26 +249,37 @@ export async function apiRequest<T>(
     if (!response) {
       const isTimeout =
         lastError instanceof DOMException && lastError.name === "AbortError";
-      throw new Error(
+      throw new ApiHttpError(
         isTimeout
-          ? "ServiGo is taking a little longer to wake up. Please tap Retry in a moment."
-          : "Unable to reach ServiGo right now. Please check your connection and try again."
+          ? "ServiGo is waking up. Please wait a moment or tap Retry."
+          : "Unable to reach ServiGo right now. Please check your connection and try again.",
+        {
+          status: 0,
+          code: isTimeout ? "TIMEOUT" : "NETWORK_ERROR",
+        }
       );
     }
 
     const payload = await response.json().catch(() => ({}));
+    const reqId =
+      response.headers.get("X-Request-Id") ||
+      (payload as { requestId?: string }).requestId ||
+      undefined;
 
-    if (response.status === 401 && auth) {
+    if (
+      auth &&
+      (response.status === 401 ||
+        (response.status === 403 && (payload as { code?: string }).code === "ACCOUNT_BLOCKED"))
+    ) {
       clearAuthSession();
       onUnauthorizedCallback?.();
     }
 
     if (!response.ok) {
       if (response.status === 405 && API_BASE_URL === "/api") {
-        console.error("Production API URL missing: received 405 on /api", endpoint);
         throw new ApiHttpError(
           "We're having trouble connecting to ServiGo right now. Please try again in a moment.",
-          { status: 405, code: "METHOD_NOT_ALLOWED" }
+          { status: 405, code: "METHOD_NOT_ALLOWED", requestId: reqId }
         );
       }
       const typedPayload = payload as {
@@ -279,6 +302,7 @@ export async function apiRequest<T>(
       throw new ApiHttpError(msg, {
         status: response.status,
         code: typedPayload.code || "HTTP_ERROR",
+        requestId: reqId,
         retryAfterSec,
         details: typedPayload.details,
       });
@@ -447,6 +471,7 @@ export function createBooking(input: {
   date: string;
   time: string;
   paymentMethod: "upi" | "card" | "cash";
+  paymentReference?: string;
   idempotencyKey?: string;
 }) {
   const { idempotencyKey, ...body } = input;
@@ -461,6 +486,20 @@ export function createBooking(input: {
     auth: true,
     headers: { "Idempotency-Key": key },
   });
+}
+
+export function updateBookingPaymentReference(
+  bookingId: string,
+  paymentReference: string
+) {
+  return apiRequest<{ message: string; booking: BookingItem }>(
+    `/bookings/${bookingId}/payment-reference`,
+    {
+      method: "PATCH",
+      body: { paymentReference },
+      auth: true,
+    }
+  );
 }
 
 export function fetchMyBookings() {
