@@ -1131,7 +1131,7 @@ export function CustomerBookings({
             <small>PAYMENT SUMMARY</small>
             <h3>
               ₹{paymentStats.dueCash}{" "}
-              <em>due on service · ₹{paymentStats.paidOnline} paid</em>
+              <em>pending · ₹{paymentStats.paidOnline} paid</em>
             </h3>
           </div>
           <StatusPill tone={paymentStats.dueCash > 0 ? "amber" : "green"}>
@@ -1239,7 +1239,11 @@ export function CustomerBookings({
                     <span>
                       <Icon name="wallet" size={15} />{" "}
                       {booking.paymentMethod.toUpperCase()} ·{" "}
-                      {booking.paymentStatus}
+                      {booking.paymentStatus === "paid"
+                        ? booking.paymentVerifiedAt
+                          ? "paid (verified)"
+                          : "paid (unverified)"
+                        : booking.paymentStatus}
                     </span>
                     <b>₹{booking.price}</b>
                     {booking.address?.googleMapsLink && (

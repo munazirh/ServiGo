@@ -140,12 +140,22 @@ export function CustomerBookingWizard({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [confirmedBooking, setConfirmedBooking] = useState<BookingItem | null>(null);
+  const [attemptKey, setAttemptKey] = useState<string>(() =>
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `bk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  );
 
   // Restore draft or preselect service when opened
   useEffect(() => {
     if (!open) return;
     setError("");
     setConfirmedBooking(null);
+    setAttemptKey(
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `bk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    );
     setSavedAddrs(getSavedAddresses());
 
     let restored: Partial<BookingDraft> | null = null;
@@ -341,6 +351,7 @@ export function CustomerBookingWizard({
         date: selectedDate,
         time: selectedTime,
         paymentMethod,
+        idempotencyKey: attemptKey,
         location: `${addressLine1.trim()}, ${subcity}, ${city.trim()}`,
         address: {
           fullName: fullName.trim(),
@@ -460,7 +471,8 @@ export function CustomerBookingWizard({
               <p>Address: {confirmedBooking.location}</p>
               <p>
                 Amount: <strong className="cust-tnum">{formatINR(confirmedBooking.price)}</strong> (
-                {confirmedBooking.paymentMethod.toUpperCase()})
+                {confirmedBooking.paymentMethod.toUpperCase()} ·{" "}
+                {confirmedBooking.paymentStatus === "paid" ? "Verified" : "Pending verification"})
               </p>
               <div className="cust-chip-row">
                 <button

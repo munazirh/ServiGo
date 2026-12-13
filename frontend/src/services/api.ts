@@ -467,6 +467,23 @@ export function fetchMyBookings() {
   return apiRequest<BookingItem[]>("/bookings/me", { auth: true });
 }
 
+export function fetchMyBookingsPaginated(params: {
+  page?: number;
+  limit?: number;
+} = {}) {
+  const qs = new URLSearchParams({
+    page: String(params.page ?? 1),
+    limit: String(params.limit ?? 20),
+  });
+  return apiRequest<{
+    data: BookingItem[];
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  }>(`/bookings/me?${qs.toString()}`, { auth: true });
+}
+
 export function submitBookingReview(
   bookingId: string,
   payload: { rating: number; review: string }
@@ -660,7 +677,7 @@ export function toggleAdminService(serviceId: string) {
   });
 }
 
-export async function uploadServiceImage(file: File) {
+export async function uploadServiceImage(file: File, kind: "services" | "products" | "avatars" = "services") {
   activeRequestsCount += 1;
   activeMutationsCount += 1;
   currentActivityLabel = "Uploading file";
@@ -670,7 +687,7 @@ export async function uploadServiceImage(file: File) {
     const token = localStorage.getItem("token");
     const formData = new FormData();
     formData.append("image", file);
-    const response = await fetch(`${API_BASE_URL}/admin/upload`, {
+    const response = await fetch(`${API_BASE_URL}/admin/uploads/image?kind=${encodeURIComponent(kind)}`, {
       method: "POST",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: formData,
@@ -679,7 +696,13 @@ export async function uploadServiceImage(file: File) {
     if (!response.ok) {
       throw new Error((payload as { message?: string }).message || "Upload failed");
     }
-    return payload as { message: string; imageUrl: string; filename: string };
+    const result = payload as { url?: string; secureUrl?: string; publicId?: string };
+    const imageUrl = result.secureUrl || result.url || "";
+    return {
+      message: "Image uploaded successfully",
+      imageUrl,
+      filename: result.publicId || imageUrl,
+    };
   } finally {
     activeRequestsCount = Math.max(0, activeRequestsCount - 1);
     activeMutationsCount = Math.max(0, activeMutationsCount - 1);

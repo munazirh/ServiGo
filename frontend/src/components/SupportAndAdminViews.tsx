@@ -8,6 +8,7 @@ import {
   createSupportCallerBooking,
   deleteProduct,
   fetchAllTickets,
+  fetchProviderDocumentUrl,
   fetchSupportCustomerProfile,
   resolveMediaUrl,
   searchSupportCustomers,
@@ -18,6 +19,7 @@ import {
   updateProviderApproval,
   updateTicketStatus,
   updateUserBlockStatus,
+  uploadAdminPrivateDocument,
   uploadServiceImage,
 } from "../services/api";
 import type {
@@ -656,8 +658,8 @@ export function WorkspaceModules({
     skills: "AC Repair, Fridge",
     aadhaarNumber: "",
     panNumber: "",
-    idProofUrl: "",
-    skillCertificateUrl: "",
+    idProofPublicId: "",
+    skillCertificatePublicId: "",
     verificationNotes: "",
     documentsVerified: false,
   });
@@ -838,7 +840,7 @@ export function WorkspaceModules({
       onNotify("Phone must be 10 digits", true);
       return;
     }
-    if (!provForm.aadhaarNumber.trim() && !provForm.idProofUrl.trim()) {
+    if (!provForm.aadhaarNumber.trim() && !provForm.idProofPublicId.trim()) {
       onNotify("Please enter Aadhaar / Government ID or upload an ID proof document.", true);
       return;
     }
@@ -861,8 +863,8 @@ export function WorkspaceModules({
           .filter(Boolean),
         aadhaarNumber: provForm.aadhaarNumber.trim(),
         panNumber: provForm.panNumber.trim(),
-        idProofUrl: provForm.idProofUrl.trim(),
-        skillCertificateUrl: provForm.skillCertificateUrl.trim(),
+        idProofPublicId: provForm.idProofPublicId.trim(),
+        skillCertificatePublicId: provForm.skillCertificatePublicId.trim(),
         verificationNotes: provForm.verificationNotes.trim(),
         documentsVerified: provForm.documentsVerified,
       });
@@ -876,8 +878,8 @@ export function WorkspaceModules({
         skills: "AC Repair, Fridge",
         aadhaarNumber: "",
         panNumber: "",
-        idProofUrl: "",
-        skillCertificateUrl: "",
+        idProofPublicId: "",
+        skillCertificatePublicId: "",
         verificationNotes: "",
         documentsVerified: false,
       });
@@ -1844,7 +1846,7 @@ export function WorkspaceModules({
                   <span>
                     {uploadingDoc === "id"
                       ? "Uploading ID proof..."
-                      : provForm.idProofUrl
+                      : provForm.idProofPublicId
                       ? "ID proof attached ✓ (click to replace)"
                       : "Upload ID proof photo or PDF"}
                   </span>
@@ -1857,9 +1859,9 @@ export function WorkspaceModules({
                       if (!f) return;
                       try {
                         setUploadingDoc("id");
-                        const uploaded = await uploadServiceImage(f);
-                        setProvForm((p) => ({ ...p, idProofUrl: uploaded.imageUrl }));
-                        onNotify("ID proof attached!");
+                        const uploaded = await uploadAdminPrivateDocument(f, "id_proof");
+                        setProvForm((p) => ({ ...p, idProofPublicId: uploaded.publicId }));
+                        onNotify("ID proof stored securely!");
                       } catch (err) {
                         onNotify(
                           err instanceof Error ? err.message : "Could not upload document",
@@ -1875,7 +1877,7 @@ export function WorkspaceModules({
                   <span>
                     {uploadingDoc === "cert"
                       ? "Uploading certificate..."
-                      : provForm.skillCertificateUrl
+                      : provForm.skillCertificatePublicId
                       ? "Skill certificate attached ✓ (replace)"
                       : "Upload trade certificate (optional)"}
                   </span>
@@ -1888,12 +1890,12 @@ export function WorkspaceModules({
                       if (!f) return;
                       try {
                         setUploadingDoc("cert");
-                        const uploaded = await uploadServiceImage(f);
+                        const uploaded = await uploadAdminPrivateDocument(f, "certificate");
                         setProvForm((p) => ({
                           ...p,
-                          skillCertificateUrl: uploaded.imageUrl,
+                          skillCertificatePublicId: uploaded.publicId,
                         }));
-                        onNotify("Certificate attached!");
+                        onNotify("Certificate stored securely!");
                       } catch (err) {
                         onNotify(
                           err instanceof Error ? err.message : "Could not upload certificate",
@@ -1979,40 +1981,57 @@ export function WorkspaceModules({
                       </small>
                       {(prov.technicianProfile?.aadhaarNumber ||
                         prov.technicianProfile?.documentsVerified ||
-                        prov.technicianProfile?.idProofUrl) && (
+                        prov.technicianProfile?.hasDocument ||
+                        prov.technicianProfile?.hasIdProof) && (
                         <small style={{ color: "var(--brand)" }}>
                           Documents verified
                           {prov.technicianProfile?.aadhaarNumber
                             ? ` · ID ending ${prov.technicianProfile.aadhaarNumber.slice(-4)}`
                             : ""}
-                          {prov.technicianProfile?.idProofUrl && (
+                          {role === "admin" && prov._id && prov.technicianProfile?.hasIdProof && (
                             <>
                               {" · "}
-                              <a
-                                href={resolveMediaUrl(prov.technicianProfile.idProofUrl)}
-                                target="_blank"
-                                rel="noreferrer"
-                                style={{ color: "var(--brand)", fontWeight: 700 }}
+                              <button
+                                type="button"
+                                className="link-inline-btn"
+                                onClick={async () => {
+                                  if (!prov._id) return;
+                                  try {
+                                    const res = await fetchProviderDocumentUrl(prov._id, "idProof");
+                                    if (res.url) window.open(res.url, "_blank", "noopener,noreferrer");
+                                  } catch (err) {
+                                    onNotify(err instanceof Error ? err.message : "Unable to load ID", true);
+                                  }
+                                }}
                               >
                                 View ID
-                              </a>
+                              </button>
                             </>
                           )}
-                          {prov.technicianProfile?.skillCertificateUrl && (
+                          {role === "admin" && prov._id && prov.technicianProfile?.hasSkillCertificate && (
                             <>
                               {" · "}
-                              <a
-                                href={resolveMediaUrl(
-                                  prov.technicianProfile.skillCertificateUrl
-                                )}
-                                target="_blank"
-                                rel="noreferrer"
-                                style={{ color: "var(--brand)", fontWeight: 700 }}
+                              <button
+                                type="button"
+                                className="link-inline-btn"
+                                onClick={async () => {
+                                  if (!prov._id) return;
+                                  try {
+                                    const res = await fetchProviderDocumentUrl(prov._id, "certificate");
+                                    if (res.url) window.open(res.url, "_blank", "noopener,noreferrer");
+                                  } catch (err) {
+                                    onNotify(err instanceof Error ? err.message : "Unable to load certificate", true);
+                                  }
+                                }}
                               >
                                 Certificate
-                              </a>
+                              </button>
                             </>
                           )}
+                          {role !== "admin" &&
+                            (prov.technicianProfile?.hasIdProof || prov.technicianProfile?.hasSkillCertificate) && (
+                              <> · Private doc on file (Admin preview)</>
+                            )}
                         </small>
                       )}
                     </div>

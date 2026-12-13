@@ -44,24 +44,52 @@ export function CustomerBookings({
   const [ratingVal, setRatingVal] = useState(5);
   const [reviewText, setReviewText] = useState("");
   const [reviewSaving, setReviewSaving] = useState(false);
+  const [extraPages, setExtraPages] = useState<BookingItem[]>([]);
+  const [nextPage, setNextPage] = useState<number>(2);
+  const [hasMorePages, setHasMorePages] = useState<boolean>(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const allBookings = useMemo(() => {
+    if (extraPages.length === 0) return bookings;
+    const seen = new Set(bookings.map((b) => b._id));
+    return [...bookings, ...extraPages.filter((b) => !seen.has(b._id))];
+  }, [bookings, extraPages]);
 
   const grouped = useMemo(() => {
     return {
-      ongoing: bookings.filter(
+      ongoing: allBookings.filter(
         (b) => b.status === "pending" || b.status === "assigned"
       ),
-      past: bookings.filter((b) => b.status === "completed"),
-      cancelled: bookings.filter((b) => b.status === "cancelled"),
+      past: allBookings.filter((b) => b.status === "completed"),
+      cancelled: allBookings.filter((b) => b.status === "cancelled"),
     };
-  }, [bookings]);
+  }, [allBookings]);
 
   const selectedBooking = useMemo(
     () =>
       selectedBookingId
-        ? bookings.find((b) => b._id === selectedBookingId) || null
+        ? allBookings.find((b) => b._id === selectedBookingId) || null
         : null,
-    [bookings, selectedBookingId]
+    [allBookings, selectedBookingId]
   );
+
+  const handleLoadMore = async () => {
+    try {
+      setLoadingMore(true);
+      const { fetchMyBookingsPaginated } = await import("../../services/api");
+      const res = await fetchMyBookingsPaginated({ page: nextPage, limit: 20 });
+      setExtraPages((prev) => [...prev, ...(res.data || [])]);
+      setNextPage((p) => p + 1);
+      setHasMorePages((res.page || nextPage) < (res.totalPages || 1));
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : "Could not load older bookings.",
+        true
+      );
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const handleConfirmCancel = async () => {
     if (!cancelTarget) return;
@@ -208,8 +236,16 @@ export function CustomerBookings({
               <div>
                 <b>
                   {selectedBooking.paymentStatus === "paid"
-                    ? "Paid online"
-                    : "Pay on visit"}
+                    ? selectedBooking.paymentVerifiedAt
+                      ? selectedBooking.paymentMethod === "cash"
+                        ? "Paid (Cash collected)"
+                        : "Paid (Verified)"
+                      : "Paid (Unverified)"
+                    : selectedBooking.paymentStatus === "failed"
+                      ? "Payment failed"
+                      : selectedBooking.paymentMethod === "cash"
+                        ? "Pay on visit (Pending)"
+                        : "Payment pending verification"}
                 </b>
               </div>
             </div>
@@ -358,6 +394,18 @@ export function CustomerBookings({
               </div>
             </article>
           ))}
+          {(bookings.length >= 20 || hasMorePages) && (
+            <div style={{ display: "flex", justifyContent: "center", paddingTop: 8 }}>
+              <button
+                type="button"
+                className="cust-btn cust-btn-secondary"
+                disabled={loadingMore}
+                onClick={() => void handleLoadMore()}
+              >
+                {loadingMore ? "Loading..." : "Load older bookings"}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

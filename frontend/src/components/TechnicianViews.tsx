@@ -139,6 +139,59 @@ function JobActionButtons({
   );
 }
 
+function CashCollectionDialog({
+  job,
+  checked,
+  busy,
+  onToggle,
+  onConfirm,
+  onCancel,
+}: {
+  job: BookingItem | null;
+  checked: boolean;
+  busy: boolean;
+  onToggle: (next: boolean) => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  if (!job) return null;
+  return (
+    <div className="confirm-reject-bar" role="dialog" aria-label="Confirm cash collection">
+      <div style={{ display: "grid", gap: 6 }}>
+        <span>
+          Complete cash job ({job.serviceName} · ₹{job.price})
+        </span>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => onToggle(e.target.checked)}
+          />
+          <span>Cash collected from customer (₹{job.price})</span>
+        </label>
+      </div>
+      <div>
+        <button
+          type="button"
+          className="secondary-pill-btn"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="primary-pill-btn"
+          disabled={busy}
+          onClick={onConfirm}
+        >
+          {checked ? "Complete & mark cash paid" : "Complete (cash pending)"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function TechnicianPortal({
   data,
   loading,
@@ -155,6 +208,7 @@ export function TechnicianPortal({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
   const [confirmCashJob, setConfirmCashJob] = useState<BookingItem | null>(null);
+  const [cashCollectedCheck, setCashCollectedCheck] = useState(true);
   const [togglingAvail, setTogglingAvail] = useState(false);
 
   const activeJobs = data?.assignedJobs || [];
@@ -175,6 +229,7 @@ export function TechnicianPortal({
     if (action === "complete" && cashCollected === undefined) {
       const targetJob = activeJobs.find((j) => j._id === bookingId);
       if (targetJob && targetJob.paymentMethod === "cash" && targetJob.paymentStatus !== "paid") {
+        setCashCollectedCheck(true);
         setConfirmCashJob(targetJob);
         return;
       }
@@ -245,31 +300,18 @@ export function TechnicianPortal({
         </div>
       )}
 
-      {confirmCashJob && (
-        <div className="confirm-reject-bar" role="dialog" aria-label="Confirm cash collection">
-          <span>
-            Cash job ({confirmCashJob.serviceName} · ₹{confirmCashJob.price}): Was cash collected from the customer?
-          </span>
-          <div>
-            <button
-              type="button"
-              className="secondary-pill-btn"
-              disabled={busyId === confirmCashJob._id}
-              onClick={() => void handleAction(confirmCashJob._id, "complete", false)}
-            >
-              Complete (unpaid)
-            </button>
-            <button
-              type="button"
-              className="primary-pill-btn"
-              disabled={busyId === confirmCashJob._id}
-              onClick={() => void handleAction(confirmCashJob._id, "complete", true)}
-            >
-              Cash collected · Complete
-            </button>
-          </div>
-        </div>
-      )}
+      <CashCollectionDialog
+        job={confirmCashJob}
+        checked={cashCollectedCheck}
+        busy={Boolean(confirmCashJob && busyId === confirmCashJob._id)}
+        onToggle={setCashCollectedCheck}
+        onConfirm={() => {
+          if (confirmCashJob) {
+            void handleAction(confirmCashJob._id, "complete", cashCollectedCheck);
+          }
+        }}
+        onCancel={() => setConfirmCashJob(null)}
+      />
 
       <section className="role-hero technician-hero">
         <div>
@@ -490,6 +532,8 @@ export function TechnicianJobsWorkspace({
   const [subTab, setSubTab] = useState<"active" | "history" | "skills">("active");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null);
+  const [confirmCashJob, setConfirmCashJob] = useState<BookingItem | null>(null);
+  const [cashCollectedCheck, setCashCollectedCheck] = useState(true);
   const [skillsText, setSkillsText] = useState(
     (data?.profile?.skills || []).join(", ")
   );
@@ -508,16 +552,28 @@ export function TechnicianJobsWorkspace({
 
   const handleAction = async (
     bookingId: string,
-    action: "accept" | "reject" | "complete"
+    action: "accept" | "reject" | "complete",
+    cashCollected?: boolean
   ) => {
+    if (action === "complete" && cashCollected === undefined) {
+      const targetJob = activeJobs.find((j) => j._id === bookingId);
+      if (targetJob && targetJob.paymentMethod === "cash" && targetJob.paymentStatus !== "paid") {
+        setCashCollectedCheck(true);
+        setConfirmCashJob(targetJob);
+        return;
+      }
+    }
     try {
       setBusyId(bookingId);
       setConfirmRejectId(null);
-      await updateTechnicianBookingAction(bookingId, action);
+      setConfirmCashJob(null);
+      await updateTechnicianBookingAction(bookingId, action, cashCollected);
       await onRefresh();
       onNotify(
         action === "complete"
-          ? "Job marked completed!"
+          ? cashCollected
+            ? "Job marked completed & cash collected!"
+            : "Job marked completed!"
           : action === "accept"
           ? "Job accepted!"
           : "Job declined and returned to queue."
@@ -575,6 +631,19 @@ export function TechnicianJobsWorkspace({
         <h2>Jobs & schedule.</h2>
         <p>Accept or complete bookings, review history, and manage your availability.</p>
       </div>
+
+      <CashCollectionDialog
+        job={confirmCashJob}
+        checked={cashCollectedCheck}
+        busy={Boolean(confirmCashJob && busyId === confirmCashJob._id)}
+        onToggle={setCashCollectedCheck}
+        onConfirm={() => {
+          if (confirmCashJob) {
+            void handleAction(confirmCashJob._id, "complete", cashCollectedCheck);
+          }
+        }}
+        onCancel={() => setConfirmCashJob(null)}
+      />
 
       <div className="segmented">
         <button

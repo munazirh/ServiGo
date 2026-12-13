@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { captureFrontendException } from "../../utils/sentry";
 
 interface Props {
   portalName: string;
@@ -22,6 +23,7 @@ export class PortalErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    captureFrontendException(error);
     if (import.meta.env.DEV) {
       console.error(`[PortalErrorBoundary:${this.props.portalName}]`, error, info.componentStack);
     }

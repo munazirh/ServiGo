@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createBooking, resolveMediaUrl, seedServices } from "../services/api";
 import type { AuthUser, BookingItem, ServiceItem } from "../types";
 import {
@@ -79,12 +79,19 @@ export default function BookingSheet({
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [error, setError] = useState("");
   const [createdBooking, setCreatedBooking] = useState<BookingItem | null>(null);
+  const idempotencyKeyRef = useRef<string>("");
+
+  const createAttemptKey = () =>
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `bk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
   useEffect(() => {
     if (!open) return;
     setStep(1);
     setError("");
     setCreatedBooking(null);
+    idempotencyKeyRef.current = createAttemptKey();
 
     const saved = getSavedAddresses();
     const defaultAddr = saved.find((a) => a.isDefault) || saved[0];
@@ -276,7 +283,9 @@ export default function BookingSheet({
           date: selectedDate,
           time: selectedTime,
           paymentMethod,
+          idempotencyKey: idempotencyKeyRef.current || createAttemptKey(),
         });
+        idempotencyKeyRef.current = createAttemptKey();
         setCreatedBooking(booking);
         setStep(4);
         onBooked(booking);
@@ -616,8 +625,8 @@ export default function BookingSheet({
                   <span>{selectedService?.name}</span>
                   <small>
                     {paymentMethod === "cash"
-                      ? "Pay after service completion"
-                      : "Instant online confirmation"}
+                      ? "Pay cash after service completion"
+                      : "Payment stays pending until staff verifies"}
                   </small>
                 </div>
                 <b>₹{selectedService?.price || 0}</b>
