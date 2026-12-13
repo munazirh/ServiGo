@@ -22,7 +22,7 @@
 .cust-topbar {
   position: sticky;
   top: 0;
-  z-index: 25;
+  z-index: var(--z-sticky);
   background: rgba(255, 255, 255, 0.96);
   border-bottom: 1px solid var(--line);
 }
@@ -259,7 +259,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 30;
+  z-index: var(--z-sticky);
   background: #ffffff;
   border-top: 1px solid var(--line);
   display: grid;
@@ -497,7 +497,7 @@
   background: var(--brand);
 }
 
-@media (min-width: 720px) {
+@media (min-width: 768px) {
   .cust-hero {
     height: 430px;
     min-height: 430px;
@@ -1024,7 +1024,8 @@
 }
 
 .cust-brand-marquee:hover .cust-brand-track,
-.cust-brand-marquee:focus-within .cust-brand-track {
+.cust-brand-marquee:focus-within .cust-brand-track,
+.cust-brand-marquee-stack.is-paused .cust-brand-track {
   animation-play-state: paused;
 }
 
@@ -1179,7 +1180,7 @@
 .cust-wizard-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: var(--z-modal);
   background: rgba(19, 35, 31, 0.55);
   display: flex;
   align-items: flex-end;
@@ -1437,7 +1438,7 @@
   gap: 16px;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 768px) {
   .cust-grid-2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1506,7 +1507,7 @@
 .cust-sticky-bar {
   position: sticky;
   bottom: 61px;
-  z-index: 25;
+  z-index: var(--z-sticky);
   margin-top: 16px;
   background: #ffffff;
   border: 1px solid var(--line);

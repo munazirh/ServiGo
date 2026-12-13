@@ -245,10 +245,19 @@ export function SelectInput({
   const [activeIdx, setActiveIdx] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const typeBufferRef = useRef("");
+  const typeTimerRef = useRef<number | null>(null);
   const isMobileSheet = useIsMobileSheet();
+  const listId = useId();
 
   const selectedOption =
     options.find((o) => o.value === currentVal) || options[0];
+
+  const closeAndFocusTrigger = () => {
+    setOpen(false);
+    window.requestAnimationFrame(() => triggerRef.current?.focus());
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -271,16 +280,47 @@ export function SelectInput({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        setOpen(false);
+        closeAndFocusTrigger();
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
         setActiveIdx((i) => Math.min(options.length - 1, i + 1));
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
         setActiveIdx((i) => Math.max(0, i - 1));
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        setActiveIdx(0);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        setActiveIdx(Math.max(0, options.length - 1));
       } else if (e.key === "Enter" && options[activeIdx] && !options[activeIdx].disabled) {
         e.preventDefault();
         pickOption(options[activeIdx]);
+      } else if (e.key === "Tab" && isMobileSheet && menuRef.current) {
+        const focusables = menuRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length > 0) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        typeBufferRef.current = `${typeBufferRef.current}${e.key.toLowerCase()}`;
+        if (typeTimerRef.current) window.clearTimeout(typeTimerRef.current);
+        typeTimerRef.current = window.setTimeout(() => {
+          typeBufferRef.current = "";
+        }, 500);
+        const matchIdx = options.findIndex(
+          (o) => !o.disabled && o.label.toLowerCase().startsWith(typeBufferRef.current)
+        );
+        if (matchIdx >= 0) setActiveIdx(matchIdx);
       }
     };
     const onResize = () => setOpen(false);
@@ -291,8 +331,9 @@ export function SelectInput({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", onResize);
+      if (typeTimerRef.current) window.clearTimeout(typeTimerRef.current);
     };
-  }, [open, currentVal, options, activeIdx]);
+  }, [open, currentVal, options, activeIdx, isMobileSheet]);
 
   const pickOption = (opt: ParsedSelectOption) => {
     if (opt.disabled) return;
@@ -301,7 +342,7 @@ export function SelectInput({
       target: { value: opt.value },
       currentTarget: { value: opt.value },
     } as unknown as React.ChangeEvent<HTMLSelectElement>);
-    setOpen(false);
+    closeAndFocusTrigger();
   };
 
   return (
@@ -320,12 +361,15 @@ export function SelectInput({
           onClick={(e) => e.stopPropagation()}
         >
           <button
+            ref={triggerRef}
             id={cid}
             type="button"
             disabled={disabled}
             aria-label={ariaLabel || label}
             aria-invalid={Boolean(error) || undefined}
             aria-haspopup="listbox"
+            aria-controls={open ? listId : undefined}
+            aria-activedescendant={open && options[activeIdx] ? `${listId}-opt-${activeIdx}` : undefined}
             aria-expanded={open}
             className={`adm-ctrl-select adm-select-btn ${className}`}
             onClick={() => setOpen((v) => !v)}
@@ -369,12 +413,13 @@ export function SelectInput({
                         </button>
                       </div>
                     </div>
-                    <ul className="adm-combo-list" role="listbox">
+                    <ul id={listId} className="adm-combo-list" role="listbox">
                       {options.map((opt, idx) => {
                         const isSelected = opt.value === currentVal;
                         return (
                           <li key={`${opt.value}-${idx}`}>
                             <button
+                              id={`${listId}-opt-${idx}`}
                               type="button"
                               role="option"
                               disabled={opt.disabled}
@@ -553,8 +598,17 @@ export function Combobox({
   const [activeIdx, setActiveIdx] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const isMobileSheet = useIsMobileSheet();
+  const comboListId = useId();
+
+  const closeCombo = (restoreFocus = false) => {
+    setOpen(false);
+    if (restoreFocus) {
+      window.requestAnimationFrame(() => triggerRef.current?.focus());
+    }
+  };
 
   const selected = useMemo(
     () => options.find((o) => o.value === value) || null,
@@ -587,7 +641,10 @@ export function Combobox({
       }
     };
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeCombo(true);
+      }
     };
     document.addEventListener("mousedown", handleOutside);
     document.addEventListener("keydown", handleEsc);
@@ -600,7 +657,7 @@ export function Combobox({
   const choose = (opt: ComboboxOption) => {
     if (opt.disabled) return;
     onChange(opt.value);
-    setOpen(false);
+    closeCombo(true);
     setQuery("");
   };
 
@@ -609,11 +666,16 @@ export function Combobox({
       {(cid) => (
         <div className="adm-combo-wrap" ref={wrapRef}>
           <button
+            ref={triggerRef}
             id={cid}
             type="button"
             disabled={disabled}
             aria-expanded={open}
             aria-haspopup="listbox"
+            aria-controls={open ? comboListId : undefined}
+            aria-activedescendant={
+              open && filtered[activeIdx] ? `${comboListId}-opt-${activeIdx}` : undefined
+            }
             className={`adm-combo-trigger ${selected ? "" : "is-placeholder"}`}
             onClick={() => setOpen((v) => !v)}
           >
@@ -648,9 +710,30 @@ export function Combobox({
                       } else if (e.key === "ArrowUp") {
                         e.preventDefault();
                         setActiveIdx((i) => Math.max(0, i - 1));
+                      } else if (e.key === "Home") {
+                        e.preventDefault();
+                        setActiveIdx(0);
+                      } else if (e.key === "End") {
+                        e.preventDefault();
+                        setActiveIdx(Math.max(0, filtered.length - 1));
                       } else if (e.key === "Enter" && filtered[activeIdx]) {
                         e.preventDefault();
                         choose(filtered[activeIdx]);
+                      } else if (e.key === "Tab" && isMobileSheet && menuRef.current) {
+                        const focusables = menuRef.current.querySelectorAll<HTMLElement>(
+                          'input:not([disabled]), button:not([disabled])'
+                        );
+                        if (focusables.length > 0) {
+                          const first = focusables[0];
+                          const last = focusables[focusables.length - 1];
+                          if (e.shiftKey && document.activeElement === first) {
+                            e.preventDefault();
+                            last.focus();
+                          } else if (!e.shiftKey && document.activeElement === last) {
+                            e.preventDefault();
+                            first.focus();
+                          }
+                        }
                       }
                     }}
                   >
@@ -661,7 +744,7 @@ export function Combobox({
                         <button
                           type="button"
                           className="adm-mini-btn"
-                          onClick={() => setOpen(false)}
+                          onClick={() => closeCombo(true)}
                           aria-label="Close selector"
                         >
                           <Icon name="close" size={15} />
@@ -682,13 +765,14 @@ export function Combobox({
                         }}
                       />
                     </div>
-                    <ul className="adm-combo-list" role="listbox">
+                    <ul id={comboListId} className="adm-combo-list" role="listbox">
                       {filtered.length === 0 ? (
                         <li className="adm-combo-empty">{emptyText}</li>
                       ) : (
                         filtered.map((opt, idx) => (
                           <li key={opt.value}>
                             <button
+                              id={`${comboListId}-opt-${idx}`}
                               type="button"
                               role="option"
                               disabled={opt.disabled}

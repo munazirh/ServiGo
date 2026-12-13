@@ -49,7 +49,7 @@
 .sg-boot-overlay {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: var(--z-loader);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -92,7 +92,7 @@
   left: 0;
   right: 0;
   height: 3px;
-  z-index: 80;
+  z-index: var(--z-toast);
   overflow: hidden;
   background: rgba(10, 108, 91, 0.14);
 }
@@ -108,7 +108,7 @@
   position: fixed;
   top: 10px;
   right: 16px;
-  z-index: 81;
+  z-index: calc(var(--z-toast) + 1);
   display: inline-flex;
   align-items: center;
   gap: 6px;
