@@ -49,9 +49,6 @@ exports.getProductById = asyncHandler(async (req, res) => {
     throw new AppError(404, "PRODUCT_NOT_FOUND", "Product not found");
   }
 
-  if (product.imagePublicId) {
-    void deleteFromCloudinaryBestEffort(product.imagePublicId);
-  }
   res.json(product);
 });
 
@@ -72,7 +69,7 @@ exports.updateProduct = asyncHandler(async (req, res) => {
   const product = await Product.findByIdAndUpdate(
     req.params.id,
     { $set: allowedUpdate },
-    { new: true, runValidators: true }
+    { returnDocument: "after", runValidators: true }
   );
 
   if (
@@ -99,7 +96,7 @@ exports.deleteProduct = asyncHandler(async (req, res) => {
   const product = await Product.findOneAndUpdate(
     { _id: req.params.id, isDeleted: { $ne: true } },
     { $set: { isDeleted: true, deletedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   );
 
   if (!product) {

@@ -3,6 +3,7 @@ services:
     name: servigo-backend
     env: node
     plan: free
+    healthCheckPath: /health
     buildCommand: npm install
     startCommand: npm start
     envVars:
@@ -11,10 +12,22 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
+      - key: OTP_SECRET
+        sync: false
       - key: NODE_ENV
         value: production
+      - key: TRUST_PROXY
+        value: "1"
       - key: CORS_ORIGINS
+        sync: false
+      - key: CORS_PREVIEW_REGEX
         sync: false
       - key: FRONTEND_URL
         value: https://servigo.me
+      - key: EMAIL_PROVIDER
+        value: resend
+      - key: EMAIL_FROM
+        value: "ServiGo <noreply@servigo.me>"
+      - key: RESEND_API_KEY
+        sync: false
     autoDeploy: true

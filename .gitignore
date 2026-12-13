@@ -6,6 +6,7 @@ frontend/node_modules/
 # Builds
 frontend/build/
 backend/uploads/
+backend/private_uploads/
 
 # Env/Secrets
 .env

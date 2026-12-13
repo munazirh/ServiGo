@@ -1,7 +1,21 @@
 const AuditLog = require("../models/AuditLog");
 const { logger } = require("../config/logger");
 
-const REDACT_KEYS = new Set(["password", "token", "jwt", "secret", "aadhaarNumber", "panNumber"]);
+const REDACT_KEYS = new Set([
+  "password",
+  "newPassword",
+  "token",
+  "resetToken",
+  "otp",
+  "code",
+  "codeHash",
+  "jwt",
+  "secret",
+  "aadhaarNumber",
+  "panNumber",
+  "idProofUrl",
+  "skillCertificateUrl",
+]);
 
 function scrubSummary(obj) {
   if (!obj || typeof obj !== "object") return obj;

@@ -46,21 +46,26 @@ async function createPortalNotification({
   deepLink = "",
   meta = {},
 }) {
-  const doc = await Notification.create({
-    recipient: recipientId,
-    title,
-    message,
-    type,
-    entity: entity || {
-      kind: meta?.bookingId ? "booking" : meta?.ticketId ? "ticket" : "system",
-      id: String(meta?.bookingId || meta?.ticketId || ""),
-    },
-    deepLink,
-    meta,
-  });
+  try {
+    const doc = await Notification.create({
+      recipient: recipientId,
+      title,
+      message,
+      type,
+      entity: entity || {
+        kind: meta?.bookingId ? "booking" : meta?.ticketId ? "ticket" : "system",
+        id: String(meta?.bookingId || meta?.ticketId || ""),
+      },
+      deepLink,
+      meta,
+    });
 
-  safeEmit(`user:${String(recipientId)}`, "notification:new", buildStandardNotificationPayload(doc));
-  return doc;
+    safeEmit(`user:${String(recipientId)}`, "notification:new", buildStandardNotificationPayload(doc));
+    return doc;
+  } catch (err) {
+    logger.warn({ recipientId: String(recipientId || ""), err: err?.message }, "createPortalNotification failed safely");
+    return null;
+  }
 }
 
 async function notifyUser({

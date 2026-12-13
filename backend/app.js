@@ -15,6 +15,7 @@ const {
   notFoundHandler,
   errorHandler,
 } = require("./middleware/resilience");
+const { buildCorsOriginChecker } = require("./services/socketServer");
 
 const customerRoutes = require("./routes/customerRoutes");
 const serviceRoutes = require("./routes/serviceRoutes");
@@ -27,43 +28,35 @@ const technicianRoutes = require("./routes/technicianRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
 const ticketRoutes = require("./routes/ticketRoutes");
 
+function resolveTrustProxy() {
+  const raw = String(process.env.TRUST_PROXY ?? "1").trim();
+  if (raw === "true") return true;
+  if (raw === "false" || raw === "0") return false;
+  if (/^\d+$/.test(raw)) return Number(raw);
+  return raw;
+}
+
 function createApp(options = {}) {
   const app = express();
   const timeoutMs = Number(options.timeoutMs || process.env.REQUEST_TIMEOUT_MS || 25000);
 
-  app.set("trust proxy", 1);
+  app.set("trust proxy", resolveTrustProxy());
   app.disable("x-powered-by");
 
-  const defaultAllowedOrigins = [
-    "https://servigo.me",
-    "https://www.servigo.me",
-    "http://localhost:3000",
-    "http://localhost:5173",
-    "http://127.0.0.1:3000",
-    "http://127.0.0.1:5173",
-  ];
-  const extraOrigins = (process.env.CORS_ORIGINS || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const allowedOrigins = new Set([...defaultAllowedOrigins, ...extraOrigins]);
+  const originChecker = buildCorsOriginChecker();
 
   app.use(requestLogger);
   app.use(requestTimeout(timeoutMs));
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin) return callback(null, true);
-        if (
-          allowedOrigins.has(origin) ||
-          /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)
-        ) {
-          return callback(null, true);
-        }
-        return callback(null, false);
+        return originChecker(origin, (err, allowed) => {
+          if (err) return callback(null, false);
+          return callback(null, allowed);
+        });
       },
       methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Authorization", "X-Request-Id"],
+      allowedHeaders: ["Content-Type", "Authorization", "X-Request-Id", "Idempotency-Key"],
       maxAge: 86400,
       optionsSuccessStatus: 204,
     })
@@ -97,7 +90,7 @@ function createApp(options = {}) {
   app.get("/ready", handleReady);
   app.get("/api/ready", handleReady);
 
-  // Safe static uploads with nosniff + download header for non-image PDFs
+  // Safe static uploads for public catalog media (never for private verification docs)
   app.use(
     "/uploads",
     (req, res, next) => {

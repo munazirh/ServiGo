@@ -38,6 +38,11 @@ function verifyImageMagicBytes(buffer, mime) {
       buffer[3] === 0x47
     );
   }
+  // GIF: GIF87a / GIF89a
+  if (m === "image/gif") {
+    const hdr = buffer.subarray(0, 6).toString("ascii");
+    return hdr === "GIF87a" || hdr === "GIF89a";
+  }
   // WEBP: RIFF....WEBP
   if (m === "image/webp") {
     return (
@@ -51,6 +56,15 @@ function verifyImageMagicBytes(buffer, mime) {
     return header.includes("ftypavif") || header.includes("ftypavis") || header.includes("ftypmif1");
   }
   return false;
+}
+
+function verifyDocumentMagicBytes(buffer, mime) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 5) return false;
+  const m = String(mime || "").toLowerCase();
+  if (m === "application/pdf") {
+    return buffer.subarray(0, 5).toString("ascii") === "%PDF-";
+  }
+  return verifyImageMagicBytes(buffer, m);
 }
 
 function uploadBufferToCloudinary({ buffer, kind = "services" }) {
@@ -93,10 +107,57 @@ function uploadBufferToCloudinary({ buffer, kind = "services" }) {
   });
 }
 
-async function deleteFromCloudinaryBestEffort(publicId) {
+function uploadPrivateDocumentToCloudinary({ buffer, mime, docType = "id_proof" }) {
+  if (!configureCloudinary()) {
+    throw new Error("Cloudinary environment variables are not configured.");
+  }
+  const isPdf = String(mime || "").toLowerCase() === "application/pdf";
+  const resourceType = isPdf ? "raw" : "image";
+  const folder = docType === "certificate" ? "servigo/private/certs" : "servigo/private/ids";
+  const publicId = `doc-${Date.now()}-${crypto.randomBytes(8).toString("hex")}${isPdf ? ".pdf" : ""}`;
+
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder,
+        public_id: publicId,
+        resource_type: resourceType,
+        type: "authenticated",
+      },
+      (err, result) => {
+        if (err) return reject(err);
+        resolve({
+          publicId: result.public_id,
+          resourceType,
+          bytes: result.bytes,
+          storage: "cloudinary_authenticated",
+        });
+      }
+    );
+    stream.end(buffer);
+  });
+}
+
+function getSignedPrivateDocUrl({ publicId, resourceType, expiresInSec = 120 }) {
+  if (!publicId || !configureCloudinary()) return "";
+  const resolvedType = resourceType || (publicId.toLowerCase().endsWith(".pdf") ? "raw" : "image");
+  const expiresAt = Math.floor(Date.now() / 1000) + Math.max(30, expiresInSec);
+  return cloudinary.url(publicId, {
+    type: "authenticated",
+    resource_type: resolvedType,
+    sign_url: true,
+    secure: true,
+    expires_at: expiresAt,
+  });
+}
+
+async function deleteFromCloudinaryBestEffort(publicId, options = {}) {
   if (!publicId || !configureCloudinary()) return;
   try {
-    await cloudinary.uploader.destroy(publicId, { resource_type: "image" });
+    await cloudinary.uploader.destroy(publicId, {
+      resource_type: options.resourceType || "image",
+      ...(options.type ? { type: options.type } : {}),
+    });
   } catch (err) {
     logger.warn({ err: err?.message, publicId }, "Best-effort Cloudinary asset deletion failed");
   }
@@ -106,6 +167,9 @@ module.exports = {
   cloudinary,
   isCloudinaryConfigured,
   verifyImageMagicBytes,
+  verifyDocumentMagicBytes,
   uploadBufferToCloudinary,
+  uploadPrivateDocumentToCloudinary,
+  getSignedPrivateDocUrl,
   deleteFromCloudinaryBestEffort,
 };

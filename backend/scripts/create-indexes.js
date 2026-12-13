@@ -10,6 +10,9 @@ const Product = require("../models/product");
 const Ticket = require("../models/Ticket");
 const Notification = require("../models/Notification");
 const AuditLog = require("../models/AuditLog");
+const OtpToken = require("../models/OtpToken");
+const LoginAttempt = require("../models/LoginAttempt");
+const IdempotencyRecord = require("../models/IdempotencyRecord");
 
 const MODELS = [
   { name: "Customer", model: Customer },
@@ -19,6 +22,9 @@ const MODELS = [
   { name: "Ticket", model: Ticket },
   { name: "Notification", model: Notification },
   { name: "AuditLog", model: AuditLog },
+  { name: "OtpToken", model: OtpToken },
+  { name: "LoginAttempt", model: LoginAttempt },
+  { name: "IdempotencyRecord", model: IdempotencyRecord },
 ];
 
 async function run() {
@@ -32,7 +38,14 @@ async function run() {
 
   console.log("\nPlanned Schema Indexes:");
   for (const { name, model } of MODELS) {
-    console.log(`- ${name}:`, JSON.stringify(model.schema.indexes().map(([spec, opts]) => ({ spec, unique: !!opts?.unique }))));
+    console.log(
+      `- ${name}:`,
+      JSON.stringify(
+        model.schema
+          .indexes()
+          .map(([spec, opts]) => ({ spec, unique: !!opts?.unique, sparse: !!opts?.sparse, ttl: opts?.expireAfterSeconds }))
+      )
+    );
   }
 
   if (dryRun) {
@@ -49,6 +62,7 @@ async function run() {
       { $match: { count: { $gt: 1 } } },
     ]),
     Customer.aggregate([
+      { $match: { phone: { $exists: true, $nin: [null, ""] } } },
       { $group: { _id: "$phone", count: { $sum: 1 } } },
       { $match: { count: { $gt: 1 } } },
     ]),

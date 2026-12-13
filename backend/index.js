@@ -4,6 +4,7 @@ const { validateEnv } = require("./config/env");
 const { logger } = require("./config/logger");
 const { connectDatabase, closeDatabase } = require("./config/db");
 const { isCloudinaryConfigured } = require("./services/cloudinaryService");
+const { isEmailProviderConfigured, getProviderName } = require("./services/mailer");
 const { createApp } = require("./app");
 const { initSocketServer, closeSocketServer } = require("./services/socketServer");
 
@@ -17,12 +18,14 @@ async function shutdown(reason, exitCode = 0) {
   logger.info({ reason, exitCode }, "Initiating graceful backend shutdown");
 
   const forceTimer = setTimeout(() => {
+    server?.closeAllConnections?.();
     logger.error("Forced exit after shutdown timeout");
     process.exit(exitCode || 1);
   }, 10000);
   forceTimer.unref();
 
   try {
+    server?.closeIdleConnections?.();
     await closeSocketServer();
     if (server) {
       await new Promise((resolve) => server.close(resolve));
@@ -64,8 +67,24 @@ process.on("SIGINT", () => void shutdown("SIGINT", 0));
 async function start() {
   const cfg = validateEnv(process.env);
   if (!isCloudinaryConfigured()) {
-    logger.warn("Cloudinary env vars missing — falling back to local /uploads disk storage for admin images.");
+    if (cfg.NODE_ENV === "production") {
+      logger.error(
+        "Cloudinary environment variables missing in production — image and private document uploads will return 503."
+      );
+    } else {
+      logger.warn(
+        "Cloudinary env vars missing — using local disk storage for uploads in development/test."
+      );
+    }
   }
+  if (!isEmailProviderConfigured()) {
+    const level = cfg.NODE_ENV === "production" ? "warn" : "info";
+    logger[level](
+      { emailProvider: getProviderName() },
+      "Email OTP provider credentials are not configured — OTP requests will fail with 503 in production."
+    );
+  }
+
   await connectDatabase(cfg.MONGO_URI);
 
   const app = createApp();
