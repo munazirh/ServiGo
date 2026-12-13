@@ -226,6 +226,38 @@ describe("ServiGo Socket.IO Real-Time Targeting & Resilience Suite", () => {
     await expect(waitForConnect(validSock)).resolves.toBeUndefined();
   });
 
+  it("rejects Socket.IO connections from disallowed origins via shared CORS checker", async () => {
+    const evilSock = clientIo(baseUrl, {
+      auth: { token: customerToken },
+      transports: ["polling", "websocket"],
+      reconnection: false,
+      forceNew: true,
+      extraHeaders: { Origin: "https://evil-attacker.example.com" },
+    });
+    activeSockets.push(evilSock);
+    await expect(waitForConnect(evilSock)).rejects.toThrow();
+
+    const thirdPartyVercelSock = clientIo(baseUrl, {
+      auth: { token: customerToken },
+      transports: ["polling", "websocket"],
+      reconnection: false,
+      forceNew: true,
+      extraHeaders: { Origin: "https://rogue-preview.vercel.app" },
+    });
+    activeSockets.push(thirdPartyVercelSock);
+    await expect(waitForConnect(thirdPartyVercelSock)).rejects.toThrow();
+
+    const allowedSock = clientIo(baseUrl, {
+      auth: { token: customerToken },
+      transports: ["polling", "websocket"],
+      reconnection: false,
+      forceNew: true,
+      extraHeaders: { Origin: "https://servigo.me" },
+    });
+    activeSockets.push(allowedSock);
+    await expect(waitForConnect(allowedSock)).resolves.toBeUndefined();
+  });
+
   it("enforces strict room isolation across create -> assign -> reassign -> complete -> cancel", async () => {
     const adminSock = connectSocket(adminToken);
     const supportSock = connectSocket(supportToken);

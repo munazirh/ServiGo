@@ -192,4 +192,54 @@ Run `node scripts/check-phone-duplicates.js` and `node scripts/create-indexes.js
 3. **Deploy Backend, Then Frontend**: Deploy backend (`npm start`), verify `/health` and `/ready` (`200`), verify OTP email delivery on a test signup/reset, then deploy the updated Vite frontend (`LoginPanel` Email OTP + Admin payment/doc UIs).
 4. **Rollback**: Because new schema fields (`emailVerified`, `passwordChangedAt`, `tokenVersion`, `paymentVerifiedAt`, `idProofPublicId`) are strictly additive and existing customers (`emailVerified !== false`) are grandfathered, rolling back the backend git release restores prior behavior cleanly (provided no client relies solely on the new `/api/auth/otp/*` endpoints while rolled back).
 
+---
+
+## 10. Final Verification Hardening & Rollout Runbook
+
+### Exact Online Index & Migration Rollout Order
+Always create an online database backup (Atlas snapshot / `mongodump`) before running write scripts:
+1. **Phone Duplicate Pre-Check (Read-Only)**:
+   ```bash
+   node scripts/check-phone-duplicates.js --i-approve-online
+   ```
+   Verify `canonicalPhoneCollisions: 0` and `emailCollisions: 0`. If any duplicates exist, resolve them first (`create-indexes.js` automatically refuses to run when conflicts exist).
+2. **Expected vs Existing Index Diff (Read-Only)**:
+   ```bash
+   node scripts/create-indexes.js --dry-run --i-approve-online
+   ```
+   Confirm `OtpToken` (`{ email: 1, purpose: 1 }` unique + `expiresAt` TTL `0s`), `IdempotencyRecord` (`expiresAt` TTL `0s`), `LoginAttempt` (`key` unique + `expiresAt` TTL `0s`), and `Customer` sparse unique `phone` appear as expected.
+3. **Sync Schema Indexes**:
+   ```bash
+   node scripts/create-indexes.js --i-approve-online
+   ```
+   If an older non-sparse `phone_1` index exists, the script drops `phone_1` cleanly after confirming zero duplicate conflicts and recreates it with `sparse: true`.
+4. **Private KYC Document Migration & Aadhaar Masking**:
+   - Dry-run first:
+     ```bash
+     node scripts/migrate-kyc-to-private.js --i-approve-online
+     node scripts/mask-aadhaar-local.js --i-approve-online
+     ```
+   - Apply after reviewing output:
+     ```bash
+     node scripts/migrate-kyc-to-private.js --apply --i-approve-online
+     node scripts/mask-aadhaar-local.js --apply --i-approve-online
+     ```
+   - `migrate-kyc-to-private.js` prints legacy `/uploads/...` disk files to delete manually after verifying signed URLs; it never auto-deletes files.
+5. **Post-Deploy `POST /api/admin/upload` Behavior**: Legacy `/api/admin/upload` now rejects PDF files and `docType`/`purpose` KYC fields with `410 LEGACY_DOC_UPLOAD_DISABLED` and keeps memory-buffered image validation only (Cloudinary in production, dev fallback local-only).
+
+### Verifying `TRUST_PROXY` on Render (Production)
+`GET /api/debug/ip` is mounted **only** when `NODE_ENV=development` and is absent (`404`) in `production`/`test`. On the live Render deployment, verify `TRUST_PROXY=1` without deploying debug endpoints:
+1. Temporarily set a known test IP header via `curl`:
+   ```bash
+   for i in $(seq 1 16); do
+     curl -s -o /dev/null -w "%{http_code}\n" -H "X-Forwarded-For: 198.51.100.77" https://<your-api-domain>/api/auth/otp/verify -H "Content-Type: application/json" -d '{"email":"x@example.com","purpose":"password_reset","code":"000000"}'
+   done
+   ```
+2. Observe `429 OTP_VERIFY_RATE_LIMITED` only after `otpVerifyIpLimiter` triggers, while a concurrent request with a different client `X-Forwarded-For` IP (or normal browser session) still receives `400 INVALID_OTP` rather than sharing the Render proxy IP bucket. Also inspect Pino logs on Render for distinct `remoteAddress` client values.
+
+### Password Hashing Performance & Optional Sentry Observability
+- **`backend/utils/passwordHash.js`**: Uses native C++ `bcrypt` (libuv worker threads, `BCRYPT_COST = 12`, compatible with `$2a$`/`$2b$` hashes, with `bcryptjs` fallback + `MAX_CONCURRENT_BCRYPT = 24` concurrency guard) and sets `UV_THREADPOOL_SIZE=16` (`index.js`, `ecosystem.config.js`, `render.yaml`).
+- **Optional Sentry (`backend/config/sentry.js`, `frontend/src/utils/sentry.ts`)**: Inactive unless `SENTRY_DSN` / `VITE_SENTRY_DSN` is set; automatically scrubs JWTs, OTPs, emails, phone numbers, addresses, and KYC document fields before sending. See [docs/monitoring.md](docs/monitoring.md).
+
+
 
