@@ -24,6 +24,7 @@ interface CustomersScreenProps {
   bookings: BookingItem[];
   tickets: TicketItem[];
   params: AdminNavParams;
+  canBlockUsers?: boolean;
   onNavigate: (route: AdminRoute, params?: AdminNavParams) => void;
   onRefresh: () => Promise<void> | void;
   onNotify: (msg: string, isError?: boolean) => void;
@@ -34,6 +35,7 @@ export function CustomersScreen({
   bookings,
   tickets,
   params,
+  canBlockUsers = true,
   onNavigate,
   onRefresh,
   onNotify,
@@ -326,17 +328,19 @@ export function CustomersScreen({
                 <Icon name="phone" size={15} />
                 <span>Create phone booking</span>
               </button>
-              <button
-                type="button"
-                className={
-                  selectedCustomer.isBlocked
-                    ? "adm-secondary-btn"
-                    : "adm-danger-btn"
-                }
-                onClick={() => setConfirmBlock(selectedCustomer)}
-              >
-                {selectedCustomer.isBlocked ? "Unblock user" : "Block user"}
-              </button>
+              {canBlockUsers && (
+                <button
+                  type="button"
+                  className={
+                    selectedCustomer.isBlocked
+                      ? "adm-secondary-btn"
+                      : "adm-danger-btn"
+                  }
+                  onClick={() => setConfirmBlock(selectedCustomer)}
+                >
+                  {selectedCustomer.isBlocked ? "Unblock user" : "Block user"}
+                </button>
+              )}
             </>
           )
         }

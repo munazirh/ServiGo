@@ -10,6 +10,7 @@ import type {
 import { adminApi } from "../services/adminApiClient";
 import type { AdminNavParams, AdminRoute } from "../types";
 import { formatINRFull } from "../utils/format";
+import { getStaffCapabilities, type StaffCapabilities } from "../../shared/config/capabilities";
 
 interface PaletteItem {
   id: string;
@@ -25,6 +26,7 @@ interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   onNavigate: (route: AdminRoute, params?: AdminNavParams) => void;
+  capabilities?: StaffCapabilities;
   bookings: BookingItem[];
   users: AuthUser[];
   providers: AuthUser[];
@@ -37,6 +39,7 @@ export function CommandPalette({
   open,
   onClose,
   onNavigate,
+  capabilities = getStaffCapabilities("admin"),
   bookings,
   users,
   providers,
@@ -73,10 +76,10 @@ export function CommandPalette({
     return () => window.cancelAnimationFrame(raf);
   }, [open]);
 
-  // Debounced server-side global search via /api/admin/search?q=
+  // Debounced server-side global search via /api/admin/search?q= (admin only)
   useEffect(() => {
     const trimmed = query.trim();
-    if (!open || trimmed.length < 2) {
+    if (!open || !capabilities.canGlobalSearchCatalog || trimmed.length < 2) {
       setRemoteItems([]);
       setSearchingRemote(false);
       return;
@@ -150,7 +153,7 @@ export function CommandPalette({
       window.clearTimeout(timer);
       ac.abort();
     };
-  }, [open, query]);
+  }, [open, query, capabilities.canGlobalSearchCatalog]);
 
   const allItems = useMemo<PaletteItem[]>(() => {
     const quickActions: PaletteItem[] = [
@@ -162,45 +165,76 @@ export function CommandPalette({
         icon: "phone",
         route: "phone-booking",
       },
-      {
-        id: "qa-add-service",
-        group: "Quick Actions",
-        label: "Add service",
-        sublabel: "Create a new appliance service listing",
-        icon: "plus",
-        route: "services",
-        params: { action: "new" },
-      },
-      {
-        id: "qa-add-product",
-        group: "Quick Actions",
-        label: "Add product",
-        sublabel: "Add spare parts to inventory",
-        icon: "plus",
-        route: "products",
-        params: { action: "new" },
-      },
-      {
-        id: "qa-verify-tech",
-        group: "Quick Actions",
-        label: "Verify & add technician",
-        sublabel: "Verify ID documents and onboard a technician",
-        icon: "shield",
-        route: "technicians",
-        params: { action: "new" },
-      },
+      ...(capabilities.canManageServices
+        ? [
+            {
+              id: "qa-add-service",
+              group: "Quick Actions" as const,
+              label: "Add service",
+              sublabel: "Create a new appliance service listing",
+              icon: "plus" as const,
+              route: "services" as const,
+              params: { action: "new" },
+            },
+          ]
+        : []),
+      ...(capabilities.canManageProducts
+        ? [
+            {
+              id: "qa-add-product",
+              group: "Quick Actions" as const,
+              label: "Add product",
+              sublabel: "Add spare parts to inventory",
+              icon: "plus" as const,
+              route: "products" as const,
+              params: { action: "new" },
+            },
+          ]
+        : []),
+      ...(capabilities.canManageTechnicians
+        ? [
+            {
+              id: "qa-verify-tech",
+              group: "Quick Actions" as const,
+              label: "Verify & add technician",
+              sublabel: "Verify ID documents and onboard a technician",
+              icon: "shield" as const,
+              route: "technicians" as const,
+              params: { action: "new" },
+            },
+          ]
+        : []),
     ];
 
     const navRoutes: PaletteItem[] = [
-      { id: "nav-dash", group: "Navigate", label: "Dashboard overview", sublabel: "Revenue, KPIs & today's dispatch", icon: "home", route: "dashboard" },
+      ...(capabilities.canViewDashboard
+        ? [
+            {
+              id: "nav-dash",
+              group: "Navigate" as const,
+              label: "Dashboard overview",
+              sublabel: "Revenue, KPIs & today's dispatch",
+              icon: "home" as const,
+              route: "dashboard" as const,
+            },
+          ]
+        : []),
       { id: "nav-book", group: "Navigate", label: "Bookings", sublabel: "Table, Kanban board & calendar", icon: "calendar", route: "bookings" },
-      { id: "nav-srv", group: "Navigate", label: "Services catalog", sublabel: `${services.length} services configured`, icon: "grid", route: "services" },
-      { id: "nav-prd", group: "Navigate", label: "Products & spares", sublabel: `${products.length} inventory items`, icon: "wallet", route: "products" },
+      ...(capabilities.canViewCatalog
+        ? [
+            { id: "nav-srv", group: "Navigate" as const, label: "Services catalog", sublabel: `${services.length} services configured`, icon: "grid" as const, route: "services" as const },
+            { id: "nav-prd", group: "Navigate" as const, label: "Products & spares", sublabel: `${products.length} inventory items`, icon: "wallet" as const, route: "products" as const },
+          ]
+        : []),
       { id: "nav-tech", group: "Navigate", label: "Technicians", sublabel: `${providers.length} technicians`, icon: "tools", route: "technicians" },
       { id: "nav-cust", group: "Navigate", label: "Customers & history", sublabel: "Customer profiles & order history", icon: "user", route: "customers" },
-      { id: "nav-staff", group: "Navigate", label: "Support staff", sublabel: "Manage support desk agents", icon: "headset", route: "staff" },
+      ...(capabilities.canManageStaff
+        ? [{ id: "nav-staff", group: "Navigate" as const, label: "Support staff", sublabel: "Manage support desk agents", icon: "headset" as const, route: "staff" as const }]
+        : []),
       { id: "nav-tkt", group: "Navigate", label: "Support tickets", sublabel: `${tickets.length} tickets`, icon: "ticket", route: "tickets" },
-      { id: "nav-rep", group: "Navigate", label: "Reports & exports", sublabel: "Deep-dive analytics & CSV exports", icon: "arrow", route: "reports" },
+      ...(capabilities.canViewReports
+        ? [{ id: "nav-rep", group: "Navigate" as const, label: "Reports & exports", sublabel: "Deep-dive analytics & CSV exports", icon: "arrow" as const, route: "reports" as const }]
+        : []),
     ];
 
     const bookingItems: PaletteItem[] = bookings.slice(0, 40).map((b) => {
@@ -239,15 +273,17 @@ export function CommandPalette({
       params: { id: t._id, search: t.name },
     }));
 
-    const serviceItems: PaletteItem[] = services.slice(0, 40).map((s) => ({
-      id: `srv-${s._id}`,
-      group: "Services",
-      label: s.name,
-      sublabel: `${s.category.toUpperCase()} · ${formatINRFull(s.price)}`,
-      icon: "grid",
-      route: "services",
-      params: { search: s.name },
-    }));
+    const serviceItems: PaletteItem[] = capabilities.canViewCatalog
+      ? services.slice(0, 40).map((s) => ({
+          id: `srv-${s._id}`,
+          group: "Services" as const,
+          label: s.name,
+          sublabel: `${s.category.toUpperCase()} · ${formatINRFull(s.price)}`,
+          icon: "grid" as const,
+          route: "services" as const,
+          params: { search: s.name },
+        }))
+      : [];
 
     const ticketItems: PaletteItem[] = tickets.slice(0, 30).map((tk) => ({
       id: `tk-${tk._id}`,
@@ -268,7 +304,7 @@ export function CommandPalette({
       ...serviceItems,
       ...ticketItems,
     ];
-  }, [bookings, users, providers, services, products.length, tickets]);
+  }, [bookings, users, providers, services, products.length, tickets, capabilities]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();

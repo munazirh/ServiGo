@@ -29,6 +29,7 @@ interface TechniciansScreenProps {
   providers: AuthUser[];
   bookings: BookingItem[];
   params: AdminNavParams;
+  readOnly?: boolean;
   onRefresh: () => Promise<void> | void;
   onNotify: (msg: string, isError?: boolean) => void;
 }
@@ -56,6 +57,7 @@ export function TechniciansScreen({
   providers,
   bookings,
   params,
+  readOnly = false,
   onRefresh,
   onNotify,
 }: TechniciansScreenProps) {
@@ -303,12 +305,18 @@ export function TechniciansScreen({
     <div className="adm-screen">
       <AdminPageHeader
         title="Technicians Roster"
-        description="Verify documents, inspect live job workload & earnings, or onboard certified technicians."
+        description={
+          readOnly
+            ? "Inspect technician skills, availability, city coverage, and job load."
+            : "Verify documents, inspect live job workload & earnings, or onboard certified technicians."
+        }
         actions={
-          <button type="button" className="adm-primary-btn" onClick={openWizard}>
-            <Icon name="plus" size={15} />
-            <span>Verify &amp; add technician</span>
-          </button>
+          !readOnly ? (
+            <button type="button" className="adm-primary-btn" onClick={openWizard}>
+              <Icon name="plus" size={15} />
+              <span>Verify &amp; add technician</span>
+            </button>
+          ) : undefined
         }
       />
 
@@ -519,7 +527,7 @@ export function TechniciansScreen({
         subtitle={drawerTech?.technicianProfile?.city || "Service provider"}
         size="lg"
         footer={
-          drawerTech && (
+          drawerTech && !readOnly && (
             <>
               {getTechStatus(drawerTech) === "pending" && (
                 <button
@@ -681,47 +689,64 @@ export function TechniciansScreen({
                 </div>
 
                 <div className="adm-doc-previews">
-                  {tp?.hasIdProof || tp?.idProofUrl ? (
-                    <button
-                      type="button"
-                      className="adm-secondary-btn"
-                      onClick={async () => {
-                        try {
-                          const { url } = await fetchProviderDocumentUrl(tid, "idProof");
-                          window.open(url, "_blank", "noopener,noreferrer");
-                        } catch (err) {
-                          onNotify(
-                            err instanceof Error ? err.message : "Could not load ID proof link",
-                            true
-                          );
-                        }
-                      }}
-                    >
-                      View ID proof (signed)
-                    </button>
+                  {!readOnly ? (
+                    <>
+                      {tp?.hasIdProof || tp?.idProofUrl ? (
+                        <button
+                          type="button"
+                          className="adm-secondary-btn"
+                          onClick={async () => {
+                            try {
+                              const { url } = await fetchProviderDocumentUrl(tid, "idProof");
+                              window.open(url, "_blank", "noopener,noreferrer");
+                            } catch (err) {
+                              onNotify(
+                                err instanceof Error ? err.message : "Could not load ID proof link",
+                                true
+                              );
+                            }
+                          }}
+                        >
+                          View ID proof (signed)
+                        </button>
+                      ) : (
+                        <div className="adm-doc-missing">No ID proof uploaded</div>
+                      )}
+                      {tp?.hasSkillCertificate || tp?.skillCertificateUrl ? (
+                        <button
+                          type="button"
+                          className="adm-secondary-btn"
+                          onClick={async () => {
+                            try {
+                              const { url } = await fetchProviderDocumentUrl(tid, "certificate");
+                              window.open(url, "_blank", "noopener,noreferrer");
+                            } catch (err) {
+                              onNotify(
+                                err instanceof Error ? err.message : "Could not load certificate link",
+                                true
+                              );
+                            }
+                          }}
+                        >
+                          View skill certificate (signed)
+                        </button>
+                      ) : (
+                        <div className="adm-doc-missing">No skill certificate uploaded</div>
+                      )}
+                    </>
                   ) : (
-                    <div className="adm-doc-missing">No ID proof uploaded</div>
-                  )}
-                  {tp?.hasSkillCertificate || tp?.skillCertificateUrl ? (
-                    <button
-                      type="button"
-                      className="adm-secondary-btn"
-                      onClick={async () => {
-                        try {
-                          const { url } = await fetchProviderDocumentUrl(tid, "certificate");
-                          window.open(url, "_blank", "noopener,noreferrer");
-                        } catch (err) {
-                          onNotify(
-                            err instanceof Error ? err.message : "Could not load certificate link",
-                            true
-                          );
-                        }
-                      }}
-                    >
-                      View skill certificate (signed)
-                    </button>
-                  ) : (
-                    <div className="adm-doc-missing">No skill certificate uploaded</div>
+                    <>
+                      <div className="adm-doc-missing">
+                        {tp?.hasIdProof || tp?.idProofUrl
+                          ? "ID proof uploaded (admin-only signed view)"
+                          : "No ID proof uploaded"}
+                      </div>
+                      <div className="adm-doc-missing">
+                        {tp?.hasSkillCertificate || tp?.skillCertificateUrl
+                          ? "Skill certificate uploaded (admin-only signed view)"
+                          : "No skill certificate uploaded"}
+                      </div>
+                    </>
                   )}
                 </div>
               </div>

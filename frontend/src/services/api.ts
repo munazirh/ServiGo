@@ -653,13 +653,23 @@ export function updateTechnicianAvailability(
 export function updateTechnicianBookingAction(
   bookingId: string,
   action: "accept" | "reject" | "complete",
-  cashCollected?: boolean
+  options?: boolean | { cashCollected?: boolean; declineReason?: string }
 ) {
+  const cashCollected =
+    typeof options === "boolean" ? options : options?.cashCollected;
+  const declineReason =
+    typeof options === "object" && options?.declineReason
+      ? options.declineReason.trim()
+      : undefined;
   return apiRequest<{ message: string; booking: BookingItem }>(
     `/technician/bookings/${bookingId}/action`,
     {
       method: "PATCH",
-      body: { action, ...(cashCollected !== undefined ? { cashCollected } : {}) },
+      body: {
+        action,
+        ...(cashCollected !== undefined ? { cashCollected } : {}),
+        ...(declineReason ? { declineReason } : {}),
+      },
       auth: true,
     }
   );

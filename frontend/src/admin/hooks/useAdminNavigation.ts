@@ -15,17 +15,21 @@ const VALID_ROUTES = new Set<AdminRoute>([
   "account",
 ]);
 
-function parseHashRoute(): { route: AdminRoute; params: AdminNavParams } {
+function parseHashRoute(
+  prefix: "admin" | "support",
+  fallbackRoute: AdminRoute
+): { route: AdminRoute; params: AdminNavParams } {
   if (typeof window === "undefined") {
-    return { route: "dashboard", params: {} };
+    return { route: fallbackRoute, params: {} };
   }
   const rawHash = window.location.hash || "";
-  const match = rawHash.match(/^#\/admin\/([^?]+)(?:\?(.*))?$/);
+  const regex = new RegExp(`^#/${prefix}/([^?]+)(?:\\?(.*))?$`);
+  const match = rawHash.match(regex);
   if (!match) {
-    return { route: "dashboard", params: {} };
+    return { route: fallbackRoute, params: {} };
   }
   const candidate = match[1] as AdminRoute;
-  const route = VALID_ROUTES.has(candidate) ? candidate : "dashboard";
+  const route = VALID_ROUTES.has(candidate) ? candidate : fallbackRoute;
   const searchParams = new URLSearchParams(match[2] || "");
   const params: AdminNavParams = {};
   const status = searchParams.get("status");
@@ -39,21 +43,28 @@ function parseHashRoute(): { route: AdminRoute; params: AdminNavParams } {
   return { route, params };
 }
 
-function buildHashUrl(route: AdminRoute, params?: AdminNavParams): string {
+function buildHashUrl(
+  prefix: "admin" | "support",
+  route: AdminRoute,
+  params?: AdminNavParams
+): string {
   const qs = new URLSearchParams();
   if (params?.status) qs.set("status", params.status);
   if (params?.search) qs.set("search", params.search);
   if (params?.id) qs.set("id", params.id);
   if (params?.action) qs.set("action", params.action);
   const query = qs.toString();
-  return `#/admin/${route}${query ? `?${query}` : ""}`;
+  return `#/${prefix}/${route}${query ? `?${query}` : ""}`;
 }
 
 const SIDEBAR_STORAGE_KEY = "servigo_admin_sidebar_collapsed";
 
-export function useAdminNavigation() {
+export function useAdminNavigation(
+  prefix: "admin" | "support" = "admin",
+  defaultRoute: AdminRoute = prefix === "support" ? "bookings" : "dashboard"
+) {
   const [nav, setNav] = useState<{ route: AdminRoute; params: AdminNavParams }>(() =>
-    parseHashRoute()
+    parseHashRoute(prefix, defaultRoute)
   );
 
   const [collapsed, setCollapsed] = useState<boolean>(() => {
@@ -73,19 +84,19 @@ export function useAdminNavigation() {
 
   useEffect(() => {
     const handleHashChange = () => {
-      setNav(parseHashRoute());
+      setNav(parseHashRoute(prefix, defaultRoute));
     };
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
-  }, []);
+  }, [prefix, defaultRoute]);
 
   const navigate = useCallback((route: AdminRoute, params: AdminNavParams = {}) => {
-    const nextHash = buildHashUrl(route, params);
+    const nextHash = buildHashUrl(prefix, route, params);
     if (window.location.hash !== nextHash) {
       window.location.hash = nextHash;
     }
     setNav({ route, params });
-  }, []);
+  }, [prefix]);
 
   const toggleCollapsed = useCallback(() => {
     setCollapsed((prev) => {

@@ -58,8 +58,8 @@ type LoginIntent =
 
 const ROLE_HOME_HASH: Record<Role, string> = {
   customer: "#/customer/home",
-  technician: "#/technician/overview",
-  support: "#/support/overview",
+  technician: "#/technician/today",
+  support: "#/support/bookings",
   admin: "#/admin/dashboard",
 };
 
