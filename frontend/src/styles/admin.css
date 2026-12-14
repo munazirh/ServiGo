@@ -4140,6 +4140,16 @@
   color: var(--slate-700);
   cursor: pointer;
   flex-shrink: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.adm-search-clear-btn.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 @media (hover: hover) and (pointer: fine) and (min-width: 768px) {

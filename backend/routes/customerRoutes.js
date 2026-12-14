@@ -1,7 +1,7 @@
 const express = require("express");
 const { z } = require("zod");
 const customerController = require("../controllers/customerController");
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const auth = require("../middleware/auth");
 const { authLimiter, resetLimiter, asyncHandler, AppError } = require("../middleware/resilience");
 const { validate, indianPhoneSchema } = require("../middleware/validate");

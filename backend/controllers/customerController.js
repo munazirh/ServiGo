@@ -1,4 +1,4 @@
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const OtpToken = require("../models/OtpToken");
 const jwt = require("jsonwebtoken");
 const { AppError, asyncHandler } = require("../middleware/resilience");
@@ -28,7 +28,7 @@ const {
   validateStrongPassword,
 } = require("../services/otpService");
 const { sendSecurityNoticeEmail } = require("../services/mailer");
-const { forceLogoutUser } = require("../utils/notify");
+const { forceLogoutUser } = require("../services/notify");
 const { recordAudit } = require("../utils/audit");
 
 const GENERIC_REGISTER_CONFLICT_MSG =

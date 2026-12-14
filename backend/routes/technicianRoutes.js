@@ -1,12 +1,12 @@
 const express = require("express");
 const { z } = require("zod");
 const Booking = require("../models/Booking");
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const auth = require("../middleware/auth");
 const requireRole = require("../middleware/requireRole");
 const { AppError, asyncHandler } = require("../middleware/resilience");
 const { validate, objectIdSchema } = require("../middleware/validate");
-const { notifyUser, notifyRoles, safeEmit } = require("../utils/notify");
+const { notifyUser, notifyRoles, safeEmit } = require("../services/notify");
 const { recordAudit } = require("../utils/audit");
 
 const router = express.Router();

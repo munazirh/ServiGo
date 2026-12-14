@@ -59,7 +59,7 @@ const bookingSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ["upi", "card", "cash"],
+      enum: ["upi", "card", "netbanking", "wallet", "emi", "paylater", "cash"],
       default: "upi",
     },
     paymentStatus: {
@@ -78,9 +78,12 @@ const bookingSchema = new mongoose.Schema(
     },
     paymentVerificationMethod: {
       type: String,
-      enum: ["none", "cash_collected", "staff_verified"],
+      enum: ["none", "cash_collected", "staff_verified", "razorpay"],
       default: "none",
     },
+    razorpayOrderId: { type: String, trim: true, default: "" },
+    razorpayPaymentId: { type: String, trim: true, default: "" },
+    razorpayMethod: { type: String, trim: true, default: "" },
     paymentNote: {
       type: String,
       trim: true,

@@ -7,7 +7,7 @@ import {
   SplitInboxSkeleton,
   TableSkeleton,
 } from "../../components/loading";
-import { markNotificationRead } from "../../services/api";
+import { markNotificationRead } from "../../shared/services/api";
 import { PortalErrorBoundary } from "../../shared/components/PortalErrorBoundary";
 import { getStaffCapabilities } from "../../shared/config/capabilities";
 import { AdminShell } from "../../admin/components/AdminShell";

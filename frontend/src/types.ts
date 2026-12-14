@@ -1,5 +1,6 @@
 export type Role = "customer" | "technician" | "support" | "admin";
 export type RawRole = Role | "user";
+export type PaymentMethod = "upi" | "card" | "netbanking" | "wallet" | "emi" | "paylater" | "cash";
 
 export interface AuthUser {
   _id?: string;
@@ -86,12 +87,15 @@ export interface BookingItem {
   date: string;
   time?: string;
   price: number;
-  paymentMethod: "upi" | "card" | "cash";
+  paymentMethod: PaymentMethod;
   paymentStatus: "pending" | "paid" | "failed";
   paymentReference?: string;
   paymentVerifiedBy?: { _id?: string; name?: string; role?: string } | string | null;
   paymentVerifiedAt?: string | null;
-  paymentVerificationMethod?: "none" | "cash_collected" | "staff_verified";
+  paymentVerificationMethod?: "none" | "cash_collected" | "staff_verified" | "razorpay";
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  razorpayMethod?: string;
   paymentNote?: string;
   status: "pending" | "assigned" | "completed" | "cancelled";
   technicianAction?: "none" | "accepted" | "rejected";

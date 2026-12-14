@@ -17,7 +17,7 @@ const TEST_MONGO_URI = "mongodb://127.0.0.1:27017/servigo_test_final_verif";
 
 const { assertLocalMongoUri, connectDatabase, closeDatabase } = require("../config/db");
 const { createApp } = require("../app");
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const Service = require("../models/Service");
 const Booking = require("../models/Booking");
 const OtpToken = require("../models/OtpToken");
@@ -25,8 +25,8 @@ const LoginAttempt = require("../models/LoginAttempt");
 const AuditLog = require("../models/AuditLog");
 const { setMailerTestHook } = require("../services/mailer");
 const { scrubSentryEvent } = require("../config/sentry");
-const { run: runIndexScript, computeIndexDiff } = require("../scripts/create-indexes");
-const { runMigration: runKycMigration } = require("../scripts/migrate-kyc-to-private");
+const { run: runIndexScript, computeIndexDiff } = require("../scripts/ops/create-indexes");
+const { runMigration: runKycMigration } = require("../scripts/migrations/migrate-kyc-to-private");
 
 let app;
 let adminToken;

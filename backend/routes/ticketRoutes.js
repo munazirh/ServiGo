@@ -6,7 +6,7 @@ const requireRole = require("../middleware/requireRole");
 const { AppError, asyncHandler } = require("../middleware/resilience");
 const { validate, objectIdSchema, paginationQuerySchema } = require("../middleware/validate");
 const { recordAudit } = require("../utils/audit");
-const { notifyUser, notifyRoles } = require("../utils/notify");
+const { notifyUser, notifyRoles } = require("../services/notify");
 
 const router = express.Router();
 const staff = requireRole("admin", "support");

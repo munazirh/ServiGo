@@ -17,7 +17,7 @@ const TEST_MONGO_URI = "mongodb://127.0.0.1:27017/servigo_upload_test";
 const cloudinaryV2 = require("cloudinary").v2;
 const { assertLocalMongoUri, connectDatabase, closeDatabase } = require("../config/db");
 const { createApp } = require("../app");
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const Service = require("../models/Service");
 
 // Valid 1x1 PNG magic bytes header + minimal IHDR chunk (>= 12 bytes)

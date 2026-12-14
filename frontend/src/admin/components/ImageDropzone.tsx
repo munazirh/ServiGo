@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Icon } from "../../components/Icons";
-import { resolveMediaUrl, uploadServiceImage } from "../../services/api";
+import { resolveMediaUrl, uploadServiceImage } from "../../shared/services/api";
 
 interface ImageDropzoneProps {
   value: string;

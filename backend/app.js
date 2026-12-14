@@ -20,6 +20,7 @@ const { buildCorsOriginChecker } = require("./services/socketServer");
 const customerRoutes = require("./routes/customerRoutes");
 const serviceRoutes = require("./routes/serviceRoutes");
 const bookingRoutes = require("./routes/bookingRoutes");
+const paymentRoutes = require("./routes/paymentRoutes");
 const productRoutes = require("./routes/productRoutes");
 const authRoutes = require("./routes/authRoutes");
 const adminRoutes = require("./routes/adminRoutes");
@@ -69,7 +70,14 @@ function createApp(options = {}) {
     })
   );
   app.use(compression());
-  app.use(express.json({ limit: "1mb" }));
+  app.use(express.json({
+    limit: "1mb",
+    verify(req, _res, buffer) {
+      if (String(req.originalUrl || "").split("?")[0] === "/api/payments/razorpay/webhook") {
+        req.rawBody = Buffer.from(buffer);
+      }
+    },
+  }));
   app.use(express.urlencoded({ extended: false, limit: "1mb" }));
   app.use(hpp());
   app.use(sanitizeMongo);
@@ -143,6 +151,7 @@ function createApp(options = {}) {
   app.use("/api", customerRoutes);
   app.use("/api", serviceRoutes);
   app.use("/api", bookingRoutes);
+  app.use("/api", paymentRoutes);
   app.use("/api/products", productRoutes);
   app.use("/api/auth", authRoutes);
   app.use("/api/admin", adminAnalyticsRoutes);

@@ -16,10 +16,10 @@ process.env.RATE_LIMIT_API_MAX = "50000";
 
 const { createApp } = require("../app");
 const { closeDatabase, describeMongoTarget, assertLocalMongoUri } = require("../config/db");
-const { seedTestFixtures, getSeedPasswords } = require("../scripts/seed-test-fixtures");
-const Customer = require("../models/customer");
+const { seedTestFixtures, getSeedPasswords } = require("../scripts/dev/seed-test-fixtures");
+const Customer = require("../models/Customer");
 const Service = require("../models/Service");
-const Product = require("../models/product");
+const Product = require("../models/Product");
 const Booking = require("../models/Booking");
 const Ticket = require("../models/Ticket");
 const Notification = require("../models/Notification");

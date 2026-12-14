@@ -513,6 +513,7 @@ export function SearchField({
   controlSize = "md",
 }: SearchFieldProps) {
   const timerRef = useRef<number | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     return () => {
@@ -535,23 +536,31 @@ export function SearchField({
         <Icon name="search" size={15} />
       </span>
       <input
-        type="search"
+        ref={inputRef}
+        type="text"
+        inputMode="search"
+        autoComplete="off"
+        spellCheck={false}
         className="adm-inner-input"
         aria-label={ariaLabel}
         placeholder={placeholder}
         value={value}
         onChange={(e) => emitChange(e.target.value)}
       />
-      {value && (
-        <button
-          type="button"
-          className="adm-search-clear-btn"
-          aria-label="Clear search"
-          onClick={() => emitChange("")}
-        >
-          <Icon name="close" size={14} />
-        </button>
-      )}
+      <button
+        type="button"
+        className={`adm-search-clear-btn${value ? " is-visible" : ""}`}
+        aria-label="Clear search"
+        aria-hidden={!value}
+        tabIndex={value ? 0 : -1}
+        disabled={!value}
+        onClick={() => {
+          emitChange("");
+          inputRef.current?.focus();
+        }}
+      >
+        <Icon name="close" size={14} />
+      </button>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 const jwt = require("jsonwebtoken");
-const User = require("../models/customer");
+const User = require("../models/Customer");
 const { AppError, asyncHandler } = require("../middleware/resilience");
 const { sanitizeUser } = require("../utils/sanitize");
 const {

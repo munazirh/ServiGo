@@ -1,0 +1,131 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+
+  backend-tests:
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:8
+        ports: [27017:27017]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      MONGO_URI: mongodb://127.0.0.1:27017/servigo_test
+      JWT_SECRET: ci_only_jwt_secret_not_for_production_32chars
+      OTP_SECRET: ci_only_otp_secret_not_for_production_32chars
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  frontend-build-contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run check:contracts
+      - run: npm run build
+
+  playwright-smoke:
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:8
+        ports: [27017:27017]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      MONGO_URI: mongodb://127.0.0.1:27017/servigo_test
+      TEST_MONGO_URI: mongodb://127.0.0.1:27017/servigo_test
+      TEST_ADMIN_PASSWORD: ci_admin_password_123
+      TEST_SUPPORT_PASSWORD: ci_support_password_123
+      TEST_TECH_PASSWORD: ci_tech_password_123
+      TEST_CUSTOMER_PASSWORD: ci_customer_password_123
+      JWT_SECRET: ci_only_jwt_secret_not_for_production_32chars
+      OTP_SECRET: ci_only_otp_secret_not_for_production_32chars
+      EMAIL_PROVIDER: smtp
+      EMAIL_USER: ""
+      EMAIL_PASS: ""
+      CLOUDINARY_CLOUD_NAME: ""
+      CLOUDINARY_API_KEY: ""
+      CLOUDINARY_API_SECRET: ""
+      BASE_URL: http://127.0.0.1:3000
+      AUDIT_PROOF_DIR: /tmp/servigo-audit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run seed:fixtures --workspace=backend
+      - name: Start local apps
+        run: |
+          npm run dev > /tmp/servigo-dev.log 2>&1 &
+          echo $! > /tmp/servigo-dev.pid
+      - name: Wait for local apps
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5000/health >/dev/null && curl -fsS http://127.0.0.1:3000/ >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/servigo-dev.log
+          exit 1
+      - run: npm run test:ui --workspace=frontend -- --project=guest --grep @smoke
+      - if: always()
+        run: if [ -f /tmp/servigo-dev.pid ]; then kill "$(cat /tmp/servigo-dev.pid)" || true; fi
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2

@@ -406,7 +406,7 @@
   position: relative;
   order: -1;
   width: 100%;
-  height: 196px;
+  height: clamp(220px, 64vw, 280px);
   overflow: hidden;
   background: #e7ecea;
 }
@@ -421,7 +421,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 54% 34%;
+  object-position: 52% 30%;
   display: block;
 }
 

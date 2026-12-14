@@ -40,7 +40,7 @@ export const BookingItemSchema = z
     date: z.string().nullish().transform((v) => v || ""),
     time: z.string().nullish().transform((v) => v || ""),
     price: z.coerce.number().finite().nonnegative().catch(0),
-    paymentMethod: z.enum(["upi", "card", "cash"]).catch("cash"),
+    paymentMethod: z.enum(["upi", "card", "netbanking", "wallet", "emi", "paylater", "cash"]).catch("cash"),
     paymentStatus: z.enum(["pending", "paid", "failed"]).catch("pending"),
     paymentReference: z.string().nullish().transform((v) => v || ""),
     declineReason: z.string().nullish().transform((v) => v || ""),

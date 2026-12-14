@@ -8,6 +8,7 @@ import {
   updateBookingPaymentReference,
   updateBookingStatus,
 } from "../../shared/services/api";
+import { payBookingWithRazorpay } from "../../shared/services/razorpayCheckout";
 import { formatINR } from "../../shared/utils/media";
 import type { BookingItem } from "../../types";
 import { formatBookingStatus, statusToTone } from "../../utils/catalog";
@@ -17,9 +18,11 @@ function formatCustomerPaymentLabel(booking: BookingItem): string {
   if (booking.paymentStatus === "paid") {
     return COPY.customerPaymentStatus.paid;
   }
+  if (booking.paymentStatus === "failed") return "Payment failed · retry available";
   if (booking.paymentMethod === "cash") {
     return COPY.customerPaymentStatus.cash;
   }
+  if (booking.razorpayOrderId) return "Awaiting Razorpay payment";
   return COPY.customerPaymentStatus.confirming;
 }
 
@@ -64,6 +67,7 @@ export function CustomerBookings({
   const [upiRefDraft, setUpiRefDraft] = useState("");
   const [editingUpiBookingId, setEditingUpiBookingId] = useState<string | null>(null);
   const [savingUpiRef, setSavingUpiRef] = useState(false);
+  const [payingBookingId, setPayingBookingId] = useState<string | null>(null);
 
   const allBookings = useMemo(() => {
     if (extraPages.length === 0) return bookings;
@@ -92,7 +96,7 @@ export function CustomerBookings({
   const handleLoadMore = async () => {
     try {
       setLoadingMore(true);
-      const { fetchMyBookingsPaginated } = await import("../../services/api");
+      const { fetchMyBookingsPaginated } = await import("../../shared/services/api");
       const res = await fetchMyBookingsPaginated({ page: nextPage, limit: 20 });
       setExtraPages((prev) => [...prev, ...(res.data || [])]);
       setNextPage((p) => p + 1);
@@ -254,11 +258,36 @@ export function CustomerBookings({
               </div>
               {selectedBooking.paymentReference && (
                 <small className="cust-tnum">
-                  UPI Ref / UTR: {selectedBooking.paymentReference}
+                  {selectedBooking.paymentVerificationMethod === "razorpay" ? "Razorpay payment ID" : "UPI Ref / UTR"}: {selectedBooking.paymentReference}
                 </small>
               )}
+              {selectedBooking.paymentMethod !== "cash" &&
+                selectedBooking.paymentStatus !== "paid" &&
+                selectedBooking.status !== "cancelled" &&
+                (selectedBooking.razorpayOrderId || selectedBooking.paymentVerificationMethod === "razorpay") && (
+                  <button
+                    type="button"
+                    className="cust-btn cust-btn-primary"
+                    disabled={payingBookingId === selectedBooking._id}
+                    onClick={async () => {
+                      setPayingBookingId(selectedBooking._id);
+                      try {
+                        await payBookingWithRazorpay(selectedBooking);
+                        onNotify("Payment verified and booking updated.");
+                        await onRefresh();
+                      } catch (err) {
+                        onNotify(err instanceof Error ? err.message : "Could not complete payment.", true);
+                      } finally {
+                        setPayingBookingId(null);
+                      }
+                    }}
+                  >
+                    {payingBookingId === selectedBooking._id ? "Opening secure checkout..." : "Pay now with Razorpay"}
+                  </button>
+                )}
               {selectedBooking.paymentStatus !== "paid" &&
                 selectedBooking.paymentMethod === "upi" &&
+                !selectedBooking.razorpayOrderId &&
                 selectedBooking.status !== "cancelled" && (
                   <small>{COPY.helpers.upiAfterBooking}</small>
                 )}
@@ -269,6 +298,7 @@ export function CustomerBookings({
           </div>
 
           {selectedBooking.paymentMethod === "upi" &&
+            !selectedBooking.razorpayOrderId &&
             selectedBooking.paymentStatus !== "paid" &&
             selectedBooking.status !== "cancelled" && (
               <div className="cust-card">

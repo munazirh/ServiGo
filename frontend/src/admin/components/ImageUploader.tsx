@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../../components/Icons";
 import { LazyImage } from "../../components/loading";
-import { resolveMediaUrl } from "../../services/api";
+import { resolveMediaUrl } from "../../shared/services/api";
 import {
   AdminApiError,
   uploadAdminImageWithProgress,

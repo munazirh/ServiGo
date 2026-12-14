@@ -3,8 +3,8 @@ import { Icon } from "../../components/Icons";
 import { GearLoader } from "../../components/loading";
 import { PhoneInput } from "../../components/PhoneInput";
 import { BUSINESS_CONFIG } from "../../config/business";
-import { COPY } from "../../copy";
 import { createBooking } from "../../shared/services/api";
+import { payBookingWithRazorpay } from "../../shared/services/razorpayCheckout";
 import { formatINR } from "../../shared/utils/media";
 import type { AuthUser, BookingItem, SavedAddress, ServiceItem } from "../../types";
 import {
@@ -12,7 +12,6 @@ import {
   getCategoryPreset,
   TIME_SLOTS,
 } from "../../utils/catalog";
-import { UPI_REF_REGEX } from "../../utils/passwordPolicy";
 import {
   extract10Digits,
   getSavedAddresses,
@@ -141,7 +140,6 @@ export function CustomerBookingWizard({
   const [selectedDate, setSelectedDate] = useState(days[1]?.iso || days[0].iso);
   const [selectedTime, setSelectedTime] = useState("10:00");
   const [paymentMethod, setPaymentMethod] = useState<"upi" | "card" | "cash">("upi");
-  const [paymentReference, setPaymentReference] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [confirmedBooking, setConfirmedBooking] = useState<BookingItem | null>(null);
@@ -339,11 +337,6 @@ export function CustomerBookingWizard({
 
   const handleConfirmBooking = async () => {
     if (!activeService || submitting) return;
-    const cleanRef = paymentReference.trim();
-    if (paymentMethod === "upi" && cleanRef && !UPI_REF_REGEX.test(cleanRef)) {
-      setError("UPI transaction ID / UTR must be 8-30 letters or digits (no spaces).");
-      return;
-    }
     setError("");
     try {
       setSubmitting(true);
@@ -362,7 +355,6 @@ export function CustomerBookingWizard({
         date: selectedDate,
         time: selectedTime,
         paymentMethod,
-        paymentReference: paymentMethod === "upi" && cleanRef ? cleanRef : undefined,
         idempotencyKey: attemptKey,
         location: `${addressLine1.trim()}, ${subcity}, ${city.trim()}`,
         address: {
@@ -395,14 +387,22 @@ export function CustomerBookingWizard({
         saveAddressesList([nextAddr, ...savedAddrs].slice(0, 6));
       }
 
+      let completedBooking = created;
+      if (paymentMethod !== "cash") {
+        onBooked(created);
+        completedBooking = await payBookingWithRazorpay(created, (orderId) =>
+          onBooked({ ...created, razorpayOrderId: orderId })
+        );
+      }
+
       try {
         localStorage.removeItem(draftKey);
       } catch {
         // ignore
       }
-      setConfirmedBooking(created);
-      onBooked(created);
-      onNotify?.("Booking confirmed!");
+      setConfirmedBooking(completedBooking);
+      onBooked(completedBooking);
+      onNotify?.(paymentMethod === "cash" ? "Booking confirmed. Pay on visit." : "Payment verified and booking confirmed!");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not place booking. Please try again."
@@ -486,7 +486,7 @@ export function CustomerBookingWizard({
                 {confirmedBooking.paymentMethod.toUpperCase()} ·{" "}
                 {confirmedBooking.paymentStatus === "paid"
                   ? "Paid"
-                  : confirmedBooking.paymentMethod === "cash"
+                    : confirmedBooking.paymentMethod === "cash"
                     ? "Pay on visit"
                     : "Payment being confirmed"})
               </p>
@@ -812,8 +812,7 @@ export function CustomerBookingWizard({
                     <div className="cust-chip-row">
                       {(
                         [
-                          ["upi", "UPI Instant Pay"],
-                          ["card", "Card"],
+                          ["upi", "Razorpay · UPI or Card"],
                           ["cash", "Cash on Visit"],
                         ] as const
                       ).map(([mode, label]) => (
@@ -833,28 +832,9 @@ export function CustomerBookingWizard({
 
                   {paymentMethod === "upi" && (
                     <div className="cust-card">
-                      <b>UPI Quick Pay</b>
-                      <p>
-                        UPI ID: <strong className="cust-tnum">{BUSINESS_CONFIG.upiId}</strong> · Amount:{" "}
-                        <strong className="cust-tnum">
-                          {formatINR(activeService?.price || 0)}
-                        </strong>
-                      </p>
-                      <div className="cust-field">
-                        <label htmlFor="bw-upi-ref">UPI transaction ID / UTR (optional)</label>
-                        <input
-                          id="bw-upi-ref"
-                          type="text"
-                          className="cust-input cust-tnum"
-                          maxLength={30}
-                          placeholder={COPY.placeholders.upiReference}
-                          value={paymentReference}
-                          onChange={(e) =>
-                            setPaymentReference(e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 30))
-                          }
-                        />
-                        <small>{COPY.helpers.upiReference}</small>
-                      </div>
+                      <b>Pay securely with Razorpay</b>
+                      <p>Choose UPI, card, or another payment method enabled for your Razorpay account. ServiGo confirms it after backend verification.</p>
+                      <p>Amount: <strong className="cust-tnum">{formatINR(activeService?.price || 0)}</strong></p>
                     </div>
                   )}
                 </div>

@@ -31,7 +31,7 @@ const HOME_FAQS = [
     : []),
   {
     q: "Can I pay after inspection via UPI or Cash?",
-    a: "Yes. You can pay via UPI or Card (confirmed by our team) or pay cash on visit after completion.",
+    a: "Yes. Pay securely with UPI, cards, or other Razorpay methods enabled for your account, or pay cash on visit. Razorpay payments are verified automatically.",
   },
 ];
 

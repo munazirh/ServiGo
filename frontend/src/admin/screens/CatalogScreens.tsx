@@ -9,7 +9,7 @@ import {
   toggleAdminService,
   updateAdminService,
   updateProduct,
-} from "../../services/api";
+} from "../../shared/services/api";
 import type { ProductItem, ServiceItem } from "../../types";
 import { CATEGORY_PRESETS, getCategoryPreset } from "../../utils/catalog";
 import { AdminPageHeader } from "../components/AdminShell";

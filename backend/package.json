@@ -1,14 +1,20 @@
 {
   "name": "backend",
   "version": "1.0.0",
+  "engines": {
+    "node": ">=26 <27",
+    "npm": ">=11"
+  },
   "description": "",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
     "test": "vitest run --no-file-parallelism",
     "test:watch": "vitest",
-    "test:load": "node scripts/load-smoke.js",
-    "indexes": "node scripts/create-indexes.js"
+    "test:load": "node scripts/load/exhaustive-load.js",
+    "indexes": "node scripts/ops/create-indexes.js",
+    "seed:fixtures": "node scripts/dev/seed-test-fixtures.js",
+    "lint": "node ../frontend/node_modules/eslint/bin/eslint.js --config eslint.config.mjs ."
   },
   "keywords": [],
   "author": "",

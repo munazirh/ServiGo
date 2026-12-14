@@ -3,7 +3,7 @@ const express = require("express");
 const jwt = require("jsonwebtoken");
 const { z } = require("zod");
 const authController = require("../controllers/authController");
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const OtpToken = require("../models/OtpToken");
 const {
   authLimiter,

@@ -1,5 +1,5 @@
 const jwt = require("jsonwebtoken");
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 
 function isJwtRevokedByPasswordChange(verified, user) {
   if (!user) return true;

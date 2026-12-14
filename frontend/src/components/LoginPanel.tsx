@@ -9,7 +9,7 @@ import {
   requestEmailOtp,
   resetCustomerPassword,
   verifyEmailOtp,
-} from "../services/api";
+} from "../shared/services/api";
 import type { AuthUser, SessionState } from "../types";
 import {
   getRememberedIdentifier,

@@ -1,7 +1,7 @@
 const express = require("express");
 const { z } = require("zod");
 const Booking = require("../models/Booking");
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const Service = require("../models/Service");
 const Ticket = require("../models/Ticket");
 const AuditLog = require("../models/AuditLog");

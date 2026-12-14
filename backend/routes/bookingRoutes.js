@@ -11,7 +11,7 @@ const {
   sendBookingConfirmation,
   notifyUser,
   notifyRoles,
-} = require("../utils/notify");
+} = require("../services/notify");
 const { isValidBookingTransition, getTransitionError } = require("../utils/bookingTransitions");
 const { recordAudit } = require("../utils/audit");
 
@@ -40,7 +40,7 @@ const createBookingSchema = z.object({
     .optional(),
   date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD"),
   time: z.string().trim().min(2).max(20),
-  paymentMethod: z.enum(["upi", "card", "cash"]).default("upi"),
+  paymentMethod: z.enum(["upi", "card", "netbanking", "wallet", "emi", "paylater", "cash"]).default("upi"),
   paymentReference: z
     .union([paymentReferenceSchema, z.literal("")])
     .optional()
