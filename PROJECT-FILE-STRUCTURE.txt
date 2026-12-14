@@ -16,9 +16,9 @@ ServiGo-main/
 ├── .gitignore                        Git ignore rules (.env*, .auth/, build/, node_modules/, uploads/, test-results/)
 ├── README.md                         Main project documentation and quickstart guide
 ├── DESIGN.md                         Visual design system tokens, typography roles & spacing rules
-├── design_1.md                       Portal & multi-role design reference specification
+├── docs/design/frontend-spec.md     Portal & multi-role design reference specification
 ├── backend-changes.md                Additive/security changelog for backend refinements
-├── backend-needs.md                  Future optional backend endpoints/features
+├── docs/roadmap/backend-needs.md    Future optional backend endpoints/features
 ├── frontend-migration.md             Frontend API migration notes for admin & portals
 ├── docs/qa/test-inventory.md         Exhaustive endpoint, form field & RBAC test checklist
 ├── CHANGELOG-TESTING.md              Summary of QA fixes, GearLoader redesign & Hero mobile polish

@@ -1,4 +1,4 @@
-# ServiGo Frontend — Complete Design, Role & UI Specification (`design_1.md`)
+# ServiGo Frontend — Complete Design, Role & UI Specification (`docs/design/frontend-spec.md`)
 
 A comprehensive, pixel-accurate UI/UX and layout blueprint covering **every user role** (**Guest**, **Customer**, **Technician**, **Support**, **Admin**), **Customer 360**, **Email OTP Auth**, **Design Tokens**, **Control Widths/Heights**, **Responsive Breakpoints**, **Complete Placeholder Catalog**, and **Live UI Snapshots**.
 
@@ -152,7 +152,7 @@ flowchart LR
   - Public registration allows **Customers only** (`role: "customer"`). Technicians are created strictly by Admin after KYC verification.
   - Registration triggers `signup_verify` 6-digit Email OTP (`10m` expiry, `60s` resend cooldown); unverified login returns `403 EMAIL_NOT_VERIFIED` and opens step 2 OTP verification directly. Forgot password runs the 3-step email OTP flow (`otp/request` -> `otp/verify` -> `reset-password`).
 
-![Guest Sign-In Modal](docs/screenshots/guest-login-modal.png)
+![Guest Sign-In Modal](../screenshots/guest-login-modal.png)
 
 ---
 
@@ -179,7 +179,7 @@ flowchart LR
 
 | Customer Desktop Home | Customer Mobile Home | 4-Step Booking Wizard | Translucent Gear Loader |
 | :---: | :---: | :---: | :---: |
-| ![Customer Home Desktop](docs/screenshots/customer-home-desktop.png) | ![Customer Home Mobile](docs/screenshots/customer-home-mobile.png) | ![Customer Booking Wizard](docs/screenshots/customer-booking-wizard.png) | ![Gear Loader Mobile](docs/screenshots/gear-loader-mobile.png) |
+| ![Customer Home Desktop](../screenshots/customer-home-desktop.png) | ![Customer Home Mobile](../screenshots/customer-home-mobile.png) | ![Customer Booking Wizard](../screenshots/customer-booking-wizard.png) | ![Gear Loader Mobile](../screenshots/gear-loader-mobile.png) |
 
 ---
 
@@ -194,7 +194,7 @@ flowchart LR
   - **Jobs & Schedule**: Sub-tabs (`Active`, `History`, `Skills & Days` weekly boolean availability checklist).
   - **Earnings & Profile**: Completed job payout history and read-only verification details.
 
-![Technician Portal](docs/screenshots/technician-portal.png)
+![Technician Portal](../screenshots/technician-portal.png)
 
 ---
 
@@ -209,7 +209,7 @@ flowchart LR
     - **Ticket Inbox**: View all customer tickets, update status (`open | in_progress | resolved | closed`), write resolution notes, assign staff.
     - **Technicians Directory (Read-Only Staff Scope)**: Shows approval status, masked ID (`ID ending XXXX`), and `Private doc on file (Admin preview)` (raw KYC document URLs are restricted to Admin signed links).
 
-![Support Desk Portal](docs/screenshots/support-portal.png)
+![Support Desk Portal](../screenshots/support-portal.png)
 
 ---
 
@@ -237,19 +237,19 @@ flowchart LR
    - **5-Card KPI Grid**: `1 col` mobile -> `2 cols` (`>= 640px`) -> `5 cols` (`>= 1180px`): Bookings (sparkline), Completion rate (radial gauge), Avg order value, New customers, Active technicians.
    - **Operations Row**: Unassigned upcoming bookings with instant technician select, Technician Workload bars, Demand Heatmap (day × IST hour), Recent Activity feed & Open Urgent Tickets.
 
-![Admin Dashboard](docs/screenshots/admin-dashboard.png)
+![Admin Dashboard](../screenshots/admin-dashboard.png)
 
 2. **Bookings (`BookingsScreen.tsx`) & Phone Booking (`PhoneBookingScreen.tsx`)**:
    - **Views**: `Table` (`20/page` paginated, sticky uppercase `Manrope` headers, bulk select + ConfirmDialog), `Board` (4-column Kanban at `>= 1220px`, 2-column at `>= 768px`, drag/move with ConfirmDialog on cancel), `Calendar` (chronological date groups).
    - **Booking Detail Drawer**: Timeline (`AuditLog`), customer copy/call controls, payment verification controls (`Verify paid` / `Reset pending` calling `PATCH /api/admin/bookings/:id/payment`, showing `"verified"` vs `"marked paid - unverified"`), searchable technician `Combobox`, internal notes, and formula-safe CSV export.
    - **Phone Booking (`PhoneBookingScreen.tsx`)**: Desktop `>= 1024px` split `minmax(0, 1fr)` left caller search/pills + `minmax(0, 1.2fr)` right booking form; stacked `< 1024px`.
 
-![Admin Bookings](docs/screenshots/admin-bookings.png)
+![Admin Bookings](../screenshots/admin-bookings.png)
 
 3. **Catalog — Services & Products (`CatalogScreens.tsx`)**:
    - Unified grid (`repeat(auto-fill, minmax(260px, 1fr))`) / table toggle, category filter chips, inline `84px` quick-price edit, `52px × 44px` active switch, Products low-stock (`<= 5`) badge & stock stepper, Add/Edit right Drawer with shared `ImageDropzone` (`Cloudinary` `/admin/uploads/image`). Delete Service / Product uses ConfirmDialog + soft delete.
 
-![Admin Services](docs/screenshots/admin-services.png)
+![Admin Services](../screenshots/admin-services.png)
 
 4. **Technicians (`TechniciansScreen.tsx`)**:
    - Status filter tabs (`All | Approved | Pending | Suspended`), Grid/Table toggle, Profile Drawer displaying masked Aadhaar (`XXXX-XXXX-1234`), `120s` short-lived signed URL buttons (`View ID`, `Skill Certificate` via `GET /api/admin/providers/:id/document-url`), and Approve / Pause / Reactivate actions with ConfirmDialog.
@@ -265,19 +265,19 @@ flowchart LR
      - Sticky Footer: **`Create phone booking`** (jumps to `PhoneBookingScreen` prefilled with customer phone/email) + **`Block user` / `Unblock user`** (`ConfirmDialog`).
    - **Staff Tab**: Support agents list + Add Support Agent Drawer.
 
-![Admin Customer 360 Drawer](docs/screenshots/admin-customer-360.png)
+![Admin Customer 360 Drawer](../screenshots/admin-customer-360.png)
 
 6. **Tickets Split-Inbox (`TicketsScreen.tsx`)**:
    - **Desktop `>= 1024px` (`.adm-inbox-shell`)**: `360px` left ticket list (`SearchField`, 2-column `compact` Status + Priority `SelectInput`s, unread emerald dot, priority pills, `.tnum` SLA badge) + `1fr` right detail pane (`#ID` meta, Customer card with `Copy` phone & `Open Customer 360 ->` link, Latest booking context link, 4-button Status Stepper `grid-template-columns: repeat(4, 1fr)`, Quick-reply templates, and Resolution note composer).
    - **Mobile `< 1024px`**: Toggles between full-width list and full-screen detail view with Back button.
 
-![Admin Tickets Split Inbox](docs/screenshots/admin-tickets.png)
+![Admin Tickets Split Inbox](../screenshots/admin-tickets.png)
 
 7. **Reports (`ReportsScreen.tsx`) & Account (`AccountScreen.tsx`)**:
    - **Reports**: 4 deep-dive tabs (`Revenue | Bookings | Quality | Technicians`) with global date comparison, Recharts visualizations, **"View as table"** toggle per chart, and formula-neutralized CSV export.
    - **Account**: Profile details, notification toggles, helpline summary, Sign Out ConfirmDialog.
 
-![Admin Reports](docs/screenshots/admin-reports.png)
+![Admin Reports](../screenshots/admin-reports.png)
 
 ---
 

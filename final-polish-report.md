@@ -62,7 +62,7 @@ All `verifiedClaims` flags are intentionally `false` until confirmed by the owne
 
 ## 4. Remaining Backend Future Enhancements
 
-Recorded in `backend-needs.md` (8 previously identified items are now marked **Implemented**):
+Recorded in `docs/roadmap/backend-needs.md` (8 previously identified items are now marked **Implemented**):
 - `GET/PUT /api/admin/settings`
 - `PATCH/DELETE /api/admin/staff/support/:id`
 - Live in-visit tracking states (`on_the_way`, `in_progress`)
