@@ -406,16 +406,22 @@
   position: relative;
   order: -1;
   width: 100%;
-  height: 270px;
+  height: 196px;
   overflow: hidden;
   background: #e7ecea;
+}
+
+.cust-hero-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .cust-hero-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 14%;
+  object-position: 54% 34%;
   display: block;
 }
 
@@ -424,8 +430,8 @@
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(241, 244, 243, 0) 76%,
-    rgba(241, 244, 243, 0.55) 90%,
+    rgba(241, 244, 243, 0) 68%,
+    rgba(241, 244, 243, 0.65) 88%,
     #f1f4f3 100%
   );
   pointer-events: none;
@@ -434,7 +440,7 @@
 .cust-hero-copy {
   position: relative;
   z-index: 2;
-  padding: 8px 20px 22px;
+  padding: 6px 18px 20px;
 }
 
 .cust-hero-kicker {
@@ -450,12 +456,13 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   width: fit-content;
+  max-width: 100%;
 }
 
 .cust-hero h1 {
-  margin: 12px 0 8px;
+  margin: 10px 0 6px;
   font-family: var(--font-display);
-  font-size: clamp(28px, 4.2vw, 48px);
+  font-size: clamp(24px, 6.6vw, 48px);
   line-height: 1.06;
   letter-spacing: -0.025em;
   color: var(--ink);
@@ -466,7 +473,7 @@
 
 .cust-hero-greet {
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0;
   color: var(--brand);
@@ -475,7 +482,7 @@
 .cust-hero-sub {
   margin: 0;
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.48;
   color: #54635f;
   max-width: 440px;
 }
@@ -484,7 +491,21 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 18px;
+  margin-top: 14px;
+}
+
+@media (max-width: 479px) {
+  .cust-hero-actions .cust-btn {
+    flex: 1 1 auto;
+    min-height: 46px;
+    justify-content: center;
+  }
+}
+
+@media (min-width: 480px) and (max-width: 767px) {
+  .cust-hero-media {
+    height: 230px;
+  }
 }
 
 .cust-hero-cta {

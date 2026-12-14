@@ -324,13 +324,34 @@ export function CustomerHome({
         </div>
 
         <div className="cust-hero-media">
-          <img
-            src="/assets/servigo-technician.png"
-            alt="ServiGo verified appliance repair technician"
-            className="cust-hero-img"
-            loading="eager"
-            decoding="sync"
-          />
+          <picture className="cust-hero-picture">
+            <source
+              media="(max-width: 767px)"
+              type="image/webp"
+              srcSet="/assets/servigo-technician-mobile-480.webp 480w, /assets/servigo-technician-mobile-720.webp 720w"
+              sizes="100vw"
+            />
+            <source
+              media="(max-width: 767px)"
+              type="image/jpeg"
+              srcSet="/assets/servigo-technician-mobile-720.jpg"
+            />
+            <source
+              media="(min-width: 768px)"
+              type="image/webp"
+              srcSet="/assets/servigo-technician-desktop-960.webp"
+            />
+            <img
+              src="/assets/servigo-technician-desktop-960.jpg"
+              alt="ServiGo verified appliance repair technician"
+              className="cust-hero-img"
+              width={960}
+              height={1280}
+              loading="eager"
+              decoding="sync"
+              fetchPriority="high"
+            />
+          </picture>
           <div className="cust-hero-shade" aria-hidden="true" />
         </div>
       </section>

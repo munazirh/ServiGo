@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { Icon, InlineSpinner } from "../../components/Icons";
+import { Icon } from "../../components/Icons";
+import { GearLoader } from "../../components/loading";
 import { PhoneInput } from "../../components/PhoneInput";
 import { BUSINESS_CONFIG } from "../../config/business";
 import { COPY } from "../../copy";
@@ -892,7 +893,7 @@ export function CustomerBookingWizard({
               >
                 {submitting ? (
                   <>
-                    <InlineSpinner /> Confirming...
+                    <GearLoader size="sm" inline tone="dark" /> Confirming...
                   </>
                 ) : (
                   `Confirm Booking (${formatINR(activeService?.price || 0)})`
