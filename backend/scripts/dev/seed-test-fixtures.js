@@ -15,7 +15,7 @@ const {
 } = require("../../config/db");
 const Customer = require("../../models/Customer");
 const Service = require("../../models/Service");
-const Product = require("../../models/product");
+const Product = require("../../models/Product");
 const Booking = require("../../models/Booking");
 const Ticket = require("../../models/Ticket");
 const Notification = require("../../models/Notification");

@@ -9,7 +9,7 @@ const { z } = require("zod");
 const Customer = require("../models/Customer");
 const Booking = require("../models/Booking");
 const Service = require("../models/Service");
-const Product = require("../models/product");
+const Product = require("../models/Product");
 const Ticket = require("../models/Ticket");
 const AuditLog = require("../models/AuditLog");
 

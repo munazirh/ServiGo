@@ -8,7 +8,7 @@ const {
   uploadBufferToCloudinary,
 } = require("../../services/cloudinaryService");
 const Service = require("../../models/Service");
-const Product = require("../../models/product");
+const Product = require("../../models/Product");
 
 async function run() {
   const apply = process.argv.includes("--apply");

@@ -17,7 +17,7 @@ const { createApp } = require("../app");
 const Customer = require("../models/Customer");
 const Service = require("../models/Service");
 const Booking = require("../models/Booking");
-const Product = require("../models/product");
+const Product = require("../models/Product");
 const Ticket = require("../models/Ticket");
 const AuditLog = require("../models/AuditLog");
 

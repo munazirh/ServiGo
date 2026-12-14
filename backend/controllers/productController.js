@@ -1,4 +1,4 @@
-const Product = require("../models/product");
+const Product = require("../models/Product");
 const { AppError, asyncHandler } = require("../middleware/resilience");
 const { recordAudit } = require("../utils/audit");
 const { deleteFromCloudinaryBestEffort } = require("../services/cloudinaryService");
