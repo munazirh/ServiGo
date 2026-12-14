@@ -1132,6 +1132,15 @@
   display: block;
 }
 
+.cust-brand-logo-frame img[src$=".jpg"] {
+  transform: scale(1.8);
+  transform-origin: center;
+}
+
+.cust-brand-logo-frame img[src*="voltas.jpg"] {
+  transform: scale(2.05);
+}
+
 .cust-brand-logo-card span {
   font-size: 13px;
   font-weight: 600;
@@ -1190,6 +1199,11 @@
   border-radius: 6px;
   object-fit: contain;
   background: transparent;
+}
+
+.cust-brand-card img[src$=".jpg"] {
+  transform: scale(1.45);
+  transform-origin: center;
 }
 
 .cust-brand-card b {
