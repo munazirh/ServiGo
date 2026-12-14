@@ -1,19 +1,19 @@
 require("dotenv").config();
 const mongoose = require("mongoose");
-const { assertLocalMongoUri, describeMongoTarget } = require("../config/db");
+const { assertLocalMongoUri, describeMongoTarget } = require("../../config/db");
 const { analyzePhoneDuplicates } = require("./check-phone-duplicates");
 
 // Register all models so schema indexes are loaded
-const Customer = require("../models/customer");
-const Booking = require("../models/Booking");
-const Service = require("../models/Service");
-const Product = require("../models/product");
-const Ticket = require("../models/Ticket");
-const Notification = require("../models/Notification");
-const AuditLog = require("../models/AuditLog");
-const OtpToken = require("../models/OtpToken");
-const LoginAttempt = require("../models/LoginAttempt");
-const IdempotencyRecord = require("../models/IdempotencyRecord");
+const Customer = require("../../models/customer");
+const Booking = require("../../models/Booking");
+const Service = require("../../models/Service");
+const Product = require("../../models/product");
+const Ticket = require("../../models/Ticket");
+const Notification = require("../../models/Notification");
+const AuditLog = require("../../models/AuditLog");
+const OtpToken = require("../../models/OtpToken");
+const LoginAttempt = require("../../models/LoginAttempt");
+const IdempotencyRecord = require("../../models/IdempotencyRecord");
 
 const MODELS = [
   { name: "Customer", model: Customer },

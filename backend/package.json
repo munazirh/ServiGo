@@ -8,7 +8,7 @@
     "test": "vitest run --no-file-parallelism",
     "test:watch": "vitest",
     "test:load": "node scripts/load-smoke.js",
-    "indexes": "node scripts/create-indexes.js"
+    "indexes": "node scripts/ops/create-indexes.js"
   },
   "keywords": [],
   "author": "",

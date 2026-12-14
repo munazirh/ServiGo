@@ -25,7 +25,7 @@ const LoginAttempt = require("../models/LoginAttempt");
 const AuditLog = require("../models/AuditLog");
 const { setMailerTestHook } = require("../services/mailer");
 const { scrubSentryEvent } = require("../config/sentry");
-const { run: runIndexScript, computeIndexDiff } = require("../scripts/create-indexes");
+const { run: runIndexScript, computeIndexDiff } = require("../scripts/ops/create-indexes");
 const { runMigration: runKycMigration } = require("../scripts/migrate-kyc-to-private");
 
 let app;

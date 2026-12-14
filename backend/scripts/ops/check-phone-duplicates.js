@@ -1,8 +1,8 @@
 require("dotenv").config();
 const mongoose = require("mongoose");
-const { assertLocalMongoUri, describeMongoTarget } = require("../config/db");
-const Customer = require("../models/customer");
-const { normalizePhone } = require("../utils/sanitize");
+const { assertLocalMongoUri, describeMongoTarget } = require("../../config/db");
+const Customer = require("../../models/customer");
+const { normalizePhone } = require("../../utils/sanitize");
 
 /**
  * Shared read-only phone format & canonical duplicate analyzer.

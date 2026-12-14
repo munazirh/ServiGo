@@ -123,8 +123,8 @@ backend/
 │   ├── notify.js                        # Non-fatal DB-first Notification creator + Socket.IO emitter + SMS/Email alerts
 │   └── sanitize.js                      # sanitizeUser, sanitizeProviderForList, maskAadhaar, csvCell, normalizePhone, IST helpers
 ├── scripts/
-│   ├── create-indexes.js                # Duplicate pre-check + schema index creation across all 10 models (--dry-run supported)
-│   ├── check-phone-duplicates.js        # Read-only dry-run detector for mixed phone formats / +91 collisions
+│   ├── ops/create-indexes.js                # Duplicate pre-check + schema index creation across all 10 models (--dry-run supported)
+│   ├── ops/check-phone-duplicates.js        # Read-only dry-run detector for mixed phone formats / +91 collisions
 │   ├── mask-aadhaar-local.js            # Local script (--apply optional) to mask legacy unmasked Aadhaar values to XXXX-XXXX-1234
 │   ├── load-smoke.js                    # Autocannon concurrency benchmark against local servigo_load_test DB
 │   └── migrate-images-to-cloudinary.js  # Uploads legacy local /uploads media to Cloudinary (--apply optional)
@@ -392,8 +392,8 @@ Phone-based password reset has been retired (`POST /api/customer/reset-password`
 
 ### Maintenance & Benchmark Scripts (`backend/scripts/`)
 Every script checks `assertLocalMongoUri()` and refuses online URIs unless `--i-approve-online` is explicitly passed:
-- `npm run indexes` (`scripts/create-indexes.js`): Supports `--dry-run` and syncs schema indexes across all 10 models (`Customer`, `Service`, `Booking`, `Product`, `Ticket`, `Notification`, `AuditLog`, `OtpToken`, `IdempotencyRecord`, `LoginAttempt`).
-- `scripts/check-phone-duplicates.js`: Read-only dry-run audit for mixed phone formats and `+91` collisions.
+- `npm run indexes` (`scripts/ops/create-indexes.js`): Supports `--dry-run` and syncs schema indexes across all 10 models (`Customer`, `Service`, `Booking`, `Product`, `Ticket`, `Notification`, `AuditLog`, `OtpToken`, `IdempotencyRecord`, `LoginAttempt`).
+- `scripts/ops/check-phone-duplicates.js`: Read-only dry-run audit for mixed phone formats and `+91` collisions.
 - `scripts/mask-aadhaar-local.js`: Dry-run by default (`--apply` to update) masking legacy Aadhaar strings to `XXXX-XXXX-1234`.
 - `scripts/migrate-images-to-cloudinary.js`: Dry-run by default (`--apply` to upload legacy local `/uploads` images).
 - `npm run test:load` (`scripts/load-smoke.js`): Seeds local `servigo_load_test` and runs `autocannon` benchmarks against `/api/admin/dashboard` and `/api/admin/bookings`.
