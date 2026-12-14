@@ -77,7 +77,7 @@ test.describe("Role responsive overflow & console audit", () => {
       });
 
       await page.setViewportSize(vp);
-      await page.goto("/", { waitUntil: "networkidle" });
+      await page.goto("/", { waitUntil: "domcontentloaded" });
 
       if (role === "guest") {
         const closeLogin = page

@@ -10,7 +10,7 @@ test.describe("Chaos & API Resilience Tests", () => {
     let failCount = 0;
     await page.route("**/api/customer/me", async (route) => {
       failCount += 1;
-      if (failCount <= 1) {
+      if (failCount <= 2) {
         await route.fulfill({
           status: 503,
           contentType: "application/json",

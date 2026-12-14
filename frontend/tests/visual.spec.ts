@@ -34,7 +34,7 @@ test.describe("Role visual regression snapshots", () => {
       await page.waitForTimeout(150);
 
       const mask =
-        role === "admin"
+        role === "admin" || role === "support"
           ? [
               page.locator(".adm-user-meta b"),
               page.locator(".adm-queue-info small"),
@@ -42,13 +42,16 @@ test.describe("Role visual regression snapshots", () => {
               page.locator(".adm-tech-name-wrap span:last-child"),
               page.locator(".adm-popover-head"),
             ]
-          : role === "customer" || role === "guest"
+          : role === "technician"
             ? [
+                page.locator(".tech-brand-copy b"),
+                page.locator(".tech-hero-card h1"),
+              ]
+            : [
                 page.locator(".cust-hero h1"),
                 page.locator(".cust-notif-badge"),
                 page.locator(".cust-search-bar input"),
-              ]
-            : [page.locator(".search-wrap input")];
+              ];
 
       await expect(page).toHaveScreenshot(`${role}-landing-${vp.width}.png`, {
         animations: "disabled",
