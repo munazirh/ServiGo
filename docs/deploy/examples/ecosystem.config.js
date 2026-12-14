@@ -1,8 +1,11 @@
+const path = require("node:path");
+
 module.exports = {
   apps: [
     {
       name: "servigo-backend",
-      script: "./index.js",
+      cwd: path.resolve(__dirname, "../../../backend"),
+      script: "index.js",
       instances: 1, // Set "max" behind external Redis/rate-limit store in multi-core cluster
       exec_mode: "fork",
       env: {

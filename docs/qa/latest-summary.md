@@ -13,4 +13,4 @@ Captured 2026-12-14 for branch `refactor/structure`. This summary contains aggre
 
 The admin search caret regression test was added to the authenticated admin UI suite, but could not run here because the local admin role setup did not reach the admin workspace.
 
-See [refactor baseline](../../refactor-baseline.md) for initial details and constraints.
+See [refactor baseline](../roadmap/refactor-baseline.md) for initial details and constraints.

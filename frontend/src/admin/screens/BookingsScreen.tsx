@@ -482,7 +482,7 @@ export function BookingsScreen({
           return (
             <div className="adm-cell-main tnum">
               <b>{formatINRFull(b.price || 0)}</b>
-              <small>{b.paymentMethod.toUpperCase()}</small>
+              <small>{b.razorpayOrderId ? `Razorpay · ${(b.razorpayMethod || b.paymentMethod).toUpperCase()}` : b.paymentMethod.toUpperCase()}</small>
             </div>
           );
         },
@@ -1153,7 +1153,7 @@ export function BookingsScreen({
                     </div>
                     {drawerBooking.paymentReference && (
                       <div className="adm-kv-row">
-                        <span>UPI Ref / UTR</span>
+                        <span>{drawerBooking.paymentVerificationMethod === "razorpay" ? "Razorpay payment ID" : "UPI Ref / UTR"}</span>
                         <div className="adm-copy-row">
                           <span className="tnum">{drawerBooking.paymentReference}</span>
                           <button
@@ -1161,12 +1161,18 @@ export function BookingsScreen({
                             className="adm-mini-btn"
                             onClick={async () => {
                               await copyTextToClipboard(drawerBooking.paymentReference || "");
-                              onNotify("UPI reference copied.");
+                              onNotify("Payment reference copied.");
                             }}
                           >
                             Copy
                           </button>
                         </div>
+                      </div>
+                    )}
+                    {drawerBooking.razorpayOrderId && (
+                      <div className="adm-kv-row">
+                        <span>Payment gateway</span>
+                        <span>Razorpay {drawerBooking.razorpayMethod ? `· ${drawerBooking.razorpayMethod.toUpperCase()}` : "· awaiting payment"}</span>
                       </div>
                     )}
                     {drawerBooking.declineReason && (

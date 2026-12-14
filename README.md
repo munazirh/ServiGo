@@ -56,106 +56,46 @@ Playwright visual fixtures remain under `frontend/tests/*-snapshots/` and are ch
 
 ---
 
-## 📂 Repository Structure
+## Repository Structure
 
-```text
-ServiGo-main/
-├── backend/
-│   ├── config/          # Zod env validation, MongoDB pooling & lifecycle, Pino logger
-│   ├── controllers/     # Auth, customer login/register/reset, product controllers
-│   ├── middleware/      # JWT + live DB check, requireRole RBAC, resilience & Zod validator
-│   ├── models/          # Customer, Service, Booking, Product, Ticket, Notification, AuditLog
-│   ├── routes/          # Domain REST routers + /api/admin & /api/admin/reports analytics
-│   ├── services/        # Socket.IO server, Cloudinary service, IST dashboard aggregations
-│   ├── utils/           # DB-first notify engine, state transitions, login lockout, audit log
-│   ├── scripts/         # Local-guarded index sync, load smoke test, Cloudinary migration
-│   ├── tests/           # Vitest integration suites (RBAC, uploads, Socket.IO targeting)
-│   └── (architecture: docs/architecture/backend.md)
-├── frontend/
-│   ├── src/
-│   │   ├── admin/       # Redesigned Admin workspace (screens, components, hooks, query client)
-│   │   ├── portals/     # Lazy-loaded role shells (customer, technician, support, admin)
-│   │   ├── shared/      # SocketProvider, useHashRoute, shared API client, error boundaries
-│   │   ├── components/  # GearLoader, Skeletons, LazyImage, shared UI primitives, LoginPanel
-│   │   └── styles/      # tokens.css, ui.css, customer.css, admin.css (code-split)
-│   ├── tests/           # Playwright auth setup, overflow audit & visual snapshots
-│   └── DESIGN_ARCHITECTURE.md
-├── docs/
-│   ├── screenshots/     # README showcase snapshots
-│   ├── admin-api.md     # Admin endpoint contracts & query parameters
-│   └── cloudinary-setup.md
-├── DESIGN.md
-└── README.md
-```
+See the current [repository map](docs/architecture/repository-map.md) and the [backend](docs/architecture/backend.md) and [frontend](docs/architecture/frontend.md) architecture guides.
 
 ---
 
-## 🚀 Getting Started (Local Development)
+## Getting Started (Local Development)
 
-### Prerequisites
-- **Node.js** `v18+` (recommended `v20+`)
-- **MongoDB** running locally (`mongodb://127.0.0.1:27017`) or MongoDB Atlas URI
-- **npm**
+### Requirements
 
-### 1. Backend Setup
+- Node.js 26 and npm 11 (versions are pinned in `.nvmrc` and workspace manifests).
+- Local MongoDB at `mongodb://127.0.0.1:27017`.
 
-```bash
-cd backend
-npm install
-cp .env.example .env
-```
+### Install and configure
 
-Edit `backend/.env` with your local MongoDB URI and a random 16+ character `JWT_SECRET`:
+1. Run `npm ci` from the repository root.
+2. Copy `backend/.env.example` to `backend/.env`; set a local `MONGO_URI`, `JWT_SECRET`, and `OTP_SECRET`. Keep this file uncommitted.
+3. Add Cloudinary credentials for image uploads and the Razorpay test key pair for online UPI/card checkout as described in [Cloudinary setup](docs/setup/cloudinary.md) and [Razorpay setup](docs/setup/razorpay.md).
+4. Run `npm run dev` from the root. The backend starts on port `5001`, and Vite starts on port `5173`.
 
-```env
-PORT=5001
-NODE_ENV=development
-MONGO_URI=mongodb://127.0.0.1:27017/servigo
-JWT_SECRET=replace_with_a_long_random_secret_at_least_32_chars
-CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-FRONTEND_URL=http://localhost:5173
-```
-
-Start the backend server:
-
-```bash
-npm start
-```
-
-> **Health Check:** Open `http://localhost:5001/health` and `http://localhost:5001/ready` to confirm server & MongoDB status.
-
-### 2. Frontend Setup
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Open `http://localhost:5173` in your browser (Vite proxies `/api` requests automatically, or configure `VITE_API_URL`).
+The Vite server proxies API requests to the local backend by default. For a single service, use the workspace scripts listed below.
 
 ---
+## Scripts & Testing
 
-## 🧪 Scripts & Testing
+Run workspace commands from the repository root:
 
-### Backend (`cd backend`)
 ```bash
-npm start            # Start Express + Socket.IO server (node index.js)
-npm test             # Run Vitest suite (RBAC, transitions, Cloudinary, Socket.IO)
-npm run test:load    # Autocannon concurrency benchmark against local servigo_load_test DB
-npm run indexes      # Sync MongoDB schema indexes (guarded to localhost unless approved)
+npm run dev              # Start backend and frontend
+npm run lint             # ESLint frontend and backend
+npm run typecheck        # TypeScript check
+npm test                 # Backend Vitest suite
+npm run check:contracts  # Match frontend API calls against backend routes
+npm run build            # Production frontend build and bundle guard
+npm run test:ui          # Playwright UI suite
 ```
 
-### Frontend (`cd frontend`)
-```bash
-npm run dev          # Start Vite dev server
-npm run typecheck    # Run TypeScript compiler check (tsc --noEmit)
-npm run build        # Production Vite bundle build (frontend/build)
-npm run test:ui      # Run Playwright responsive, console-error & visual snapshot suite
-```
+For the local QA fixture seeder, run `npm run seed:fixtures --workspace=backend`; it only accepts a local MongoDB URI.
 
 ---
-
 ## 📚 Further Documentation
 
 - **[Backend Architecture Reference](docs/architecture/backend.md)** — Complete breakdown of Express 5 resilience, schemas, indexes, Socket.IO targeting, Cloudinary fallback, and API endpoints.

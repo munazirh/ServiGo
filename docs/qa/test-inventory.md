@@ -54,40 +54,40 @@ Complete catalog of backend endpoints, frontend screens/containers/actions acros
 | API-ADM-004 | GET | `/api/admin/activity` | Admin | `adminAnalyticsRoutes.js` |
 | API-ADM-005 | GET | `/api/admin/audit` | Admin | `adminAnalyticsRoutes.js` |
 | API-ADM-006 | GET | `/api/admin/search` | Admin | `adminAnalyticsRoutes.js` |
-| API-ADM-007 | GET | `/api/admin/analytics` | Admin (deprecated alias) | `adminRoutes.js` |
-| API-ADM-008 | POST | `/api/admin/uploads/image` | Admin | `adminRoutes.js` |
-| API-ADM-009 | POST | `/api/admin/uploads/document` | Admin | `adminRoutes.js` |
-| API-ADM-010 | POST | `/api/admin/upload` | Admin, Support (legacy) | `adminRoutes.js` |
-| API-ADM-011 | GET | `/api/admin/services` | Admin, Support | `adminRoutes.js` |
-| API-ADM-012 | POST | `/api/admin/services` | Admin | `adminRoutes.js` |
-| API-ADM-013 | PUT | `/api/admin/services/:id` | Admin | `adminRoutes.js` |
-| API-ADM-014 | PATCH | `/api/admin/services/:id/toggle` | Admin | `adminRoutes.js` |
-| API-ADM-015 | DELETE | `/api/admin/services/:id` | Admin | `adminRoutes.js` |
-| API-ADM-016 | PATCH | `/api/admin/services/:id/restore` | Admin | `adminRoutes.js` |
-| API-ADM-017 | GET | `/api/admin/products` | Admin | `adminRoutes.js` |
-| API-ADM-018 | PATCH | `/api/admin/products/:id/restore` | Admin | `adminRoutes.js` |
-| API-ADM-019 | GET | `/api/admin/bookings` | Admin, Support | `adminRoutes.js` |
-| API-ADM-020 | GET | `/api/admin/bookings/export` | Admin, Support | `adminRoutes.js` |
-| API-ADM-021 | GET | `/api/admin/bookings/:id` | Admin, Support | `adminRoutes.js` |
-| API-ADM-022 | PATCH | `/api/admin/bookings/:id/notes` | Admin, Support | `adminRoutes.js` |
-| API-ADM-023 | PATCH | `/api/admin/bookings/:id/status` | Admin, Support | `adminRoutes.js` |
-| API-ADM-024 | PATCH | `/api/admin/bookings/:id/payment` | Admin, Support | `adminRoutes.js` |
-| API-ADM-025 | PATCH | `/api/admin/bookings/:id/assign` | Admin, Support | `adminRoutes.js` |
-| API-ADM-026 | POST | `/api/admin/bookings/bulk` | Admin, Support | `adminRoutes.js` |
-| API-ADM-027 | GET | `/api/admin/providers` | Admin, Support | `adminRoutes.js` |
-| API-ADM-028 | POST | `/api/admin/providers` | Admin | `adminRoutes.js` |
-| API-ADM-029 | GET | `/api/admin/providers/:id` | Admin | `adminRoutes.js` |
-| API-ADM-030 | GET | `/api/admin/providers/:id/document-url` | Admin | `adminRoutes.js` |
-| API-ADM-031 | GET | `/api/admin/providers/:id/document-file` | Signed HMAC URL | `adminRoutes.js` |
-| API-ADM-032 | PATCH | `/api/admin/providers/:id/approval` | Admin | `adminRoutes.js` |
-| API-ADM-033 | GET | `/api/admin/users` | Admin, Support | `adminRoutes.js` |
-| API-ADM-034 | GET | `/api/admin/users/:id/360` | Admin, Support | `adminRoutes.js` |
-| API-ADM-035 | PATCH | `/api/admin/users/:id/block` | Admin | `adminRoutes.js` |
-| API-ADM-036 | POST | `/api/admin/staff/support` | Admin | `adminRoutes.js` |
-| API-ADM-037 | GET | `/api/admin/support/customers/search` | Admin, Support | `adminRoutes.js` |
-| API-ADM-038 | GET | `/api/admin/support/customers/profile` | Admin, Support | `adminRoutes.js` |
-| API-ADM-039 | POST | `/api/admin/support/bookings/caller` | Admin, Support | `adminRoutes.js` |
-| API-ADM-040 | GET | `/api/admin/tickets` | Admin, Support | `adminRoutes.js` |
+| API-ADM-007 | GET | `/api/admin/analytics` | Admin (deprecated alias) | `admin/analytics.js` |
+| API-ADM-008 | POST | `/api/admin/uploads/image` | Admin | `admin/uploads.js` |
+| API-ADM-009 | POST | `/api/admin/uploads/document` | Admin | `admin/uploads.js` |
+| API-ADM-010 | POST | `/api/admin/upload` | Admin, Support (legacy) | `admin/uploads.js` |
+| API-ADM-011 | GET | `/api/admin/services` | Admin, Support | `admin/services.js` |
+| API-ADM-012 | POST | `/api/admin/services` | Admin | `admin/services.js` |
+| API-ADM-013 | PUT | `/api/admin/services/:id` | Admin | `admin/services.js` |
+| API-ADM-014 | PATCH | `/api/admin/services/:id/toggle` | Admin | `admin/services.js` |
+| API-ADM-015 | DELETE | `/api/admin/services/:id` | Admin | `admin/services.js` |
+| API-ADM-016 | PATCH | `/api/admin/services/:id/restore` | Admin | `admin/services.js` |
+| API-ADM-017 | GET | `/api/admin/products` | Admin | `admin/products.js` |
+| API-ADM-018 | PATCH | `/api/admin/products/:id/restore` | Admin | `admin/products.js` |
+| API-ADM-019 | GET | `/api/admin/bookings` | Admin, Support | `admin/bookings.js` |
+| API-ADM-020 | GET | `/api/admin/bookings/export` | Admin, Support | `admin/bookings.js` |
+| API-ADM-021 | GET | `/api/admin/bookings/:id` | Admin, Support | `admin/bookings.js` |
+| API-ADM-022 | PATCH | `/api/admin/bookings/:id/notes` | Admin, Support | `admin/bookings.js` |
+| API-ADM-023 | PATCH | `/api/admin/bookings/:id/status` | Admin, Support | `admin/bookings.js` |
+| API-ADM-024 | PATCH | `/api/admin/bookings/:id/payment` | Admin, Support | `admin/bookings.js` |
+| API-ADM-025 | PATCH | `/api/admin/bookings/:id/assign` | Admin, Support | `admin/bookings.js` |
+| API-ADM-026 | POST | `/api/admin/bookings/bulk` | Admin, Support | `admin/bookings.js` |
+| API-ADM-027 | GET | `/api/admin/providers` | Admin, Support | `admin/technicians.js` |
+| API-ADM-028 | POST | `/api/admin/providers` | Admin | `admin/technicians.js` |
+| API-ADM-029 | GET | `/api/admin/providers/:id` | Admin | `admin/technicians.js` |
+| API-ADM-030 | GET | `/api/admin/providers/:id/document-url` | Admin | `admin/technicians.js` |
+| API-ADM-031 | GET | `/api/admin/providers/:id/document-file` | Signed HMAC URL | `admin/technicians.js` |
+| API-ADM-032 | PATCH | `/api/admin/providers/:id/approval` | Admin | `admin/technicians.js` |
+| API-ADM-033 | GET | `/api/admin/users` | Admin, Support | `admin/people.js` |
+| API-ADM-034 | GET | `/api/admin/users/:id/360` | Admin, Support | `admin/people.js` |
+| API-ADM-035 | PATCH | `/api/admin/users/:id/block` | Admin | `admin/people.js` |
+| API-ADM-036 | POST | `/api/admin/staff/support` | Admin | `admin/people.js` |
+| API-ADM-037 | GET | `/api/admin/support/customers/search` | Admin, Support | `admin/support.js` |
+| API-ADM-038 | GET | `/api/admin/support/customers/profile` | Admin, Support | `admin/support.js` |
+| API-ADM-039 | POST | `/api/admin/support/bookings/caller` | Admin, Support | `admin/support.js` |
+| API-ADM-040 | GET | `/api/admin/tickets` | Admin, Support | `admin/tickets.js` |
 
 ---
 

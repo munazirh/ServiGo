@@ -27,21 +27,47 @@ for (const m of appSource.matchAll(/app\.use\(\s*["']([^"']+)["']\s*,\s*(\w+)\s*
 }
 
 const backendRoutes = [];
+const routesRoot = path.join(backendRoot, "routes");
+
+function collectMountedRouteFiles(entryFile) {
+  const files = [];
+  const visited = new Set();
+  const visit = (file) => {
+    const resolvedFile = path.resolve(file);
+    if (visited.has(resolvedFile) || !fs.existsSync(resolvedFile)) return;
+    visited.add(resolvedFile);
+    const source = fs.readFileSync(resolvedFile, "utf8");
+    files.push({ file: resolvedFile, source });
+
+    for (const match of source.matchAll(/require\(["'](\.[^"']+)["']\)/g)) {
+      const dependency = path.resolve(path.dirname(resolvedFile), match[1]);
+      const dependencyFile = dependency.endsWith(".js") ? dependency : `${dependency}.js`;
+      const relative = path.relative(routesRoot, dependencyFile);
+      if (relative.startsWith("..") || path.isAbsolute(relative)) continue;
+      visit(dependencyFile);
+    }
+  };
+
+  visit(entryFile);
+  return files;
+}
+
 // Include direct health/ready mounts from app.js
 for (const m of appSource.matchAll(/app\.(get|post|put|patch|delete)\(\s*["']([^"']+)["']/gi)) {
   backendRoutes.push({ method: m[1].toUpperCase(), path: m[2] });
 }
 
 for (const [file, mount] of fileToMount.entries()) {
-  const full = path.join(backendRoot, "routes", file);
-  const src = fs.readFileSync(full, "utf8");
-  for (const m of src.matchAll(
-    /router\.(get|post|put|patch|delete)\(\s*["'`]([^"'`]+)["'`]/gi
-  )) {
-    const method = m[1].toUpperCase();
-    const subPath = m[2] === "/" ? "" : m[2];
-    const fullPath = `${mount}${subPath}` || "/";
-    backendRoutes.push({ method, path: fullPath });
+  const full = path.join(routesRoot, file);
+  for (const { source } of collectMountedRouteFiles(full)) {
+    for (const m of source.matchAll(
+      /router\.(get|post|put|patch|delete)\(\s*["'`]([^"'`]+)["'`]/gi
+    )) {
+      const method = m[1].toUpperCase();
+      const subPath = m[2] === "/" ? "" : m[2];
+      const fullPath = `${mount}${subPath}` || "/";
+      backendRoutes.push({ method, path: fullPath });
+    }
   }
 }
 

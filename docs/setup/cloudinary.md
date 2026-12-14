@@ -30,6 +30,8 @@ CLOUDINARY_API_SECRET=your_api_secret
 3. Add `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`.
 4. Save changes to redeploy.
 
+The same three variables are available as `sync: false` entries in `backend/render.yaml`. Add the values in Render's Environment settings. If an API secret was pasted into a chat or screenshot, rotate it in Cloudinary before adding the replacement value.
+
 ---
 
 ## 3. Verify Your First Upload

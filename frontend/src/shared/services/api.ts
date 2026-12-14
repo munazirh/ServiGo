@@ -4,6 +4,7 @@ import type {
   BookingAddress,
   BookingItem,
   NotificationItem,
+  PaymentMethod,
   ProductItem,
   ServiceItem,
   TechnicianDashboardData,
@@ -542,6 +543,23 @@ export function createBooking(input: {
   });
 }
 
+export function createRazorpayOrder(bookingId: string) {
+  return apiRequest<{ keyId: string; orderId: string; amount: number; currency: "INR" }>(
+    `/payments/razorpay/bookings/${bookingId}/order`,
+    { method: "POST", auth: true }
+  );
+}
+
+export function verifyRazorpayPayment(
+  bookingId: string,
+  payment: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }
+) {
+  return apiRequest<{ message: string; booking: BookingItem }>(
+    `/payments/razorpay/bookings/${bookingId}/verify`,
+    { method: "POST", body: payment, auth: true }
+  );
+}
+
 export function updateBookingPaymentReference(
   bookingId: string,
   paymentReference: string
@@ -860,7 +878,7 @@ export function verifyAdminBookingPayment(
   bookingId: string,
   input: {
     paymentStatus: "pending" | "paid" | "failed";
-    paymentMethod?: "upi" | "card" | "cash";
+    paymentMethod?: PaymentMethod;
     paymentNote?: string;
   }
 ) {

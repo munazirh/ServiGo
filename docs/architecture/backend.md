@@ -6,7 +6,7 @@ This document describes the complete, current architecture of the ServiGo backen
 
 ## 1. System Overview & Tech Stack
 
-The ServiGo backend is a modular **Node.js + Express 5** REST and WebSocket server backed by **MongoDB (Mongoose 9)** and configured for **Render** (`render.yaml`) or **PM2** (`ecosystem.config.js`).
+The ServiGo backend is a modular **Node.js + Express 5** REST and WebSocket server backed by **MongoDB (Mongoose 9)** and configured for **Render** (`render.yaml`) or **PM2** (`docs/deploy/examples/ecosystem.config.js`).
 
 | Layer | Package / Technology | Version | Role |
 | :--- | :--- | :--- | :--- |
@@ -18,7 +18,8 @@ The ServiGo backend is a modular **Node.js + Express 5** REST and WebSocket serv
 | **Security & Perf** | `helmet`, `cors`, `hpp`, `compression`, `express-rate-limit` | `8.x / 2.x / 0.2 / 1.x` | Security headers, strict origin allowlist, HPP guard, gzip compression, rate limiting |
 | **Logging** | `pino`, `pino-http` | `^10.4.0` / `^11.0.0` | Structured JSON logs, `X-Request-Id` tracing, sensitive field/OTP/KYC redaction |
 | **Media & Uploads** | `multer`, `cloudinary` | `^2.1.0` / `^2.11.0` | Memory multipart uploads, magic-byte checks, Cloudinary public & `authenticated` private storage |
-| **Email & Alerts** | `nodemailer`, Node `fetch` | `^8.0.1` | Provider-abstracted transactional & OTP email (`resend` \| `brevo` \| `smtp`) + optional SMS webhook |
+| **Email & Alerts** |
+odemailer`, Node `fetch` | `^8.0.1` | Provider-abstracted transactional & OTP email (`resend` \| `brevo` \| `smtp`) + optional SMS webhook |
 | **Testing & Bench** | `vitest`, `supertest`, `socket.io-client`, `autocannon` | `5.x / 7.x / 4.x / 9.x` | Integration/security tests & local concurrency benchmark |
 
 ### High-Level Architecture Diagram
@@ -64,79 +65,23 @@ flowchart TB
 
 ```text
 backend/
-├── index.js                             # Startup validation, upload/email readiness checks, graceful shutdown
-├── app.js                               # Express 5 app factory (createApp), TRUST_PROXY, CORS, middleware & routes
-├── .env.example                         # Safe placeholder environment variables template
-├── ecosystem.config.js                  # PM2 process configuration
-├── render.yaml                          # Render Web Service manifest (healthCheckPath: /health)
-├── vitest.config.js                     # Vitest config
-├── package.json                         # Dependencies & npm scripts
-├── config/
-│   ├── env.js                           # Zod env validator (OTP_SECRET min 32 chars in prod, email/proxy/CORS rules)
-│   ├── db.js                            # Mongo pool, lifecycle events, assertLocalMongoUri safety guard
-│   └── logger.js                        # Pino logger + extended redact paths + pino-http X-Request-Id
-├── middleware/
-│   ├── auth.js                          # JWT verification, passwordChangedAt/tokenVersion check, live Customer lookup
-│   ├── requireRole.js                   # Generic RBAC guard factory requireRole(...roles)
-│   ├── admin.js                         # Admin-only guard wrapper
-│   ├── staff.js                         # requireRole("admin", "support")
-│   ├── technician.js                    # requireRole("technician")
-│   ├── resilience.js                    # AppError, asyncHandler, Retry-After header, timeout, limiters, errorHandler
-│   └── validate.js                      # Zod request validator + ObjectId / Indian phone / pagination schemas
-├── models/
-│   ├── customer.js                      # Shared account model (emailVerified, passwordChangedAt, tokenVersion, +91 phone, masked Aadhaar)
-│   ├── OtpToken.js                      # Email OTP hashes, attempt caps, resend tracking, single-use resetTokenHash & TTL
-│   ├── IdempotencyRecord.js             # Request hash & cached booking response keyed by { user, key } with TTL
-│   ├── LoginAttempt.js                  # Persistent brute-force / progressive backoff & OTP send counters with TTL
-│   ├── Service.js                       # Repair service catalog + soft delete + imagePublicId
-│   ├── Booking.js                       # Orders, server-side pricing, verified payment metadata, state & internalNotes
-│   ├── product.js                       # Spare parts / products catalog + stock & soft delete
-│   ├── Ticket.js                        # Support tickets, priority, assignment & resolution
-│   ├── Notification.js                  # DB-first inbox messages with deepLink & readAt
-│   └── AuditLog.js                      # Immutable admin/staff action ledger (sensitive fields scrubbed)
-├── controllers/
-│   ├── authController.js                # Legacy email login handler (/api/auth/login) with loginGuard + verification checks
-│   ├── customerController.js            # Register (+ signup OTP), login (bcrypt 10->12 rehash), OTP-backed resetPassword
-│   └── productController.js             # Product CRUD + soft delete + safe post-save Cloudinary cleanup (never on GET)
-├── routes/
-│   ├── authRoutes.js                    # /api/auth/login, /api/auth/otp/request, /api/auth/otp/verify
-│   ├── customerRoutes.js                # /api/customer/* (register, login, reset-password, me, profile) & disabled /technician/register
-│   ├── serviceRoutes.js                 # /api/services & admin-guarded /api/services/seed
-│   ├── bookingRoutes.js                 # POST /bookings (idempotent, server pricing), GET /bookings/me (?page&limit), review, status
-│   ├── productRoutes.js                 # /api/products/*
-│   ├── notificationRoutes.js            # /api/notifications* (paginated, unread count, mark read)
-│   ├── ticketRoutes.js                  # Customer tickets + /api/tickets-admin/* for staff
-│   ├── technicianRoutes.js              # /api/technician/* dashboard, skills, availability, atomic job actions (+ cashCollected)
-│   ├── adminRoutes.js                   # /api/admin/* CRUD, public/private uploads, signed doc URLs, payment verify, bookings, providers, users, support desk
-│   └── adminAnalyticsRoutes.js          # /api/admin/dashboard, reports/:type, CSV export (formula-safe), activity, audit, search
-├── services/
-│   ├── otpService.js                    # HMAC-SHA256 6-digit OTP generation, cooldown/hourly caps, password policy validation
-│   ├── mailer.js                        # Provider abstraction (resend | brevo | smtp), 8s timeout + retry, HTML/text templates
-│   ├── adminDashboardService.js         # $facet aggregations, verified vs unverified revenue metrics, single-flight cache, IST buckets
-│   ├── cloudinaryService.js             # Image & PDF magic bytes, public CDN + Cloudinary authenticated upload & signed URLs
-│   └── socketServer.js                  # JWT + revocation handshake, token-expiry auto-disconnect, room isolation, Redis hook
-├── utils/
-│   ├── audit.js                         # recordAudit() scrubbing secrets & KYC numbers
-│   ├── bookingTransitions.js            # Allowed booking status transition matrix
-│   ├── email.js                         # Transactional booking/ticket notification email dispatcher (uses mailer.js)
-│   ├── loginGuard.js                    # Persistent LoginAttempt brute-force guard (identifier+IP pair & per-IP limits)
-│   ├── notify.js                        # Non-fatal DB-first Notification creator + Socket.IO emitter + SMS/Email alerts
-│   └── sanitize.js                      # sanitizeUser, sanitizeProviderForList, maskAadhaar, csvCell, normalizePhone, IST helpers
-├── scripts/
-│   ├── ops/create-indexes.js                # Duplicate pre-check + schema index creation across all 10 models (--dry-run supported)
-│   ├── ops/check-phone-duplicates.js        # Read-only dry-run detector for mixed phone formats / +91 collisions
-│   ├── mask-aadhaar-local.js            # Local script (--apply optional) to mask legacy unmasked Aadhaar values to XXXX-XXXX-1234
-│   ├── load/exhaustive-load.js          # Local-only full HTTP + socket benchmark
-│   └── migrate-images-to-cloudinary.js  # Uploads legacy local /uploads media to Cloudinary (--apply optional)
-└── tests/
-    ├── admin.api.test.js                # RBAC matrix, transitions, double-assign 409, soft delete, resilience, reports
-    ├── cloudinary.upload.test.js        # Public upload + local dev fallback + magic bytes + 5MB/MIME caps + cleanup
-    ├── socket.notifications.test.js     # Handshake auth, room isolation, offline DB inbox, force-logout
-    └── refinement.security.test.js      # Email OTP end-to-end, C2/C3/C4, H1/H2/H3/H4/H5/H7, M1/M5/M7 hardening checks
+├── config/                 # Environment, MongoDB, logger, Sentry
+├── controllers/            # Authentication, customer, product
+├── middleware/             # Authentication, roles, validation, resilience
+├── models/                 # Customer, Booking, Product, Service, Ticket, notifications and audit
+├── routes/                 # Domain routers and adminRoutes.js aggregator
+│   └── admin/              # shared.js; uploads, analytics, services, products, bookings, technicians, people, support, tickets
+├── services/               # OTP, mailer, notifications, sockets, Cloudinary, dashboard
+├── scripts/                # dev/, migrations/, ops/, load/
+├── tests/                  # Vitest and Supertest suites
+├── app.js                  # Express app and router mounts
+├── index.js                # Environment validation and server lifecycle
+└── render.yaml             # Render service configuration
 ```
 
----
+`adminRoutes.js` mounts the admin modules in their original order: upload routes first, then authentication middleware, followed by analytics, catalog, bookings, technicians, people, support, and ticket routes.
 
+---
 ## 3. Runtime Lifecycle, Env Validation & Deployment
 
 ### Startup Sequence (`index.js`)
@@ -158,15 +103,17 @@ Triggered idempotently by `SIGTERM`, `SIGINT`, `unhandledRejection`, or `uncaugh
 
 ### Deployment Configs
 - **Render (`render.yaml`)**: `healthCheckPath: /health`, `NODE_ENV=production`, generated 256-bit `OTP_SECRET`, `TRUST_PROXY="1"`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM="ServiGo <noreply@servigo.me>"`.
-- **PM2 (`ecosystem.config.js`)**: `fork` mode, `autorestart: true`, `max_memory_restart: "512M"`, `kill_timeout: 10000`.
+- **PM2 (`docs/deploy/examples/ecosystem.config.js`)**: `fork` mode, `autorestart: true`, `max_memory_restart: "512M"`, `kill_timeout: 10000`.
 
 ---
 
 ## 4. Express 5 Middleware Pipeline & Resilience (`app.js` & `middleware/resilience.js`)
 
 1. **Configurable Proxy Trust (`resolveTrustProxy`)**: Reads `TRUST_PROXY` (`"1"`, `"true"`, `"false"`, hop count, or CIDR/subnet) so `req.ip` and per-client rate limiting honor real `X-Forwarded-For` hops safely behind Render/proxies.
-2. **Structured Request Logging (`requestLogger`)**: Generates or preserves `X-Request-Id` (`crypto.randomUUID()`), records method, URL, `remoteAddress`, status, `userId`, and `role`. `config/logger.js` redacts `authorization`, `cookie`, `password`, `newPassword`, `token`, `resetToken`, `otp`, `code`, `codeHash`, `aadhaarNumber`, `panNumber`, `idProofUrl`, `skillCertificateUrl`, `secret`, and `mongoUri`.
-3. **Request Timeout (`requestTimeout`)**: Default `25000` ms (`REQUEST_TIMEOUT_MS`), creating an `AbortController` (`req.abortSignal`) and setting `req.timedOut = true` on timeout (`503 REQUEST_TIMEOUT`). Streaming CSV export routes (`/api/admin/bookings/export` and `/api/admin/reports/:type/export`) are **exempt** from the timeout cut-off, and `notFoundHandler` / `errorHandler` check `res.headersSent || req.timedOut` to never double-write responses.
+2. **Structured Request Logging (`requestLogger`)**: Generates or preserves `X-Request-Id` (`crypto.randomUUID()`), records method, URL, `remoteAddress`, status, `userId`, and `role`. `config/logger.js` redacts `authorization`, `cookie`, `password`,
+ewPassword`, `token`, `resetToken`, `otp`, `code`, `codeHash`, `aadhaarNumber`, `panNumber`, `idProofUrl`, `skillCertificateUrl`, `secret`, and `mongoUri`.
+3. **Request Timeout (`requestTimeout`)**: Default `25000` ms (`REQUEST_TIMEOUT_MS`), creating an `AbortController` (`req.abortSignal`) and setting `req.timedOut = true` on timeout (`503 REQUEST_TIMEOUT`). Streaming CSV export routes (`/api/admin/bookings/export` and `/api/admin/reports/:type/export`) are **exempt** from the timeout cut-off, and
+otFoundHandler` / `errorHandler` check `res.headersSent || req.timedOut` to never double-write responses.
 4. **Strict CORS Allowlist (`buildCorsOriginChecker`)**: Allows requests with no `Origin`, `https://servigo.me`, `https://www.servigo.me`, `http://localhost:3000|5173`, `http://127.0.0.1:3000|5173`, and comma-separated `CORS_ORIGINS`. Wildcard `*.vercel.app` is **removed**; preview origins are permitted only when explicitly opted into via `CORS_PREVIEW_REGEX`. `allowedHeaders` includes `Idempotency-Key`.
 5. **Security & Body Guards**: `helmet` (`crossOriginResourcePolicy: "cross-origin"`, `contentSecurityPolicy: false`), `compression()`, `express.json({ limit: "1mb" })`, `express.urlencoded({ extended: false, limit: "1mb" })`, `hpp()`, and in-place Express 5-safe `sanitizeMongo` (strips keys starting with `$` or containing `.`).
 6. **Health & Readiness Probes** (unauthenticated, bypasses `requireDbReady`):
@@ -218,7 +165,8 @@ Phone-based password reset has been retired (`POST /api/customer/reset-password`
   - `20/hr` per IP (`429 OTP_IP_RATE_LIMITED`)
   - `30` verify attempts per `15m` per IP (`otpVerifyIpLimiter`) and max `5` wrong attempts per token (`crypto.timingSafeEqual` hash check).
 - **Reset Token & Security Notice**: Verifying a `password_reset` OTP returns a single-use random `resetToken` (`10m` TTL, stored hashed in `OtpToken`). Submitting `POST /api/customer/reset-password` validates `validateStrongPassword()` (min 8 chars, not common/email/phone), updates password, bumps `tokenVersion`, sets `passwordChangedAt`, deletes `OtpToken` docs, calls `forceLogoutUser()`, logs an audit event, and dispatches a password-changed email notice.
-- **Mailer Provider Abstraction (`services/mailer.js`)**: `EMAIL_PROVIDER = "resend" | "brevo" | "smtp"`. HTTPS API providers (`resend` / `brevo`) run via `fetchWithRetry()` (`8s` timeout, 1 retry); SMTP uses `nodemailer` with disabled local file/URL access. If email delivery fails, the just-created `OtpToken` is deleted and the API returns `503 EMAIL_SEND_FAILED`. Missing credentials in `production` return `503 EMAIL_NOT_CONFIGURED` (dev console preview runs only when `NODE_ENV=development`).
+- **Mailer Provider Abstraction (`services/mailer.js`)**: `EMAIL_PROVIDER = "resend" | "brevo" | "smtp"`. HTTPS API providers (`resend` / `brevo`) run via `fetchWithRetry()` (`8s` timeout, 1 retry); SMTP uses
+odemailer` with disabled local file/URL access. If email delivery fails, the just-created `OtpToken` is deleted and the API returns `503 EMAIL_SEND_FAILED`. Missing credentials in `production` return `503 EMAIL_NOT_CONFIGURED` (dev console preview runs only when `NODE_ENV=development`).
 
 ---
 
@@ -230,8 +178,10 @@ Phone-based password reset has been retired (`POST /api/customer/reset-password`
 
 ### Collections (10 Models)
 
-1. **`Customer` (`models/customer.js`)**
-   - `name`, `email` (`unique`, lowercase), `phone` (normalized to `+91XXXXXXXXXX` via `normalizePhone`, sparse unique index `{ phone: 1 }`), `password`, `role`, `isBlocked`, `isApproved`.
+1. **`Customer` (`models/Customer.js`)**
+   -
+ame`, `email` (`unique`, lowercase), `phone` (normalized to `+91XXXXXXXXXX` via
+ormalizePhone`, sparse unique index `{ phone: 1 }`), `password`, `role`, `isBlocked`, `isApproved`.
    - Verification & revocation fields: `emailVerified`, `emailVerifiedAt`, `passwordChangedAt`, `tokenVersion`.
    - `technicianProfile`: `skills[]`, `city`, `experienceYears`, `aadhaarNumber` (**schema setter automatically masks to `XXXX-XXXX-1234`**), `panNumber`, `idProofUrl`, `idProofPublicId`, `skillCertificateUrl`, `skillCertificatePublicId`, `documentsVerified`, `verificationNotes`, `availability`.
    - Indexes: `{ phone: 1 }` (unique, sparse), `{ role: 1, isApproved: 1, isBlocked: 1, createdAt: -1 }`, `{ "technicianProfile.city": 1, role: 1 }`, `{ createdAt: -1 }`.
@@ -242,15 +192,19 @@ Phone-based password reset has been retired (`POST /api/customer/reset-password`
    - `user`, `key`, `requestHash`, `statusCode`, `responseBody`, `expiresAt`.
    - Indexes: `{ user: 1, key: 1 }` (unique), TTL `{ expiresAt: 1 }` (`expireAfterSeconds: 0`).
 4. **`LoginAttempt` (`models/LoginAttempt.js`)**
-   - `key` (`unique`), `count`, `nextAllowedAt`, `expiresAt`.
+   - `key` (`unique`), `count`,
+extAllowedAt`, `expiresAt`.
    - Index: TTL `{ expiresAt: 1 }` (`expireAfterSeconds: 0`).
 5. **`Booking` (`models/Booking.js`)**
    - `user`, `service`, `technician`, `serviceName`, `category`, `location`, `address`, `date`, `time`, `price` (derived **exclusively server-side** from active `Service.price`).
-   - Payment & verification: `paymentMethod` (`upi | card | cash`), `paymentStatus` (always starts `"pending"`), `paymentVerifiedBy`, `paymentVerifiedAt`, `paymentVerificationMethod` (`none | cash_collected | staff_verified`), `paymentNote`.
+   - Payment & verification: `paymentMethod` (`upi | card | cash`), `paymentStatus` (always starts `"pending"`), `paymentVerifiedBy`, `paymentVerifiedAt`, `paymentVerificationMethod` (
+one | cash_collected | staff_verified`), `paymentNote`.
    - State & feedback: `status` (`pending | assigned | completed | cancelled`), `technicianAction`, `rating`, `review`, `internalNotes`.
    - Indexes: `{ status: 1, createdAt: -1 }`, `{ status: 1, paymentStatus: 1, paymentVerifiedAt: 1, createdAt: -1 }`, `{ technician: 1, status: 1, createdAt: -1 }`, `{ user: 1, createdAt: -1 }`, `{ date: 1, status: 1 }`, `{ category: 1, createdAt: -1 }`, `{ paymentStatus: 1, createdAt: -1 }`, `{ createdAt: -1 }`.
-6. **`Service` (`models/Service.js`)**: `name`, `description`, `price`, `category`, `image`, `imagePublicId`, `etaMinutes`, `isActive`, `isDeleted`, `deletedAt`.
-7. **`Product` (`models/product.js`)**: `name`, `description`, `price`, `category`, `stock`, `images[]`, `imagePublicId`, `isFeatured`, `isDeleted`, `deletedAt`.
+6. **`Service` (`models/Service.js`)**:
+ame`, `description`, `price`, `category`, `image`, `imagePublicId`, `etaMinutes`, `isActive`, `isDeleted`, `deletedAt`.
+7. **`Product` (`models/Product.js`)**:
+ame`, `description`, `price`, `category`, `stock`, `images[]`, `imagePublicId`, `isFeatured`, `isDeleted`, `deletedAt`.
 8. **`Ticket` (`models/Ticket.js`)**: `title`, `description`, `category`, `priority`, `status`, `createdBy`, `assignedTo`, `resolvedBy`, `resolution`, `attachments[]`.
 9. **`Notification` (`models/Notification.js`)**: `recipient`, `title`, `message`, `type`, `isRead`, `entity`, `deepLink`, `readAt`, `meta`.
 10. **`AuditLog` (`models/AuditLog.js`)**: `actorId`, `actorRole`, `actorName`, `action`, `entity`, `entityId`, `before`, `after`, `meta` (sensitive keys redacted).
@@ -293,10 +247,11 @@ Phone-based password reset has been retired (`POST /api/customer/reset-password`
 - Supports `Idempotency-Key` header (`<= 128` chars) backed by `IdempotencyRecord`: identical retries replay the original `201` booking; mismatched payload with the same key returns `409 IDEMPOTENCY_CONFLICT`.
 - All new bookings initialize with `paymentStatus: "pending"` and `paymentVerificationMethod: "none"`.
 
-### Verified Payment Lifecycle & Transitions (`utils/bookingTransitions.js`, `technicianRoutes.js`, `adminRoutes.js`)
+### Verified Payment Lifecycle & Transitions (`routes/paymentRoutes.js`, `utils/bookingTransitions.js`, `technicianRoutes.js`, `adminRoutes.js`)
 - **State machine**: `pending -> assigned | cancelled`, `assigned -> completed | cancelled | pending`, terminal `completed` / `cancelled`. Atomic `findOneAndUpdate` preconditions prevent race conditions.
 - **Cash bookings**: Marked `paymentStatus: "paid"` + `paymentVerificationMethod: "cash_collected"` **only** when the assigned technician completes the job with `cashCollected: true`.
-- **UPI / Card bookings**: Verified by `admin` or `support` via `PATCH /api/admin/bookings/:id/payment` (`paymentVerificationMethod: "staff_verified"`, recording `paymentVerifiedBy`, `paymentVerifiedAt`, `paymentNote`, and an `AuditLog` entry).
+- **Razorpay bookings**: `POST /api/payments/razorpay/bookings/:bookingId/order` creates or reuses a server-priced INR order for the authenticated owner. `POST /api/payments/razorpay/bookings/:bookingId/verify` checks the HMAC signature and fetches the captured payment from Razorpay, matching order, amount, and currency before recording the actual payment method, Razorpay IDs, verification time, and `paymentVerificationMethod: "razorpay"`. Signed `payment.captured` and `payment.failed` webhooks reconcile callbacks the browser did not complete. Customer and admin/support receive booking update notifications.
+- **Manual/legacy UPI and card bookings**: `admin` or `support` can still verify via `PATCH /api/admin/bookings/:id/payment` (`paymentVerificationMethod: "staff_verified"`, recording `paymentVerifiedBy`, `paymentVerifiedAt`, `paymentNote`, and an `AuditLog` entry).
 
 ### Admin Dashboard, Reports & CSV Exports (`services/adminDashboardService.js`)
 - **Single-Flight Cache (`inflightDashboard`)**: Concurrent identical dashboard requests share one in-flight aggregation promise before writing the `ADMIN_DASHBOARD_CACHE_TTL_MS` (`45000` ms) cache (`dashboardCache`). Multi-instance deployments require a shared Redis cache.
@@ -336,6 +291,9 @@ Phone-based password reset has been retired (`POST /api/customer/reset-password`
 | `GET` | `/api/bookings/me` | Authenticated | Customer bookings (legacy array up to 100, or `{ data, page, limit, total, totalPages }` with `?page&limit`) |
 | `PATCH` | `/api/bookings/:id/review` | Authenticated | Rate & review own `completed` booking |
 | `PATCH` | `/api/bookings/:id/status` | Auth / Staff | Customer cancels own `pending` booking; staff transitions per matrix |
+| `POST` | `/api/payments/razorpay/bookings/:bookingId/order` | Authenticated owner | Create or reuse Razorpay INR order from saved booking price |
+| `POST` | `/api/payments/razorpay/bookings/:bookingId/verify` | Authenticated owner | Verify Razorpay signature and captured payment before updating booking |
+| `POST` | `/api/payments/razorpay/webhook` | Razorpay signed webhook | Reconcile captured/failed payment events using raw-body signature verification |
 | `POST` | `/api/tickets` | Authenticated | Raise support ticket |
 | `GET` | `/api/tickets/my-tickets`, `/api/tickets/:id` | Authenticated | Customer tickets & detail |
 | `GET` | `/api/notifications*` | Authenticated | List (`/notifications`, legacy `/notifications/me`), unread count, mark read/all read |
@@ -392,13 +350,16 @@ Phone-based password reset has been retired (`POST /api/customer/reset-password`
 
 ### Maintenance & Benchmark Scripts (`backend/scripts/`)
 Every script checks `assertLocalMongoUri()` and refuses online URIs unless `--i-approve-online` is explicitly passed:
-- `npm run indexes` (`scripts/ops/create-indexes.js`): Supports `--dry-run` and syncs schema indexes across all 10 models (`Customer`, `Service`, `Booking`, `Product`, `Ticket`, `Notification`, `AuditLog`, `OtpToken`, `IdempotencyRecord`, `LoginAttempt`).
+-
+pm run indexes` (`scripts/ops/create-indexes.js`): Supports `--dry-run` and syncs schema indexes across all 10 models (`Customer`, `Service`, `Booking`, `Product`, `Ticket`, `Notification`, `AuditLog`, `OtpToken`, `IdempotencyRecord`, `LoginAttempt`).
 - `scripts/ops/check-phone-duplicates.js`: Read-only dry-run audit for mixed phone formats and `+91` collisions.
 - `scripts/migrations/mask-aadhaar-local.js`: Dry-run by default (`--apply` to update) masking legacy Aadhaar strings to `XXXX-XXXX-1234`.
 - `scripts/migrations/migrate-images-to-cloudinary.js`: Dry-run by default (`--apply` to upload legacy local `/uploads` images).
-- `npm run test:load` (`scripts/load/exhaustive-load.js`): Seeds local `servigo_test` and runs the HTTP, socket, concurrency, and profiler benchmark suite.
+-
+pm run test:load` (`scripts/load/exhaustive-load.js`): Seeds local `servigo_test` and runs the HTTP, socket, concurrency, and profiler benchmark suite.
 
-### Automated Test Suite (`npm test` via Vitest — 4 Files, 26 Tests)
+### Automated Test Suite (
+pm test` via Vitest — 4 Files, 26 Tests)
 - `tests/admin.api.test.js`: RBAC matrix, `/api/services/seed`, legacy reset deprecation (`410`), Zod/upload/NoSQL guards, transitions & concurrent `409`, soft delete, IST analytics, resilience (`400` JSON, `503` DB down).
 - `tests/cloudinary.upload.test.js`: Public CDN upload, dev local fallback, non-admin `403`, magic bytes, size/MIME limits, `publicId` cleanup.
 - `tests/socket.notifications.test.js`: Handshake auth, room isolation, anti-join spoofing, offline DB inbox, socket rate limits, `session:force-logout`.
