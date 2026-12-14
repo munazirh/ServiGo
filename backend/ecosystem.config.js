@@ -9,6 +9,7 @@ module.exports = {
         NODE_ENV: "production",
         PORT: 5000,
         LOG_LEVEL: "info",
+        UV_THREADPOOL_SIZE: "16",
       },
       autorestart: true,
       max_restarts: 10,

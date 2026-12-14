@@ -33,8 +33,8 @@ export function CustomerAccount({
   );
 
   const [label, setLabel] = useState("Home");
-  const [fullName, setFullName] = useState(user.name || "");
-  const [phone, setPhone] = useState(user.phone || "");
+  const fullName = user.name || "";
+  const phone = user.phone || "";
   const [line1, setLine1] = useState("");
   const [city, setCity] = useState("Godda");
   const [stateName, setStateName] = useState("Jharkhand");

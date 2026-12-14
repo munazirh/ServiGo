@@ -11,6 +11,7 @@ const {
 } = require("../utils/sanitize");
 
 const dashboardCache = new Map();
+const inflightDashboard = new Map();
 
 function getCacheTtlMs() {
   return Number(process.env.ADMIN_DASHBOARD_CACHE_TTL_MS ?? 45000);
@@ -18,6 +19,7 @@ function getCacheTtlMs() {
 
 function clearDashboardCache() {
   dashboardCache.clear();
+  inflightDashboard.clear();
 }
 
 function pctDelta(curr, prev) {
@@ -75,10 +77,43 @@ async function aggregateBookingWindow(start, end) {
               grossRevenue: {
                 $sum: { $cond: [{ $ne: ["$status", "cancelled"] }, "$price", 0] },
               },
+              completedValue: {
+                $sum: { $cond: [{ $eq: ["$status", "completed"] }, "$price", 0] },
+              },
               paidRevenue: {
                 $sum: {
                   $cond: [
                     { $and: [{ $ne: ["$status", "cancelled"] }, { $eq: ["$paymentStatus", "paid"] }] },
+                    "$price",
+                    0,
+                  ],
+                },
+              },
+              collectedVerified: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $ne: ["$status", "cancelled"] },
+                        { $eq: ["$paymentStatus", "paid"] },
+                        { $ne: ["$paymentVerifiedAt", null] },
+                      ],
+                    },
+                    "$price",
+                    0,
+                  ],
+                },
+              },
+              markedPaidUnverified: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $ne: ["$status", "cancelled"] },
+                        { $eq: ["$paymentStatus", "paid"] },
+                        { $eq: ["$paymentVerifiedAt", null] },
+                      ],
+                    },
                     "$price",
                     0,
                   ],
@@ -169,7 +204,10 @@ async function aggregateBookingWindow(start, end) {
     pendingBookings: 0,
     cancelledBookings: 0,
     grossRevenue: 0,
+    completedValue: 0,
     paidRevenue: 0,
+    collectedVerified: 0,
+    markedPaidUnverified: 0,
     pendingPaymentRevenue: 0,
     ratedCount: 0,
     ratingSum: 0,
@@ -184,6 +222,7 @@ async function aggregateBookingWindow(start, end) {
   };
 }
 
+// Single-instance cache + single-flight dedupe (multi-instance deployments require shared Redis cache)
 async function buildDashboardPayload({ from, to, compare = true }) {
   const ttl = getCacheTtlMs();
   const cacheKey = `${from || ""}|${to || ""}|${Boolean(compare)}`;
@@ -193,6 +232,19 @@ async function buildDashboardPayload({ from, to, compare = true }) {
       return cached.data;
     }
   }
+
+  if (inflightDashboard.has(cacheKey)) {
+    return inflightDashboard.get(cacheKey);
+  }
+
+  const job = computeDashboardPayload({ from, to, compare, ttl, cacheKey }).finally(() => {
+    inflightDashboard.delete(cacheKey);
+  });
+  inflightDashboard.set(cacheKey, job);
+  return job;
+}
+
+async function computeDashboardPayload({ from, to, compare = true, ttl, cacheKey }) {
 
   const { currentStart, currentEnd } = resolveIstRange({ from, to, days: 30 });
   const { prevStart, prevEnd } = computePreviousRange(currentStart, currentEnd);
@@ -342,6 +394,9 @@ async function buildDashboardPayload({ from, to, compare = true }) {
     totals: {
       bookings: ct.totalBookings,
       revenue: ct.grossRevenue,
+      completedValue: ct.completedValue || 0,
+      collectedVerified: ct.collectedVerified || 0,
+      markedPaidUnverified: ct.markedPaidUnverified || 0,
       paidRevenue: ct.paidRevenue,
       pendingRevenue: ct.pendingPaymentRevenue,
       completed: ct.completedBookings,
@@ -439,6 +494,9 @@ async function buildReportPayload(type, { from, to, compare = true }) {
       range: dash.range,
       summary: {
         grossRevenue: dash.totals.revenue,
+        completedValue: dash.totals.completedValue,
+        collectedVerified: dash.totals.collectedVerified,
+        markedPaidUnverified: dash.totals.markedPaidUnverified,
         paidRevenue: dash.totals.paidRevenue,
         pendingRevenue: dash.totals.pendingRevenue,
         avgOrderValue: dash.totals.avgOrderValue,

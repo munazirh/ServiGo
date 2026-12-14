@@ -3,11 +3,15 @@ import { Icon } from "../../components/Icons";
 import { ConfirmDialog } from "../../components/ui";
 import type { AuthUser } from "../../types";
 import { getInitials } from "../../utils/catalog";
+import { BUSINESS_CONFIG } from "../../config/business";
 import { AdminPageHeader } from "../components/AdminShell";
 import type { AdminRoute } from "../types";
 
 interface AccountScreenProps {
   user: AuthUser | null;
+  roleLabel?: string;
+  accessLabel?: string;
+  portalLabel?: string;
   unreadNotifications: number;
   onOpenNotifications: () => void;
   onNavigate: (route: AdminRoute) => void;
@@ -18,6 +22,9 @@ const PREF_KEY = "servigo_admin_notif_prefs";
 
 export function AccountScreen({
   user,
+  roleLabel = "Administrator",
+  accessLabel = "Full Operations Admin",
+  portalLabel = "Admin Workspace",
   unreadNotifications,
   onOpenNotifications,
   onNavigate,
@@ -48,24 +55,24 @@ export function AccountScreen({
     <div className="adm-screen">
       <AdminPageHeader
         title="Account & Settings"
-        description="Admin identity, alert preferences, operations helpline, and session controls."
+        description={`${roleLabel} identity, alert preferences, operations helpline, and session controls.`}
       />
 
       <div className="adm-grid-2">
         <section className="adm-panel-card">
           <div className="adm-tech-card-head">
-            <span className="adm-user-avatar">{getInitials(user?.name || "Admin")}</span>
+            <span className="adm-user-avatar">{getInitials(user?.name || roleLabel)}</span>
             <div className="adm-tech-card-copy">
-              <h4>{user?.name || "Administrator"}</h4>
+              <h4>{user?.name || roleLabel}</h4>
               <small>{user?.email || "No email set"}</small>
             </div>
-            <span className="adm-status-pill st-completed">Administrator</span>
+            <span className="adm-status-pill st-completed">{roleLabel}</span>
           </div>
 
           <div className="adm-kv-list">
             <div className="adm-kv-row">
               <span>Role access</span>
-              <b>Full Operations Admin</b>
+              <b>{accessLabel}</b>
             </div>
             <div className="adm-kv-row">
               <span>Phone</span>
@@ -138,7 +145,7 @@ export function AccountScreen({
             </label>
           </div>
           <small className="adm-muted-sm">
-            Workspace-wide SLA thresholds and alert policies require backend settings endpoints (listed in backend-needs.md).
+            Notification sound &amp; alert toggles are saved on this browser.
           </small>
         </section>
 
@@ -150,9 +157,9 @@ export function AccountScreen({
             </div>
           </div>
           <div className="adm-cat-actions">
-            <a href="tel:+917970503756" className="adm-secondary-btn">
+            <a href={`tel:${BUSINESS_CONFIG.helplineTel}`} className="adm-secondary-btn">
               <Icon name="phone" size={15} />
-              <span>Call +91 79705 03756</span>
+              <span>Call {BUSINESS_CONFIG.helplineDisplay}</span>
             </a>
             <button
               type="button"
@@ -168,7 +175,7 @@ export function AccountScreen({
 
       <ConfirmDialog
         open={confirmSignOut}
-        title="Sign out of Admin Workspace?"
+        title={`Sign out of ${portalLabel}?`}
         message="You will return to the portal login screen."
         confirmLabel="Sign out"
         danger

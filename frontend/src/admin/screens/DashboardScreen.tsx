@@ -26,7 +26,7 @@ import type {
 import { formatBookingStatus } from "../../utils/catalog";
 import { AdminPageHeader } from "../components/AdminShell";
 import { ChartCard } from "../components/ChartCard";
-import { SectionErrorBoundary } from "../components/ErrorBoundary";
+import { AdminErrorCard, SectionErrorBoundary } from "../components/ErrorBoundary";
 import { SelectInput } from "../components/FormControls";
 import type { BackendDashboardPayload } from "../services/adminApiClient";
 import type {
@@ -61,6 +61,8 @@ interface DashboardScreenProps {
   tickets: TicketItem[];
   dateRange: DateRangeState;
   loading?: boolean;
+  dashboardError?: unknown;
+  onRetryDashboard?: () => void;
   onNavigate: (route: AdminRoute, params?: AdminNavParams) => void;
   onQuickAssign: (bookingId: string, technicianId: string) => Promise<void>;
 }
@@ -253,10 +255,12 @@ export function DashboardScreen({
   services,
   providers,
   users,
-  products,
+  products: _products,
   tickets,
   dateRange,
   loading = false,
+  dashboardError = null,
+  onRetryDashboard,
   onNavigate,
   onQuickAssign,
 }: DashboardScreenProps) {
@@ -673,7 +677,32 @@ export function DashboardScreen({
     serverDashboard?.totals?.approvedTechnicians ?? metrics.approvedTechCount
   );
 
-  const heroRevenueVal = serverDashboard?.totals?.revenue ?? metrics.revCurr;
+  const heroRevenueVal =
+    serverDashboard?.totals?.completedValue ??
+    currentBookings
+      .filter((b) => b.status === "completed")
+      .reduce((s, b) => s + Number(b.price || 0), 0);
+  const collectedVerifiedVal =
+    serverDashboard?.totals?.collectedVerified ??
+    currentBookings
+      .filter(
+        (b) =>
+          b.status !== "cancelled" &&
+          b.paymentStatus === "paid" &&
+          Boolean(b.paymentVerifiedAt)
+      )
+      .reduce((s, b) => s + Number(b.price || 0), 0);
+  const markedPaidUnverifiedVal =
+    serverDashboard?.totals?.markedPaidUnverified ??
+    currentBookings
+      .filter(
+        (b) =>
+          b.status !== "cancelled" &&
+          b.paymentStatus === "paid" &&
+          !b.paymentVerifiedAt
+      )
+      .reduce((s, b) => s + Number(b.price || 0), 0);
+
   const heroCountVal = serverDashboard?.totals?.bookings ?? metrics.cntCurr;
   const heroHeadline =
     heroMetric === "revenue"
@@ -681,7 +710,7 @@ export function DashboardScreen({
       : heroCountVal.toLocaleString("en-IN");
   const heroTooltip =
     heroMetric === "revenue"
-      ? `${formatINRFull(heroRevenueVal)} (${windowInfo.label})`
+      ? `Completed value: ${formatINRFull(heroRevenueVal)} · Collected (verified): ${formatINRFull(collectedVerifiedVal)}${markedPaidUnverifiedVal > 0 ? ` · Marked paid (unverified): ${formatINRFull(markedPaidUnverifiedVal)}` : ""}`
       : `${heroCountVal} bookings (${windowInfo.label})`;
   const heroDelta = heroMetric === "revenue" ? metrics.revDelta : metrics.cntDelta;
 
@@ -711,19 +740,29 @@ export function DashboardScreen({
         }
       />
 
+      {Boolean(dashboardError) && (
+        <AdminErrorCard
+          title="Dashboard metrics degraded"
+          error={dashboardError}
+          onRetry={onRetryDashboard}
+        />
+      )}
+
       {/* Dark Forest-Green Hero Card */}
       <SectionErrorBoundary scope="Performance Pulse chart">
       <ChartCard
         variant="hero"
         kicker="PERFORMANCE PULSE"
-        title={heroMetric === "revenue" ? "Gross Revenue" : "Bookings Volume"}
+        title={heroMetric === "revenue" ? "Completed Value & Revenue" : "Bookings Volume"}
         headline={heroHeadline}
         headlineTooltip={heroTooltip}
         delta={dateRange.compare ? heroDelta : undefined}
         subtitle={
-          dateRange.compare
-            ? `${windowInfo.label} (lime) compared against previous period (soft line)`
-            : `${windowInfo.label} · ${currentBookings.length} total orders`
+          heroMetric === "revenue"
+            ? `Collected (verified): ${formatINRFull(collectedVerifiedVal)}${markedPaidUnverifiedVal > 0 ? ` · Marked paid (unverified): ${formatINRFull(markedPaidUnverifiedVal)}` : ""} · Order value: ${formatINRFull(metrics.revCurr)}`
+            : dateRange.compare
+              ? `${windowInfo.label} (lime) compared against previous period (soft line)`
+              : `${windowInfo.label} · ${currentBookings.length} total orders`
         }
         loading={loading}
         isEmpty={heroSeries.length === 0}
@@ -1290,7 +1329,7 @@ export function DashboardScreen({
             </span>
           </div>
           <div className="adm-heatmap-scroll">
-          <div className="adm-heatmap-wrap" role="grid" aria-label="Booking demand heatmap">
+          <div className="adm-heatmap-wrap" role="region" aria-label="Booking demand heatmap">
             <div className="adm-heatmap-header">
               <span className="adm-hm-corner">Day</span>
               {HOUR_SLOTS.map((slot) => (

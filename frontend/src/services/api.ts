@@ -13,6 +13,13 @@ import type {
   TicketStatus,
 } from "../types";
 import { clearAuthSession } from "../utils/session";
+import {
+  BookingsArraySchema,
+  NotificationsListSchema,
+  PaginatedBookingsSchema,
+  ProvidersListSchema,
+  validateApiResponse,
+} from "../shared/validation/schemas";
 
 function normalizeApiBase(value: string): string {
   const trimmed = value.trim().replace(/\/+$/, "");
@@ -126,10 +133,47 @@ export function resolveMediaUrl(url?: string): string {
   return url;
 }
 
+export class ApiHttpError extends Error {
+  status: number;
+  code: string;
+  requestId?: string;
+  retryAfterSec?: number;
+  details?: Record<string, unknown>;
+
+  constructor(
+    message: string,
+    opts: {
+      status: number;
+      code?: string;
+      requestId?: string;
+      retryAfterSec?: number;
+      details?: Record<string, unknown>;
+    }
+  ) {
+    super(message);
+    this.name = "ApiHttpError";
+    this.status = opts.status;
+    this.code = opts.code || "HTTP_ERROR";
+    this.requestId = opts.requestId;
+    this.retryAfterSec = opts.retryAfterSec;
+    this.details = opts.details;
+  }
+}
+
+export function isSessionInvalidError(err: unknown): boolean {
+  if (!(err instanceof ApiHttpError)) return false;
+  if (err.status === 401) return true;
+  if (err.status === 403 && (err.code === "ACCOUNT_BLOCKED" || err.code === "TECHNICIAN_UNAPPROVED")) {
+    return true;
+  }
+  return false;
+}
+
 interface RequestOptions {
   method?: string;
   body?: unknown;
   auth?: boolean;
+  headers?: Record<string, string>;
 }
 
 async function fetchWithTimeout(
@@ -148,7 +192,7 @@ async function fetchWithTimeout(
 
 export async function apiRequest<T>(
   endpoint: string,
-  { method = "GET", body, auth = false }: RequestOptions = {}
+  { method = "GET", body, auth = false, headers: extraHeaders }: RequestOptions = {}
 ): Promise<T> {
   const upperMethod = method.toUpperCase();
   const isMutation = upperMethod !== "GET";
@@ -171,6 +215,7 @@ export async function apiRequest<T>(
   try {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
+      ...(extraHeaders || {}),
     };
 
     if (auth) {
@@ -211,32 +256,63 @@ export async function apiRequest<T>(
     if (!response) {
       const isTimeout =
         lastError instanceof DOMException && lastError.name === "AbortError";
-      throw new Error(
+      throw new ApiHttpError(
         isTimeout
-          ? "ServiGo is taking a little longer to wake up. Please tap Retry in a moment."
-          : "Unable to reach ServiGo right now. Please check your connection and try again."
+          ? "ServiGo is waking up. Please wait a moment or tap Retry."
+          : "Unable to reach ServiGo right now. Please check your connection and try again.",
+        {
+          status: 0,
+          code: isTimeout ? "TIMEOUT" : "NETWORK_ERROR",
+        }
       );
     }
 
     const payload = await response.json().catch(() => ({}));
+    const reqId =
+      response.headers.get("X-Request-Id") ||
+      (payload as { requestId?: string }).requestId ||
+      undefined;
 
-    if (response.status === 401 && auth) {
+    if (
+      auth &&
+      (response.status === 401 ||
+        (response.status === 403 && (payload as { code?: string }).code === "ACCOUNT_BLOCKED"))
+    ) {
       clearAuthSession();
       onUnauthorizedCallback?.();
     }
 
     if (!response.ok) {
       if (response.status === 405 && API_BASE_URL === "/api") {
-        console.error("Production API URL missing: received 405 on /api", endpoint);
-        throw new Error(
-          "We're having trouble connecting to ServiGo right now. Please try again in a moment."
+        throw new ApiHttpError(
+          "We're having trouble connecting to ServiGo right now. Please try again in a moment.",
+          { status: 405, code: "METHOD_NOT_ALLOWED", requestId: reqId }
         );
       }
+      const typedPayload = payload as {
+        message?: string;
+        error?: string;
+        code?: string;
+        details?: Record<string, unknown>;
+      };
       const msg =
-        (payload as { message?: string; error?: string }).message ||
-        (payload as { error?: string }).error ||
+        typedPayload.message ||
+        typedPayload.error ||
         "Something went wrong. Please try again.";
-      throw new Error(msg);
+      const retryHdr = response.headers.get("Retry-After");
+      const retryAfterSec =
+        retryHdr && /^\d+$/.test(retryHdr.trim())
+          ? Number(retryHdr.trim())
+          : typeof typedPayload.details?.retryAfterSec === "number"
+            ? typedPayload.details.retryAfterSec
+            : undefined;
+      throw new ApiHttpError(msg, {
+        status: response.status,
+        code: typedPayload.code || "HTTP_ERROR",
+        requestId: reqId,
+        retryAfterSec,
+        details: typedPayload.details,
+      });
     }
 
     return payload as T;
@@ -270,19 +346,61 @@ export function registerCustomer(input: {
   phone: string;
   password: string;
 }) {
-  return apiRequest<{ message: string; token: string; user: AuthUser }>(
-    "/customer/register",
-    {
-      method: "POST",
-      body: input,
-    }
-  );
+  return apiRequest<{
+    message: string;
+    requiresEmailVerification?: boolean;
+    email?: string;
+    cooldownSeconds?: number;
+    expiresInSeconds?: number;
+    token?: string;
+    user?: AuthUser;
+  }>("/customer/register", {
+    method: "POST",
+    body: input,
+  });
 }
 
-export function resetCustomerPassword(phone: string, newPassword: string) {
+export function requestEmailOtp(
+  email: string,
+  purpose: "signup_verify" | "password_reset"
+) {
+  return apiRequest<{
+    success: boolean;
+    message: string;
+    cooldownSeconds: number;
+    expiresInSeconds: number;
+  }>("/auth/otp/request", {
+    method: "POST",
+    body: { email, purpose },
+  });
+}
+
+export function verifyEmailOtp(
+  email: string,
+  purpose: "signup_verify" | "password_reset",
+  code: string
+) {
+  return apiRequest<{
+    message?: string;
+    token?: string;
+    user?: AuthUser;
+    verified?: boolean;
+    resetToken?: string;
+    expiresInSeconds?: number;
+  }>("/auth/otp/verify", {
+    method: "POST",
+    body: { email, purpose, code },
+  });
+}
+
+export function resetCustomerPassword(
+  email: string,
+  resetToken: string,
+  newPassword: string
+) {
   return apiRequest<{ message: string }>("/customer/reset-password", {
     method: "POST",
-    body: { phone, newPassword },
+    body: { email, resetToken, newPassword },
   });
 }
 
@@ -360,16 +478,64 @@ export function createBooking(input: {
   date: string;
   time: string;
   paymentMethod: "upi" | "card" | "cash";
+  paymentReference?: string;
+  idempotencyKey?: string;
 }) {
+  const { idempotencyKey, ...body } = input;
+  const key =
+    idempotencyKey ||
+    (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
   return apiRequest<BookingItem>("/bookings", {
     method: "POST",
-    body: input,
+    body,
     auth: true,
+    headers: { "Idempotency-Key": key },
   });
 }
 
-export function fetchMyBookings() {
-  return apiRequest<BookingItem[]>("/bookings/me", { auth: true });
+export function updateBookingPaymentReference(
+  bookingId: string,
+  paymentReference: string
+) {
+  return apiRequest<{ message: string; booking: BookingItem }>(
+    `/bookings/${bookingId}/payment-reference`,
+    {
+      method: "PATCH",
+      body: { paymentReference },
+      auth: true,
+    }
+  );
+}
+
+export async function fetchMyBookings() {
+  const raw = await apiRequest<BookingItem[]>("/bookings/me", { auth: true });
+  return validateApiResponse(BookingsArraySchema, raw, "my bookings") as unknown as BookingItem[];
+}
+
+export async function fetchMyBookingsPaginated(params: {
+  page?: number;
+  limit?: number;
+} = {}) {
+  const qs = new URLSearchParams({
+    page: String(params.page ?? 1),
+    limit: String(params.limit ?? 20),
+  });
+  const raw = await apiRequest<{
+    data: BookingItem[];
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  }>(`/bookings/me?${qs.toString()}`, { auth: true });
+  return validateApiResponse(PaginatedBookingsSchema, raw, "bookings page") as unknown as {
+    data: BookingItem[];
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
 }
 
 export function submitBookingReview(
@@ -401,8 +567,13 @@ export function updateBookingStatus(
 }
 
 // ==================== NOTIFICATIONS ====================
-export function fetchMyNotifications() {
-  return apiRequest<NotificationItem[]>("/notifications/me", { auth: true });
+export async function fetchMyNotifications() {
+  const raw = await apiRequest<NotificationItem[]>("/notifications/me", { auth: true });
+  return validateApiResponse(
+    NotificationsListSchema,
+    raw,
+    "notifications"
+  ) as unknown as NotificationItem[];
 }
 
 export function markNotificationRead(id: string) {
@@ -501,13 +672,24 @@ export function updateTechnicianAvailability(
 
 export function updateTechnicianBookingAction(
   bookingId: string,
-  action: "accept" | "reject" | "complete"
+  action: "accept" | "reject" | "complete",
+  options?: boolean | { cashCollected?: boolean; declineReason?: string }
 ) {
+  const cashCollected =
+    typeof options === "boolean" ? options : options?.cashCollected;
+  const declineReason =
+    typeof options === "object" && options?.declineReason
+      ? options.declineReason.trim()
+      : undefined;
   return apiRequest<{ message: string; booking: BookingItem }>(
     `/technician/bookings/${bookingId}/action`,
     {
       method: "PATCH",
-      body: { action },
+      body: {
+        action,
+        ...(cashCollected !== undefined ? { cashCollected } : {}),
+        ...(declineReason ? { declineReason } : {}),
+      },
       auth: true,
     }
   );
@@ -564,7 +746,7 @@ export function toggleAdminService(serviceId: string) {
   });
 }
 
-export async function uploadServiceImage(file: File) {
+export async function uploadServiceImage(file: File, kind: "services" | "products" | "avatars" = "services") {
   activeRequestsCount += 1;
   activeMutationsCount += 1;
   currentActivityLabel = "Uploading file";
@@ -574,7 +756,7 @@ export async function uploadServiceImage(file: File) {
     const token = localStorage.getItem("token");
     const formData = new FormData();
     formData.append("image", file);
-    const response = await fetch(`${API_BASE_URL}/admin/upload`, {
+    const response = await fetch(`${API_BASE_URL}/admin/uploads/image?kind=${encodeURIComponent(kind)}`, {
       method: "POST",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: formData,
@@ -583,7 +765,13 @@ export async function uploadServiceImage(file: File) {
     if (!response.ok) {
       throw new Error((payload as { message?: string }).message || "Upload failed");
     }
-    return payload as { message: string; imageUrl: string; filename: string };
+    const result = payload as { url?: string; secureUrl?: string; publicId?: string };
+    const imageUrl = result.secureUrl || result.url || "";
+    return {
+      message: "Image uploaded successfully",
+      imageUrl,
+      filename: result.publicId || imageUrl,
+    };
   } finally {
     activeRequestsCount = Math.max(0, activeRequestsCount - 1);
     activeMutationsCount = Math.max(0, activeMutationsCount - 1);
@@ -621,10 +809,77 @@ export function assignTechnicianToBooking(
   );
 }
 
-export function fetchAdminProviders(approved?: boolean) {
+export function verifyAdminBookingPayment(
+  bookingId: string,
+  input: {
+    paymentStatus: "pending" | "paid" | "failed";
+    paymentMethod?: "upi" | "card" | "cash";
+    paymentNote?: string;
+  }
+) {
+  return apiRequest<{ message: string; booking: BookingItem }>(
+    `/admin/bookings/${bookingId}/payment`,
+    {
+      method: "PATCH",
+      body: input,
+      auth: true,
+    }
+  );
+}
+
+export async function uploadAdminPrivateDocument(
+  file: File,
+  docType: "id_proof" | "certificate"
+) {
+  activeRequestsCount += 1;
+  activeMutationsCount += 1;
+  currentActivityLabel = "Uploading private document";
+  emitActivity();
+
+  try {
+    const token = localStorage.getItem("token");
+    const formData = new FormData();
+    formData.append("document", file);
+    const response = await fetch(
+      `${API_BASE_URL}/admin/uploads/document?docType=${encodeURIComponent(docType)}`,
+      {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      }
+    );
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error((payload as { message?: string }).message || "Document upload failed");
+    }
+    return payload as { publicId: string; hasDocument: boolean; storage: string };
+  } finally {
+    activeRequestsCount = Math.max(0, activeRequestsCount - 1);
+    activeMutationsCount = Math.max(0, activeMutationsCount - 1);
+    if (activeRequestsCount === 0) currentActivityLabel = "";
+    emitActivity();
+  }
+}
+
+export function fetchProviderDocumentUrl(
+  providerId: string,
+  doc: "idProof" | "certificate"
+) {
+  return apiRequest<{ url: string; expiresInSeconds: number }>(
+    `/admin/providers/${providerId}/document-url?doc=${encodeURIComponent(doc)}`,
+    { auth: true }
+  );
+}
+
+export async function fetchAdminProviders(approved?: boolean) {
   const qs =
     approved === undefined ? "" : `?approved=${approved ? "true" : "false"}`;
-  return apiRequest<AuthUser[]>(`/admin/providers${qs}`, { auth: true });
+  const raw = await apiRequest<AuthUser[]>(`/admin/providers${qs}`, { auth: true });
+  return validateApiResponse(
+    ProvidersListSchema,
+    raw,
+    "technician providers"
+  ) as unknown as AuthUser[];
 }
 
 export function createAdminProvider(input: {
@@ -638,7 +893,9 @@ export function createAdminProvider(input: {
   aadhaarNumber: string;
   panNumber?: string;
   idProofUrl?: string;
+  idProofPublicId?: string;
   skillCertificateUrl?: string;
+  skillCertificatePublicId?: string;
   documentsVerified: boolean;
   verificationNotes?: string;
 }) {

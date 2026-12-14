@@ -130,11 +130,126 @@ npm run indexes    # Sync indexes on local DB only (refuses non-localhost withou
 | `ticket:updated` | `user:<creatorId>`, `role:admin`, `role:support`, `user:<assigneeId>` | Ticket created, status/resolution updated, or staff assigned | `{ ticketId, status?, priority?, ticket? }` |
 | `provider:updated` | `role:admin`, `role:support` | Technician approved or paused | `{ providerId, isApproved }` |
 | `user:updated` | `role:admin` | Customer/user blocked or unblocked | `{ userId, isBlocked }` |
-| `session:force-logout` | `user:<blockedUserId>` | Admin blocks user or pauses active technician | `{ reason }` followed by server `socket.disconnect(true)` |
+| `session:force-logout` | `user:<blockedUserId>` | Admin blocks user, pauses technician, or user resets password | `{ reason }` followed by server `socket.disconnect(true)` |
 | `notifications:markRead` / `notifications:markAllRead` | Client -> Server | Customer/staff/tech marks notification(s) read over active socket | `{ id }` + callback `ack({ ok })` |
 
 ### Hosting & Scaling Notes (`Render` + Optional Redis)
 - `backend/render.yaml` deploys as a persistent Node web service, supporting long-lived WebSocket upgrades alongside Express HTTP on the same port.
 - Set `CORS_ORIGINS` (comma-separated) in production for exact Vercel/custom frontend origins (`servigo.me`, `www.servigo.me`).
 - Single-instance Socket.IO works out of the box with zero extra infrastructure. If scaling to multiple backend replicas later, set `SOCKET_REDIS_URL` and install `@socket.io/redis-adapter` + `redis` to enable cross-instance broadcasting without changing application code.
+
+---
+
+## 9. Security Refinement & Email OTP Hardening (Phase 2: C1–C4, H1–H7, M1–M7)
+
+### Breaking / Security Contract Changes (Before vs. After)
+
+| Item | Before | After |
+|---|---|---|
+| **C1: Password Reset (`POST /api/customer/reset-password`)** | Accepted `{ phone, newPassword }` without verifying ownership. | Legacy phone reset payload rejected with **`410 RESET_CONTRACT_DEPRECATED`**. Requires `{ email, resetToken, newPassword }` obtained from `POST /api/auth/otp/request` (`password_reset`) -> `POST /api/auth/otp/verify`. Policy requires `>= 8` chars, rejects email/phone match & common passwords, revokes prior JWTs, and force-logs out active sockets. |
+| **Signup Verification (`POST /api/customer/register` & `/login`)** | Immediate JWT issuance on signup without verifying email ownership. | New signups set `emailVerified: false` and send a 6-digit email OTP (`signup_verify`). Login returns `403 EMAIL_NOT_VERIFIED` until verified (`POST /api/auth/otp/verify`). Existing accounts (`emailVerified !== false`) remain grandfathered. |
+| **C2: Product Fetch (`GET /api/products/:id`)** | Erroneously invoked `deleteFromCloudinaryBestEffort` during `GET`. | Removed Cloudinary deletion from `getProductById`; cleanup now runs only after a successful `updateProduct` image replacement or `deleteProduct`. |
+| **C3: Booking Payment Lifecycle & Revenue Truth** | `POST /api/bookings` marked `upi`/`card` bookings `"paid"` upfront without payment verification; dashboard mixed unverified paid bookings with actual collections. | New customer & caller bookings always start `paymentStatus: "pending"`. `cash` becomes `"paid"` when the technician marks completion with `cashCollected: true`. `upi`/`card` becomes `"paid"` only via staff `PATCH /api/admin/bookings/:id/payment` (`paymentVerifiedBy`, `paymentVerifiedAt`). Dashboard exposes **`completedValue`**, **`collectedVerified`**, and **`markedPaidUnverified`** (legacy paid without `paymentVerifiedAt`). |
+| **C4: Private Verification Docs & Production Storage** | Technician ID proofs saved to public `/uploads/` and exposed in `GET /api/admin/providers`; production image uploads silently fell back to ephemeral disk; full Aadhaar numbers stored/returned. | (a) Docs upload via `POST /api/admin/uploads/document` into Cloudinary `authenticated` (or private `backend/private_uploads/` in dev/test), list endpoints return only `{ hasIdProof, hasSkillCertificate, hasDocument }`, and `GET /api/admin/providers/:id/document-url` (`admin` only) issues short-lived signed URLs. (b) In `production`, unconfigured Cloudinary returns `503 IMAGE_STORAGE_NOT_CONFIGURED`. (c) Aadhaar stores/returns masked last 4 digits only (`XXXX-XXXX-1234`); dry-run cleaner provided in `scripts/mask-aadhaar-local.js`. |
+| **H2: CORS Policy** | Open `/\.vercel\.app$/` wildcard allowed any third-party Vercel subdomain. | Wildcard removed; allows only exact `CORS_ORIGINS` origins and optional strict `CORS_PREVIEW_REGEX` env var (unset by default). |
+
+### Aadhaar Legal / Compliance Note
+> Storing full 12-digit Aadhaar numbers is subject to strict statutory restrictions under India's **Aadhaar (Targeted Delivery of Financial and Other Subsidies, Benefits and Services) Act, 2016** and **DPDP Act** rules (including Aadhaar Data Vault and UIDAI masking requirements). ServiGo now persists only the masked last 4 digits (`XXXX-XXXX-1234`), scrubs Aadhaar fields from `AuditLog` and `pino` logs, and isolates uploaded ID images behind authenticated signed access. **Consult qualified legal/compliance counsel before processing or retaining any Aadhaar records in production**, and run `scripts/mask-aadhaar-local.js` (first in dry-run mode) on any backup containing legacy unmasked values.
+
+### Additional Resilience & Hardening Improvements (H1–H7, M1–M7)
+- **H1 (`utils/loginGuard.js` + `models/LoginAttempt.js`)**: Replaced in-memory failure map with Mongo TTL-backed tracking keyed by `${identifier}|${ipHash}` + separate per-IP counters, using progressive delay backoff so brute-force attacks from one IP cannot lock out a legitimate customer signing in from another IP.
+- **H3 (`IdempotencyRecord` + `utils/notify.js`)**: `POST /api/bookings` honors `Idempotency-Key` (`24h` TTL unique per `{ user, key }`, `409 IDEMPOTENCY_CONFLICT` on mismatched body), and wraps post-commit email/SMS/DB notifications so notification failures never abort booking commits.
+- **H4 (`middleware/resilience.js`)**: Exempts streaming CSV exports (`/api/admin/bookings/export`, `/api/admin/reports/:type/export`) from `requestTimeout`, attaches `req.abortSignal` / `req.timedOut` to prevent double responses, and applies `.maxTimeMS(10000)` cleanly.
+- **H5 (`csvCell`)**: Neutralizes formula injection prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`) with a leading `'` in both backend CSV streams and frontend `exportRowsToCsv`.
+- **H6 (`passwordChangedAt` + `tokenVersion` + socket expiry)**: HTTP auth (`middleware/auth.js`) and Socket.IO handshakes reject tokens issued prior to a password change (`401 TOKEN_REVOKED`), and connected sockets schedule an automatic `exp` disconnect timer as well as instant `session:force-logout` on password reset.
+- **H7 (`TRUST_PROXY`)**: Configurable `TRUST_PROXY` env var (default `1` for Render's proxy chain) verified with independent `X-Forwarded-For` rate-limit buckets.
+- **M1 (`adminDashboardService.js`)**: Added `inflightDashboard` single-flight promise dedupe on cold cache misses. Multi-instance deployments require replacing the in-process `Map` with a shared cache (e.g., Redis).
+- **M2 (`models/customer.js` + `scripts/check-phone-duplicates.js`)**: Canonicalized phones to `+91XXXXXXXXXX`, switched `phone` unique index to `sparse: true`, and added read-only duplicate detection script.
+- **M3 / M4 / M5 / M6 / M7**: Added `healthCheckPath: /health` to `backend/render.yaml`; added `server.closeIdleConnections()` & timeout `closeAllConnections()` to graceful shutdown (`index.js`); extended Pino `redact` for `otp`, `code`, `codeHash`, `resetToken`, `newPassword`, `idProofUrl`, `skillCertificateUrl` and transparently rehashed logins from bcrypt cost 10 to **12**; annotated deprecated routes in `docs/admin-api.md`; added optional `?page&limit` pagination on `GET /api/bookings/me`.
+
+### New Environment Variables (`backend/.env.example`)
+| Variable | Default / Requirement | Purpose |
+|---|---|---|
+| `OTP_SECRET` | Required `>=32` chars in `production` | HMAC-SHA256 key for OTP & reset tokens |
+| `OTP_RESET_ALLOWED_ROLES` | `customer,technician` | Allowed roles for public OTP reset (`admin`/`support` always blocked) |
+| `EMAIL_PROVIDER` | `smtp` (`resend \| brevo \| smtp`) | Transactional OTP delivery provider |
+| `EMAIL_FROM` | `ServiGo <noreply@servigo.me>` | Verified sender header |
+| `RESEND_API_KEY` / `BREVO_API_KEY` | Optional (required per chosen provider) | Provider HTTPS API credentials |
+| `CORS_PREVIEW_REGEX` | `""` (disabled by default) | Optional strict origin regex for preview domains |
+| `TRUST_PROXY` | `"1"` | Express proxy hop configuration behind Render LB |
+
+### New / Updated Indexes Pending Approval for Online DB
+Run `node scripts/check-phone-duplicates.js` and `node scripts/create-indexes.js --dry-run` first, then apply with `--i-approve-online`:
+- `Customer`: `phone: 1` (`unique: true, sparse: true`) — verify no existing collisions first via `check-phone-duplicates.js`.
+- `Booking`: `{ status: 1, paymentStatus: 1, paymentVerifiedAt: 1, createdAt: -1 }`.
+- `OtpToken` *(new)*: `{ email: 1, purpose: 1 }` (`unique: true`), `{ expiresAt: 1 }` (TTL `expireAfterSeconds: 0`), `{ ipHash: 1, lastSentAt: -1 }`.
+- `LoginAttempt` *(new)*: `{ key: 1 }` (`unique: true`), `{ expiresAt: 1 }` (TTL `expireAfterSeconds: 0`).
+- `IdempotencyRecord` *(new)*: `{ user: 1, key: 1 }` (`unique: true`), `{ expiresAt: 1 }` (TTL `expireAfterSeconds: 0`).
+
+### Safe Rollout Order & Rollback
+1. **Configure Env First**: On Render, set `OTP_SECRET` (>= 32 chars), `EMAIL_PROVIDER` (`resend` or `brevo`), `EMAIL_FROM`, provider API key, `CLOUDINARY_*` keys (mandatory for production uploads), `CORS_ORIGINS`, and `TRUST_PROXY=1`.
+2. **Pre-Flight Checks**: Run `node scripts/check-phone-duplicates.js --i-approve-online` (read-only) and `node scripts/mask-aadhaar-local.js` cleanly on local backup first; resolve any duplicate legacy phones before syncing the sparse `phone` index via `node scripts/create-indexes.js --i-approve-online`.
+3. **Deploy Backend, Then Frontend**: Deploy backend (`npm start`), verify `/health` and `/ready` (`200`), verify OTP email delivery on a test signup/reset, then deploy the updated Vite frontend (`LoginPanel` Email OTP + Admin payment/doc UIs).
+4. **Rollback**: Because new schema fields (`emailVerified`, `passwordChangedAt`, `tokenVersion`, `paymentVerifiedAt`, `idProofPublicId`) are strictly additive and existing customers (`emailVerified !== false`) are grandfathered, rolling back the backend git release restores prior behavior cleanly (provided no client relies solely on the new `/api/auth/otp/*` endpoints while rolled back).
+
+---
+
+## 10. Final Verification Hardening & Rollout Runbook
+
+### Exact Online Index & Migration Rollout Order
+Always create an online database backup (Atlas snapshot / `mongodump`) before running write scripts:
+1. **Phone Duplicate Pre-Check (Read-Only)**:
+   ```bash
+   node scripts/check-phone-duplicates.js --i-approve-online
+   ```
+   Verify `canonicalPhoneCollisions: 0` and `emailCollisions: 0`. If any duplicates exist, resolve them first (`create-indexes.js` automatically refuses to run when conflicts exist).
+2. **Expected vs Existing Index Diff (Read-Only)**:
+   ```bash
+   node scripts/create-indexes.js --dry-run --i-approve-online
+   ```
+   Confirm `OtpToken` (`{ email: 1, purpose: 1 }` unique + `expiresAt` TTL `0s`), `IdempotencyRecord` (`expiresAt` TTL `0s`), `LoginAttempt` (`key` unique + `expiresAt` TTL `0s`), and `Customer` sparse unique `phone` appear as expected.
+3. **Sync Schema Indexes**:
+   ```bash
+   node scripts/create-indexes.js --i-approve-online
+   ```
+   If an older non-sparse `phone_1` index exists, the script drops `phone_1` cleanly after confirming zero duplicate conflicts and recreates it with `sparse: true`.
+4. **Private KYC Document Migration & Aadhaar Masking**:
+   - Dry-run first:
+     ```bash
+     node scripts/migrate-kyc-to-private.js --i-approve-online
+     node scripts/mask-aadhaar-local.js --i-approve-online
+     ```
+   - Apply after reviewing output:
+     ```bash
+     node scripts/migrate-kyc-to-private.js --apply --i-approve-online
+     node scripts/mask-aadhaar-local.js --apply --i-approve-online
+     ```
+   - `migrate-kyc-to-private.js` prints legacy `/uploads/...` disk files to delete manually after verifying signed URLs; it never auto-deletes files.
+5. **Post-Deploy `POST /api/admin/upload` Behavior**: Legacy `/api/admin/upload` now rejects PDF files and `docType`/`purpose` KYC fields with `410 LEGACY_DOC_UPLOAD_DISABLED` and keeps memory-buffered image validation only (Cloudinary in production, dev fallback local-only).
+
+### Verifying `TRUST_PROXY` on Render (Production)
+`GET /api/debug/ip` is mounted **only** when `NODE_ENV=development` and is absent (`404`) in `production`/`test`. On the live Render deployment, verify `TRUST_PROXY=1` without deploying debug endpoints:
+1. Temporarily set a known test IP header via `curl`:
+   ```bash
+   for i in $(seq 1 16); do
+     curl -s -o /dev/null -w "%{http_code}\n" -H "X-Forwarded-For: 198.51.100.77" https://<your-api-domain>/api/auth/otp/verify -H "Content-Type: application/json" -d '{"email":"x@example.com","purpose":"password_reset","code":"000000"}'
+   done
+   ```
+2. Observe `429 OTP_VERIFY_RATE_LIMITED` only after `otpVerifyIpLimiter` triggers, while a concurrent request with a different client `X-Forwarded-For` IP (or normal browser session) still receives `400 INVALID_OTP` rather than sharing the Render proxy IP bucket. Also inspect Pino logs on Render for distinct `remoteAddress` client values.
+
+### Password Hashing Performance & Optional Sentry Observability
+- **`backend/utils/passwordHash.js`**: Uses native C++ `bcrypt` (libuv worker threads, `BCRYPT_COST = 12`, compatible with `$2a$`/`$2b$` hashes, with `bcryptjs` fallback + `MAX_CONCURRENT_BCRYPT = 24` concurrency guard) and sets `UV_THREADPOOL_SIZE=16` (`index.js`, `ecosystem.config.js`, `render.yaml`).
+- **Optional Sentry (`backend/config/sentry.js`, `frontend/src/utils/sentry.ts`)**: Inactive unless `SENTRY_DSN` / `VITE_SENTRY_DSN` is set; automatically scrubs JWTs, OTPs, emails, phone numbers, addresses, and KYC document fields before sending. See [docs/monitoring.md](docs/monitoring.md).
+
+---
+
+## 11. Integration & Polish Pass Additions (Additive Only)
+
+| Area | File(s) | Additive Change |
+|---|---|---|
+| **UPI Transaction ID / UTR (`paymentReference`)** | `backend/models/Booking.js`, `backend/routes/bookingRoutes.js` | Added optional `paymentReference` (`^[A-Za-z0-9]{8,30}$`, uppercase-normalized) to `Booking` schema and `POST /api/bookings`. Added `PATCH /api/bookings/:id/payment-reference` (booking owner or `admin`/`support`; rejects `409 PAYMENT_ALREADY_VERIFIED` once `paymentStatus === "paid"` and `400` if `cancelled`). |
+| **Technician Decline Reason (`declineReason`)** | `backend/models/Booking.js`, `backend/routes/technicianRoutes.js` | Added optional `declineReason` (`maxlength: 240`) on `Booking` and `PATCH /api/technician/bookings/:id/action` when `action === "reject"` (cleared on subsequent `"accept"`). |
+| **Admin Account Creation Password Policy** | `backend/routes/adminRoutes.js` | Enforced `.min(8)` and `validateStrongPassword` on `POST /api/admin/providers` and `POST /api/admin/staff/support` so admin-provisioned passwords satisfy the same rules as public registration/OTP reset. |
+
+
 

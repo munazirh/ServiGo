@@ -8,6 +8,7 @@ export interface AuthUser {
   email: string;
   phone?: string;
   role: RawRole;
+  emailVerified?: boolean;
   isApproved?: boolean;
   isBlocked?: boolean;
   technicianProfile?: {
@@ -17,7 +18,12 @@ export interface AuthUser {
     aadhaarNumber?: string;
     panNumber?: string;
     idProofUrl?: string;
+    idProofPublicId?: string;
     skillCertificateUrl?: string;
+    skillCertificatePublicId?: string;
+    hasIdProof?: boolean;
+    hasSkillCertificate?: boolean;
+    hasDocument?: boolean;
     documentsVerified?: boolean;
     verificationNotes?: string;
     availability?: Record<string, boolean>;
@@ -82,8 +88,14 @@ export interface BookingItem {
   price: number;
   paymentMethod: "upi" | "card" | "cash";
   paymentStatus: "pending" | "paid" | "failed";
+  paymentReference?: string;
+  paymentVerifiedBy?: { _id?: string; name?: string; role?: string } | string | null;
+  paymentVerifiedAt?: string | null;
+  paymentVerificationMethod?: "none" | "cash_collected" | "staff_verified";
+  paymentNote?: string;
   status: "pending" | "assigned" | "completed" | "cancelled";
   technicianAction?: "none" | "accepted" | "rejected";
+  declineReason?: string;
   rating?: number;
   review?: string;
   createdAt?: string;

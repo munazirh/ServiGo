@@ -13,7 +13,7 @@ const registerSchema = z.object({
   name: z.string().trim().min(2, "Name is required").max(80),
   email: z.string().trim().email("Valid email is required").max(120),
   phone: indianPhoneSchema,
-  password: z.string().min(6, "Password must be at least 6 characters").max(128),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
 });
 
 const loginSchema = z.object({
@@ -21,9 +21,12 @@ const loginSchema = z.object({
   password: z.string().min(1, "Password is required").max(128),
 });
 
+// Accepts either new reset contract OR legacy phone payload so controller can return 410 RESET_CONTRACT_DEPRECATED
 const resetSchema = z.object({
-  phone: indianPhoneSchema,
-  newPassword: z.string().min(6, "New password must be at least 6 characters").max(128),
+  email: z.string().trim().email().max(120).optional(),
+  resetToken: z.string().trim().min(16).max(200).optional(),
+  phone: z.string().trim().max(30).optional(),
+  newPassword: z.string().min(1).max(128),
 });
 
 router.post("/customer/register", authLimiter, validate({ body: registerSchema }), customerController.register);

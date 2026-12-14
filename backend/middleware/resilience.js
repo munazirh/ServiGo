@@ -2,6 +2,7 @@ const { rateLimit } = require("express-rate-limit");
 const { ZodError } = require("zod");
 const { isDbReady } = require("../config/db");
 const { logger } = require("../config/logger");
+const { captureSentryException } = require("../config/sentry");
 
 class AppError extends Error {
   constructor(status, code, message, details = undefined) {
@@ -53,9 +54,27 @@ function requireDbReady(req, res, next) {
   next();
 }
 
+function isStreamingExportRequest(req) {
+  const p = String(req.path || req.originalUrl || "").split("?")[0];
+  return (
+    p === "/api/admin/bookings/export" ||
+    /^\/api\/admin\/reports\/[^/]+\/export$/.test(p)
+  );
+}
+
 function requestTimeout(ms = 25000) {
   return (req, res, next) => {
+    if (isStreamingExportRequest(req)) {
+      return next();
+    }
+
+    const ac = new AbortController();
+    req.abortSignal = ac.signal;
+    req.timedOut = false;
+
     const timer = setTimeout(() => {
+      req.timedOut = true;
+      ac.abort(new Error("REQUEST_TIMEOUT"));
       if (!res.headersSent) {
         res.status(503).json({
           success: false,
@@ -65,13 +84,17 @@ function requestTimeout(ms = 25000) {
         });
       }
     }, ms);
-    res.on("finish", () => clearTimeout(timer));
-    res.on("close", () => clearTimeout(timer));
+    timer.unref?.();
+
+    const cleanup = () => clearTimeout(timer);
+    res.on("finish", cleanup);
+    res.on("close", cleanup);
     next();
   };
 }
 
 function notFoundHandler(req, res) {
+  if (res.headersSent || req.timedOut) return;
   res.status(404).json({
     success: false,
     code: "NOT_FOUND",
@@ -81,7 +104,7 @@ function notFoundHandler(req, res) {
 }
 
 function errorHandler(err, req, res, _next) {
-  if (res.headersSent) return;
+  if (res.headersSent || req.timedOut) return;
 
   const requestId = req.id;
 
@@ -115,6 +138,9 @@ function errorHandler(err, req, res, _next) {
   }
 
   if (err instanceof AppError) {
+    if (err.retryAfterSec) {
+      res.setHeader("Retry-After", String(err.retryAfterSec));
+    }
     return res.status(err.status).json({
       success: false,
       code: err.code,
@@ -134,7 +160,12 @@ function errorHandler(err, req, res, _next) {
     });
   }
 
-  if (err && typeof err.message === "string" && err.message.startsWith("Only image or PDF files")) {
+  if (
+    err &&
+    typeof err.message === "string" &&
+    (err.message.startsWith("Only image or PDF files") ||
+      err.message.startsWith("Only image files"))
+  ) {
     return res.status(400).json({
       success: false,
       code: "INVALID_FILE_TYPE",
@@ -199,6 +230,13 @@ function errorHandler(err, req, res, _next) {
     "Unhandled request error"
   );
 
+  captureSentryException(err, {
+    requestId,
+    method: req.method,
+    path: req.originalUrl,
+    status: 500,
+  });
+
   res.status(500).json({
     success: false,
     code: "INTERNAL_ERROR",
@@ -243,9 +281,16 @@ const authLimiter = makeRateLimiter({
 
 const resetLimiter = makeRateLimiter({
   windowMs: 15 * 60 * 1000,
-  max: isTest ? 100 : 5,
+  max: isTest ? 100 : 15,
   code: "RESET_RATE_LIMITED",
   message: "Too many password reset attempts. Please try again later.",
+});
+
+const otpVerifyIpLimiter = makeRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: () => Number(process.env.RATE_LIMIT_OTP_VERIFY_IP_MAX || (process.env.NODE_ENV === "test" ? 100 : 30)),
+  code: "OTP_VERIFY_RATE_LIMITED",
+  message: "Too many verification attempts from this network. Please try again in 15 minutes.",
 });
 
 const searchLimiter = makeRateLimiter({
@@ -270,9 +315,11 @@ module.exports = {
   requestTimeout,
   notFoundHandler,
   errorHandler,
+  makeRateLimiter,
   apiLimiter,
   authLimiter,
   resetLimiter,
+  otpVerifyIpLimiter,
   searchLimiter,
   uploadLimiter,
 };

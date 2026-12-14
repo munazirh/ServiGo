@@ -137,7 +137,7 @@ test.describe("Multi-role real-time portal & isolation suite", () => {
     await adminCtx.close();
   });
 
-  test("technician and support legacy portals render all tabs with zero overflow and console errors", async ({
+  test("technician and support portals render all routes with zero overflow and console errors", async ({
     page,
   }, testInfo) => {
     const role = testInfo.project.name;
@@ -150,8 +150,16 @@ test.describe("Multi-role real-time portal & isolation suite", () => {
 
     const hashRoutes =
       role === "technician"
-        ? ["#/technician/overview", "#/technician/jobs", "#/technician/earnings", "#/technician/profile"]
-        : ["#/support/overview", "#/support/tools", "#/support/profile"];
+        ? ["#/technician/today", "#/technician/jobs", "#/technician/earnings", "#/technician/profile"]
+        : [
+            "#/support/bookings",
+            "#/support/phone-booking",
+            "#/support/technicians",
+            "#/support/customers",
+            "#/support/tickets",
+            "#/support/account",
+          ];
+    const markerSelector = role === "technician" ? ".tech-main" : "#admin-main-content";
 
     for (const vp of [
       { width: 360, height: 740 },
@@ -160,7 +168,7 @@ test.describe("Multi-role real-time portal & isolation suite", () => {
       await page.setViewportSize(vp);
       for (const h of hashRoutes) {
         await page.goto(`/${h}`, { waitUntil: "networkidle" });
-        await expect(page.locator(".content")).toBeVisible({ timeout: 10000 });
+        await expect(page.locator(markerSelector)).toBeVisible({ timeout: 10000 });
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth
         );

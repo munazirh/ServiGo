@@ -6,6 +6,9 @@ import "./styles/ui.css";
 import "./components/loading/loading.css";
 import "./styles/customer.css";
 import App from "./App";
+import { initFrontendSentry } from "./utils/sentry";
+
+initFrontendSentry();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

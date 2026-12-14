@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createBooking, resolveMediaUrl, seedServices } from "../services/api";
 import type { AuthUser, BookingItem, ServiceItem } from "../types";
 import {
@@ -9,6 +9,9 @@ import {
 import { extract10Digits, getSavedAddresses } from "../utils/session";
 import { Icon, LazyImage } from "./Icons";
 import { NativeDialog } from "./NativeDialog";
+import { BUSINESS_CONFIG } from "../config/business";
+import { COPY } from "../copy";
+import { UPI_REF_REGEX } from "../utils/passwordPolicy";
 
 interface BookingSheetProps {
   open: boolean;
@@ -63,28 +66,36 @@ export default function BookingSheet({
   const [addressLine1, setAddressLine1] = useState("");
   const [addressLine2, setAddressLine2] = useState("");
   const [landmark, setLandmark] = useState("");
-  const [subcity, setSubcity] = useState("Godda Town");
-  const [city, setCity] = useState("Godda");
-  const [stateName, setStateName] = useState("Jharkhand");
-  const [pincode, setPincode] = useState("814133");
+  const [subcity, setSubcity] = useState(BUSINESS_CONFIG.subcities[0] || BUSINESS_CONFIG.city);
+  const [city, setCity] = useState(BUSINESS_CONFIG.city);
+  const [stateName, setStateName] = useState(BUSINESS_CONFIG.state);
+  const [pincode, setPincode] = useState(BUSINESS_CONFIG.defaultPincode);
   const [googleMapsLink, setGoogleMapsLink] = useState("");
   const [geoStatus, setGeoStatus] = useState("");
 
   const [selectedDate, setSelectedDate] = useState(dates[1].iso);
   const [selectedTime, setSelectedTime] = useState("10:00");
   const [paymentMethod, setPaymentMethod] = useState<"upi" | "card" | "cash">("upi");
+  const [paymentReference, setPaymentReference] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [error, setError] = useState("");
   const [createdBooking, setCreatedBooking] = useState<BookingItem | null>(null);
+  const idempotencyKeyRef = useRef<string>("");
+
+  const createAttemptKey = () =>
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `bk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
   useEffect(() => {
     if (!open) return;
     setStep(1);
     setError("");
     setCreatedBooking(null);
+    idempotencyKeyRef.current = createAttemptKey();
 
     const saved = getSavedAddresses();
     const defaultAddr = saved.find((a) => a.isDefault) || saved[0];
@@ -174,8 +185,8 @@ export default function BookingSheet({
   const upiUri = useMemo(() => {
     const amount = Number(selectedService?.price || 0);
     const note = `${selectedService?.name || "ServiGo Service"} Booking`;
-    return `upi://pay?pa=${encodeURIComponent("7970503756@upi")}&pn=${encodeURIComponent(
-      "ServiGo"
+    return `upi://pay?pa=${encodeURIComponent(BUSINESS_CONFIG.upiId)}&pn=${encodeURIComponent(
+      BUSINESS_CONFIG.brandName
     )}&am=${amount}&cu=INR&tn=${encodeURIComponent(note)}`;
   }, [selectedService]);
 
@@ -252,6 +263,12 @@ export default function BookingSheet({
         return;
       }
 
+      const cleanRef = paymentReference.trim().toUpperCase();
+      if (paymentMethod === "upi" && cleanRef && !UPI_REF_REGEX.test(cleanRef)) {
+        setError("UPI reference / UTR must be 8-30 letters and digits.");
+        return;
+      }
+
       try {
         setSubmitting(true);
         const mapsUrl =
@@ -276,7 +293,10 @@ export default function BookingSheet({
           date: selectedDate,
           time: selectedTime,
           paymentMethod,
+          paymentReference: paymentMethod === "upi" && cleanRef ? cleanRef : undefined,
+          idempotencyKey: idempotencyKeyRef.current || createAttemptKey(),
         });
+        idempotencyKeyRef.current = createAttemptKey();
         setCreatedBooking(booking);
         setStep(4);
         onBooked(booking);
@@ -593,21 +613,33 @@ export default function BookingSheet({
                 <div className="upi-qr-box">
                   <img src={upiQrUrl} alt="UPI QR Code for payment" loading="eager" />
                   <b>Pay ₹{selectedService?.price || 0} via UPI</b>
-                  <small>UPI ID: 7970503756@upi</small>
+                  <small>UPI ID: {BUSINESS_CONFIG.upiId}</small>
                   <div style={{ marginTop: 8, display: "flex", justifyContent: "center", gap: 8 }}>
                     <button
                       type="button"
                       className={`secondary-pill-btn ${copiedUpi ? "copied" : ""}`}
                       onClick={() => {
-                        navigator.clipboard?.writeText("7970503756@upi");
+                        navigator.clipboard?.writeText(BUSINESS_CONFIG.upiId);
                         setCopiedUpi(true);
-                        onNotify?.("UPI ID copied: 7970503756@upi");
+                        onNotify?.(`UPI ID copied: ${BUSINESS_CONFIG.upiId}`);
                         window.setTimeout(() => setCopiedUpi(false), 2500);
                       }}
                     >
                       {copiedUpi ? "UPI ID copied ✓" : "Copy UPI ID"}
                     </button>
                   </div>
+                  <label htmlFor="bs-upi-ref" style={{ marginTop: 12, textAlign: "left", display: "block" }}>
+                    <span className="field-label">UPI Transaction ID / UTR (optional)</span>
+                    <input
+                      id="bs-upi-ref"
+                      type="text"
+                      maxLength={30}
+                      placeholder={COPY.placeholders.upiReference}
+                      value={paymentReference}
+                      onChange={(e) => setPaymentReference(e.target.value)}
+                    />
+                    <small>{COPY.helpers.upiAfterBooking}</small>
+                  </label>
                 </div>
               )}
 
@@ -616,8 +648,8 @@ export default function BookingSheet({
                   <span>{selectedService?.name}</span>
                   <small>
                     {paymentMethod === "cash"
-                      ? "Pay after service completion"
-                      : "Instant online confirmation"}
+                      ? "Pay cash on visit after service completion"
+                      : "Payment is confirmed by our team after verification"}
                   </small>
                 </div>
                 <b>₹{selectedService?.price || 0}</b>

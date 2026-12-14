@@ -122,12 +122,14 @@ export function SocketProvider({
     onReconnectSync,
     onForceLogout,
   });
-  callbacksRef.current = {
-    onIncomingNotification,
-    onDomainEvent,
-    onReconnectSync,
-    onForceLogout,
-  };
+  useEffect(() => {
+    callbacksRef.current = {
+      onIncomingNotification,
+      onDomainEvent,
+      onReconnectSync,
+      onForceLogout,
+    };
+  }, [onIncomingNotification, onDomainEvent, onReconnectSync, onForceLogout]);
 
   // Document title unread badge when notifications exist
   useEffect(() => {
@@ -208,6 +210,7 @@ export function SocketProvider({
       const msg = String(err?.message || "");
       if (
         msg === "TOKEN_EXPIRED" ||
+        msg === "TOKEN_REVOKED" ||
         msg === "INVALID_TOKEN" ||
         msg === "ACCOUNT_BLOCKED" ||
         msg === "TECHNICIAN_UNAPPROVED" ||

@@ -232,12 +232,12 @@ describe("ServiGo Hardened Backend & Admin API Suite", () => {
     expect(Array.isArray(supRes.body.data)).toBe(true);
   });
 
-  it("protects /api/services/seed and blocks privileged roles from public reset-password", async () => {
+  it("protects /api/services/seed and retires insecure phone reset-password contract", async () => {
     await request(app).post("/api/services/seed").expect(401);
     await request(app)
       .post("/api/customer/reset-password")
       .send({ phone: "+919000000001", newPassword: "hackedPassword" })
-      .expect(403);
+      .expect(410);
   });
 
   it("never leaks password hashes in login, block, or approval responses", async () => {

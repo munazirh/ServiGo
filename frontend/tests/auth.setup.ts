@@ -29,15 +29,15 @@ const ROLES: RoleSpec[] = [
     role: "technician",
     emailEnv: "ROLE_TECHNICIAN_EMAIL",
     passEnv: "ROLE_TECHNICIAN_PASSWORD",
-    expectedHeading: /Hello,\s*Ravi/i,
-    expectedMarker: /Total earnings|jobs assigned|UP NEXT/i,
+    expectedHeading: /active/i,
+    expectedMarker: /Active queue|Total earnings|Assigned visits|No assigned jobs/i,
   },
   {
     role: "support",
     emailEnv: "ROLE_SUPPORT_EMAIL",
     passEnv: "ROLE_SUPPORT_PASSWORD",
-    expectedHeading: /Support desk/i,
-    expectedMarker: /Bookings & dispatch|SERVICE DESK/i,
+    expectedHeading: /Bookings/i,
+    expectedMarker: /Bookings|Search/i,
   },
   {
     role: "admin",
@@ -79,17 +79,17 @@ for (const spec of ROLES) {
     await page.locator("button.auth-submit").click();
 
     const headingLoc =
-      spec.role === "admin"
+      spec.role === "admin" || spec.role === "support"
         ? page.locator("#admin-main-content h1")
         : spec.role === "customer"
           ? page.locator(".cust-hero h1")
-          : page.locator(".topbar h1");
+          : page.locator(".tech-hero-card h1");
     const contentLoc =
-      spec.role === "admin"
+      spec.role === "admin" || spec.role === "support"
         ? page.locator("#admin-main-content")
         : spec.role === "customer"
           ? page.locator(".cust-main")
-          : page.locator(".content");
+          : page.locator(".tech-main");
 
     await expect(headingLoc).toContainText(spec.expectedHeading, {
       timeout: 15000,

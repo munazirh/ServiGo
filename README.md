@@ -1,531 +1,198 @@
-# ServiGo - Service Booking Platform
+<div align="center">
 
-A comprehensive full-stack service booking platform that connects customers with service providers. Built with React, Node.js, Express, and MongoDB.
+# ⚡ ServiGo — Doorstep Appliance Repair & Operations Platform
 
-## 📋 Table of Contents
+**A full-stack, multi-role home appliance service booking, technician dispatch, and real-time operations platform.**
 
-- [Project Overview](#project-overview)
-- [Tech Stack](#tech-stack)
-- [Project Structure](#project-structure)
-- [Features](#features)
-- [Getting Started](#getting-started)
-- [Environment Variables](#environment-variables)
-- [API Endpoints](#api-endpoints)
-- [User Roles & Permissions](#user-roles--permissions)
-- [Database Models](#database-models)
-- [Frontend Routes](#frontend-routes)
-- [Available Scripts](#available-scripts)
-- [License](#license)
+[![Live App](https://img.shields.io/badge/Live-servigo.me-0a6c5b?style=for-the-badge)](https://servigo.me)
+[![React 19](https://img.shields.io/badge/React-19%20%2B%20TypeScript-073d35?style=for-the-badge&logo=react&logoColor=d9f14d)](frontend/package.json)
+[![Express 5](https://img.shields.io/badge/Express-5%20%2B%20Node.js-0a6c5b?style=for-the-badge&logo=express&logoColor=white)](backend/package.json)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose%209-13231f?style=for-the-badge&logo=mongodb&logoColor=d9f14d)](backend/models)
+[![Socket.IO](https://img.shields.io/badge/Realtime-Socket.IO%204-073d35?style=for-the-badge&logo=socketdotio&logoColor=d9f14d)](backend/services/socketServer.js)
+
+[Live Platform](https://servigo.me) · [Backend Architecture](backend/BACKEND_ARCHITECTURE.md) · [Design & Frontend Architecture](frontend/DESIGN_ARCHITECTURE.md) · [Admin API Docs](docs/admin-api.md)
+
+</div>
 
 ---
 
-## 📱 Project Overview
+## ✨ Overview
 
-ServiGo is a multi-role service booking platform that enables customers to browse and book various services (like AC repair, plumbing, electrical work, etc.), while service providers can manage their assignments. The platform includes an admin dashboard for overall management and a support system for handling customer issues.
+**ServiGo** unifies a consumer-grade appliance repair marketplace with an enterprise operations suite—all behind **one unified authentication surface** that automatically routes users into strict, lazy-loaded portals based on their server-verified role:
 
-### Key Highlights
+- **Customer Portal** — Browse verified appliance services (AC, Fridge, Washing Machine, Geyser, Microwave, TV, RO Purifier, Chimney), book doorstep visits via a 4-step wizard, track technicians live, rate/review visits, and raise support tickets.
+- **Technician Portal** — View assigned field jobs, accept/decline/complete visits with atomic state updates, manage skills & weekly availability, and track completed earnings.
+- **Support Desk Portal** — Assisted phone caller booking, rapid customer phone/email lookup, live dispatch handoff, and ticket resolution.
+- **Admin Workspace** — Real-time operational pulse (IST `Asia/Kolkata` date ranges & period comparisons), Table/Kanban/Calendar dispatch views, service & product catalog management with Cloudinary 4:3 image cropping, technician onboarding & verification, Customer 360 timelines, split-inbox support tickets, Recharts analytics + streaming CSV exports, and `Ctrl/Cmd + K` command palette.
 
-- 🔐 Secure JWT-based authentication
-- 📅 Real-time service booking
-- 👥 Multi-role system (Admin, Customer, Technician, Support)
-- 🎫 Ticket/Support system
-- 📱 Responsive design
-- 🌙 Light/Dark theme support
+---
+
+## 📸 Visual Snapshots
+
+### 1. Consumer Experience & Mobile Flow
+
+| Desktop Home (`1440px`) | Mobile Home (`390px`) |
+| :---: | :---: |
+| ![ServiGo Customer Desktop Home](docs/screenshots/customer-home-desktop.png) | ![ServiGo Customer Mobile Home](docs/screenshots/customer-home-mobile.png) |
+
+| 4-Step Doorstep Booking Wizard | Signature Frosted Gear Loader |
+| :---: | :---: |
+| ![Customer 4-Step Booking Wizard](docs/screenshots/customer-booking-wizard.png) | ![ServiGo Frosted Gear Loader](docs/screenshots/gear-loader-mobile.png) |
+
+---
+
+### 2. Admin Operations Workspace & Technician Portal
+
+| Operations Overview & Performance Pulse | Bookings & Dispatch (Table / Kanban / Calendar) |
+| :---: | :---: |
+| ![Admin Operations Overview](docs/screenshots/admin-dashboard.png) | ![Admin Bookings & Dispatch](docs/screenshots/admin-bookings.png) |
+
+| Service Catalog & Inline Controls | Analytics, Payment Mix & CSV Reports |
+| :---: | :---: |
+| ![Admin Service Catalog](docs/screenshots/admin-services.png) | ![Admin Analytics & Reports](docs/screenshots/admin-reports.png) |
+
+| Technician Field Portal (`1440px`) |
+| :---: |
+| ![Technician Field Portal](docs/screenshots/technician-portal.png) |
+
+---
+
+## 🏗 Architecture Highlights
+
+### Role-Isolated Portals (Zero Cross-Role Bundle Leak)
+- **`React.lazy` Entrypoints**: Customers never download Admin CSS, Recharts, or TanStack Table bundles (`frontend/src/portals/{customer,technician,support,admin}/`).
+- **Server-Verified Role Reconciliation**: Every session boot verifies identity against `GET /api/customer/me` and enforces scoped `#/<portal>/<screen>` hash routing.
+- **Design System (`Forest Emerald & Lime`)**: Built on `Bricolage Grotesque` (display), `Inter` (UI/forms), and `Manrope` (tabular `₹` figures & metrics), with zero `!important` overrides and `44px+` mobile touch targets verified across `360px` to `1920px`.
+
+### Production-Grade Backend & Real-Time Engine
+- **Express 5 + Resilience Pipeline**: Structured `pino` / `pino-http` logging with request IDs and sensitive-field redaction, `helmet`, strict CORS allowlist, `hpp`, in-place NoSQL `$`/`.` operator sanitization, request timeouts, tiered `express-rate-limit` guards, `/health` & `/ready` probes (`503` on DB loss), and graceful `SIGTERM`/`SIGINT` shutdown.
+- **Atomic Workflows & Audit Trail**: Enforced booking state machine (`pending → assigned → completed / cancelled`) via atomic `findOneAndUpdate`, soft deletes (`isDeleted`) preserving historical booking integrity, and automatic `AuditLog` tracking.
+- **DB-First Socket.IO Targeting**: Notifications are persisted to MongoDB (`Notification`) first, then pushed over JWT-authenticated Socket.IO rooms (`user:<id>`, `role:admin`, `role:support`) with strict room isolation, 5-socket connection caps, per-socket rate limits, and instant `session:force-logout` when an account is suspended.
+- **Cloudinary Media Pipeline**: Client-side EXIF auto-orientation, `4:3` crop/zoom & compression paired with backend magic-byte signature validation (`JPEG`/`PNG`/`WEBP`/`AVIF`) and automatic local `/uploads` disk fallback when Cloudinary keys are omitted.
 
 ---
 
 ## 🛠 Tech Stack
 
-### Frontend
-- **React** (19.x) - UI Library
-- **React Router** (7.x) - Client-side routing
-- **Bootstrap** (5.3.x) - CSS Framework
-- **Firebase** - Authentication
-- **React Scripts** - Build tooling
-
-### Backend
-- **Node.js** - JavaScript runtime
-- **Express.js** (5.x) - Web framework
-- **MongoDB** - NoSQL database
-- **Mongoose** - ODM for MongoDB
-- **JSON Web Token (JWT)** - Authentication
-- **Bcryptjs** - Password hashing
-- **Nodemailer** - Email service
-- **Multer** - File uploads
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | React 19, TypeScript 5.7, Vite 6, Tailwind CSS 4, TanStack Query 5, TanStack Table 8, Recharts 3, Socket.IO Client |
+| **Backend** | Node.js, Express 5, MongoDB + Mongoose 9, Socket.IO 4, Zod 4, JWT, Bcryptjs, Multer, Cloudinary, Nodemailer, Pino |
+| **Testing & Tooling** | Vitest, Supertest, Autocannon (backend); Playwright visual + responsive overflow suite (frontend) |
 
 ---
 
-## 📂 Project Structure
+## 📂 Repository Structure
 
-```
-Project_01/
-├── backend/                      # Backend server
-│   ├── controllers/              # Route controllers
-│   │   ├── authController.js
-│   │   ├── customerController.js
-│   │   └── productController.js
-│   ├── middleware/              # Custom middleware
-│   │   ├── admin.js            # Admin authorization
-│   │   ├── auth.js             # JWT authentication
-│   │   ├── staff.js            # Staff authorization
-│   │   └── technician.js       # Technician authorization
-│   ├── models/                  # Mongoose schemas
-│   │   ├── Booking.js         # Booking schema
-│   │   ├── customer.js         # User/Customer schema
-│   │   ├── Notification.js     # Notification schema
-│   │   ├── product.js          # Product schema
-│   │   ├── Service.js          # Service schema
-│   │   └── Ticket.js           # Support ticket schema
-│   ├── routes/                  # API routes
-│   │   ├── adminRoutes.js
-│   │   ├── authRoutes.js
-│   │   ├── bookingRoutes.js
-│   │   ├── customerRoutes.js
-│   │   ├── notificationRoutes.js
-│   │   ├── productRoutes.js
-│   │   ├── serviceRoutes.js
-│   │   ├── technicianRoutes.js
-│   │   └── ticketRoutes.js
-│   ├── uploads/                 # Uploaded files
-│   ├── utils/                   # Utility functions
-│   │   ├── email.js            # Email sending
-│   │   └── notify.js           # Notifications
-│   ├── index.js                # Server entry point
-│   ├── server.js               # Alternative server file
-│   └── package.json            # Backend dependencies
-│
-├── frontend/                    # React frontend
-│   ├── public/                 # Static files
-│   │   └── index.html
+```text
+ServiGo-main/
+├── backend/
+│   ├── config/          # Zod env validation, MongoDB pooling & lifecycle, Pino logger
+│   ├── controllers/     # Auth, customer login/register/reset, product controllers
+│   ├── middleware/      # JWT + live DB check, requireRole RBAC, resilience & Zod validator
+│   ├── models/          # Customer, Service, Booking, Product, Ticket, Notification, AuditLog
+│   ├── routes/          # Domain REST routers + /api/admin & /api/admin/reports analytics
+│   ├── services/        # Socket.IO server, Cloudinary service, IST dashboard aggregations
+│   ├── utils/           # DB-first notify engine, state transitions, login lockout, audit log
+│   ├── scripts/         # Local-guarded index sync, load smoke test, Cloudinary migration
+│   ├── tests/           # Vitest integration suites (RBAC, uploads, Socket.IO targeting)
+│   └── BACKEND_ARCHITECTURE.md
+├── frontend/
 │   ├── src/
-│   │   ├── components/         # Reusable components
-│   │   │   ├── AdminSidebar.js
-│   │   │   ├── AdminTopbar.js
-│   │   │   ├── FixedCallButton.js
-│   │   │   ├── Footer.js
-│   │   │   ├── Login.js
-│   │   │   ├── Navbar.js
-│   │   │   ├── PrivateRoute.js
-│   │   │   ├── ProductCard.js
-│   │   │   ├── Profile.js
-│   │   │   ├── Register.js
-│   │   │   └── dashboard/       # Dashboard components
-│   │   ├── layouts/             # Layout components
-│   │   ├── pages/               # Page components
-│   │   │   ├── About.js
-│   │   │   ├── AdminDashboard.js
-│   │   │   ├── AdminProducts.js
-│   │   │   ├── AdminServices.js
-│   │   │   ├── AdminBookings.js
-│   │   │   ├── AdminTickets.js
-│   │   │   ├── AdminUsers.js
-│   │   │   ├── Contact.js
-│   │   │   ├── Dashboard.js
-│   │   │   ├── FAQ.js
-│   │   │   ├── Home.js
-│   │   │   ├── PrivacyPolicy.js
-│   │   │   ├── RaiseTicket.js
-│   │   │   ├── Services.js
-│   │   │   ├── TermsOfService.js
-│   │   │   ├── TechnicianDashboard.js
-│   │   │   └── ...more pages
-│   │   ├── services/            # API services
-│   │   │   ├── adminApi.js
-│   │   │   ├── api.js
-│   │   │   └── technicianApi.js
-│   │   ├── utils/               # Frontend utilities
-│   │   │   └── session.js
-│   │   ├── App.js              # Main app component
-│   │   ├── firebase.js         # Firebase config
-│   │   └── index.js            # Entry point
-│   └── package.json            # Frontend dependencies
-│
-└── README.md                    # This file
+│   │   ├── admin/       # Redesigned Admin workspace (screens, components, hooks, query client)
+│   │   ├── portals/     # Lazy-loaded role shells (customer, technician, support, admin)
+│   │   ├── shared/      # SocketProvider, useHashRoute, shared API client, error boundaries
+│   │   ├── components/  # GearLoader, Skeletons, LazyImage, shared UI primitives, LoginPanel
+│   │   └── styles/      # tokens.css, ui.css, customer.css, admin.css (code-split)
+│   ├── tests/           # Playwright auth setup, overflow audit & visual snapshots
+│   └── DESIGN_ARCHITECTURE.md
+├── docs/
+│   ├── screenshots/     # README showcase snapshots
+│   ├── admin-api.md     # Admin endpoint contracts & query parameters
+│   └── cloudinary-setup.md
+├── DESIGN.md
+└── README.md
 ```
 
 ---
 
-## ✨ Features
-
-### Customer Features
-- 🔍 Browse available services
-- 📅 Book services with date/time selection
-- 📍 Provide address and location details
-- 💳 Multiple payment methods (UPI, Card, Cash)
-- 📊 View booking history and status
-- ⭐ Rate and review completed services
-- 🎫 Raise support tickets
-- 👤 Manage profile
-
-### Technician Features
-- 📋 View assigned bookings
-- ✔ Accept/Reject service requests
-- 📝 Update booking status
-- 👤 Manage technician profile
-
-### Admin Features
-- 📊 Dashboard with analytics
-- 🛠 Manage services (CRUD)
-- 📦 Manage products
-- 👥 Manage users (customers, technicians)
-- 📅 View and manage all bookings
-- 🎫 Handle support tickets
-- 📈 View reports and statistics
-
-### Support Staff Features
-- 👥 Manage customers
-- 📅 View/manage bookings
-- 🛠 Manage services
-- 👨‍🔧 Manage service providers
-
----
-
-## 🚀 Getting Started
+## 🚀 Getting Started (Local Development)
 
 ### Prerequisites
+- **Node.js** `v18+` (recommended `v20+`)
+- **MongoDB** running locally (`mongodb://127.0.0.1:27017`) or MongoDB Atlas URI
+- **npm**
 
-- Node.js (v14 or higher)
-- MongoDB (local or Atlas cloud)
-- npm or yarn
-
-### Installation
-
-1. **Clone the repository**
-
-```bash
-cd e:/Project_01
-```
-
-2. **Install Backend Dependencies**
+### 1. Backend Setup
 
 ```bash
 cd backend
 npm install
+cp .env.example .env
 ```
 
-3. **Install Frontend Dependencies**
-
-```bash
-cd frontend
-npm install
-```
-
-4. **Configure Environment Variables**
-
-Create a `.env` file in the `backend` directory:
+Edit `backend/.env` with your local MongoDB URI and a random 16+ character `JWT_SECRET`:
 
 ```env
-PORT=5000
-MONGO_URI=mongodb://127.0.0.1:27017/serviceApp
-JWT_SECRET=your_jwt_secret_key_here
+PORT=5001
+NODE_ENV=development
+MONGO_URI=mongodb://127.0.0.1:27017/servigo
+JWT_SECRET=replace_with_a_long_random_secret_at_least_32_chars
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+FRONTEND_URL=http://localhost:5173
 ```
 
-5. **Run the Backend Server**
+Start the backend server:
 
 ```bash
-cd backend
 npm start
 ```
 
-The backend will run on `http://localhost:5000`
+> **Health Check:** Open `http://localhost:5001/health` and `http://localhost:5001/ready` to confirm server & MongoDB status.
 
-6. **Run the Frontend Development Server**
+### 2. Frontend Setup
 
 ```bash
 cd frontend
-npm start
+npm install
+npm run dev
 ```
 
-The frontend will run on `http://localhost:3000`
+Open `http://localhost:5173` in your browser (Vite proxies `/api` requests automatically, or configure `VITE_API_URL`).
 
 ---
 
-## 📝 Environment Variables
+## 🧪 Scripts & Testing
 
-### Backend (.env)
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| PORT | Server port number | 5000 |
-| MONGO_URI | MongoDB connection string | mongodb://127.0.0.1:27017/serviceApp |
-| JWT_SECRET | Secret key for JWT token generation | - |
-| EMAIL_USER | Email address for sending notifications | - |
-| EMAIL_PASS | Email password/app password | - |
-
----
-
-## 🔌 API Endpoints
-
-### Authentication Routes (`/api/auth`)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/auth/login` | User login |
-
-### Customer Routes (`/api`)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/customers/register` | Register new customer |
-| GET | `/api/customers/profile` | Get customer profile |
-| PUT | `/api/customers/profile` | Update customer profile |
-| GET | `/api/customers/bookings` | Get customer bookings |
-
-### Service Routes (`/api`)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/services` | Get all services |
-| POST | `/api/services` | Create service (admin) |
-| PUT | `/api/services/:id` | Update service (admin) |
-| DELETE | `/api/services/:id` | Delete service (admin) |
-
-### Booking Routes (`/api`)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/bookings` | Create new booking |
-| GET | `/api/bookings` | Get all bookings |
-| GET | `/api/bookings/:id` | Get booking by ID |
-| PUT | `/api/bookings/:id` | Update booking |
-| PUT | `/api/bookings/:id/status` | Update booking status |
-| POST | `/api/bookings/:id/review` | Add review/rating |
-
-### Product Routes (`/api/products`)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/products` | Get all products |
-| POST | `/api/products` | Add product (admin) |
-| PUT | `/api/products/:id` | Update product (admin) |
-| DELETE | `/api/products/:id` | Delete product (admin) |
-
-### Ticket Routes (`/api`)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/tickets` | Create support ticket |
-| GET | `/api/tickets` | Get user tickets |
-| GET | `/api/tickets/:id` | Get ticket by ID |
-| PUT | `/api/tickets/:id` | Update ticket |
-| PUT | `/api/tickets/:id/assign` | Assign ticket |
-| PUT | `/api/tickets/:id/resolve` | Resolve ticket |
-
-### Admin Routes (`/api/admin`)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/admin/users` | Get all users |
-| PUT | `/api/admin/users/:id` | Update user |
-| DELETE | `/api/admin/users/:id` | Delete user |
-| GET | `/api/admin/stats` | Get dashboard statistics |
-
-### Technician Routes (`/api`)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/technician/bookings` | Get technician bookings |
-| PUT | `/api/technician/bookings/:id/accept` | Accept booking |
-| PUT | `/api/technician/bookings/:id/reject` | Reject booking |
-| PUT | `/api/technician/bookings/:id/complete` | Complete booking |
-
-### Notification Routes (`/api`)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/notifications` | Get user notifications |
-| PUT | `/api/notifications/:id/read` | Mark as read |
-
----
-
-## 👥 User Roles & Permissions
-
-| Role | Description | Access Level |
-|------|-------------|--------------|
-| `customer` | Regular end-user | Book services, view own bookings, raise tickets |
-| `technician` | Service provider | View assigned jobs, accept/reject/complete bookings |
-| `support` | Customer support staff | Manage customers, bookings, services, providers |
-| `admin` | Platform administrator | Full access to all features and settings |
-
----
-
-## 🗄 Database Models
-
-### Customer
-```javascript
-{
-  name: String,
-  email: String (unique),
-  phone: String,
-  password: String (hashed),
-  role: Enum ['user', 'customer', 'technician', 'support', 'admin'],
-  isBlocked: Boolean,
-  isApproved: Boolean,
-  technicianProfile: {
-    skills: [String],
-    city: String,
-    experienceYears: Number,
-    availability: Object
-  }
-}
-```
-
-### Service
-```javascript
-{
-  name: String,
-  description: String,
-  price: Number,
-  category: String,
-  image: String,
-  etaMinutes: Number,
-  isActive: Boolean
-}
-```
-
-### Booking
-```javascript
-{
-  user: ObjectId (ref: Customer),
-  service: ObjectId (ref: Service),
-  technician: ObjectId (ref: Customer),
-  serviceName: String,
-  category: String,
-  location: String,
-  address: {
-    fullName, phone, addressLine1, addressLine2,
-    landmark, city, state, pincode, googleMapsLink
-  },
-  date: String,
-  time: String,
-  price: Number,
-  paymentMethod: Enum ['upi', 'card', 'cash'],
-  paymentStatus: Enum ['pending', 'paid', 'failed'],
-  status: Enum ['pending', 'assigned', 'completed', 'cancelled'],
-  technicianAction: Enum ['none', 'accepted', 'rejected'],
-  rating: Number (1-5),
-  review: String
-}
-```
-
-### Ticket
-```javascript
-{
-  title: String,
-  description: String,
-  category: Enum ['billing', 'technical', 'service', 'feedback', 'complaint', 'other'],
-  priority: Enum ['low', 'medium', 'high', 'urgent'],
-  status: Enum ['open', 'in_progress', 'resolved', 'closed'],
-  createdBy: ObjectId (ref: Customer),
-  assignedTo: ObjectId (ref: Customer),
-  resolvedBy: ObjectId (ref: Customer),
-  resolution: String,
-  attachments: [String]
-}
-```
-
----
-
-## 🖥 Frontend Routes
-
-| Route | Component | Access |
-|-------|-----------|--------|
-| `/` | Home | Public |
-| `/services` | Services | Public |
-| `/about` | About | Public |
-| `/faq` | FAQ | Public |
-| `/contact` | Contact | Public |
-| `/login` | Login | Public |
-| `/register` | Register | Public |
-| `/privacy` | PrivacyPolicy | Public |
-| `/terms` | TermsOfService | Public |
-| `/refund` | RefundPolicy | Public |
-| `/dashboard` | Dashboard | Private (Customer) |
-| `/raise-ticket` | RaiseTicket | Private |
-| `/my-tickets` | MyTickets | Private |
-| `/admin` | AdminDashboard | Private (Admin) |
-| `/admin/services` | AdminServices | Private (Admin) |
-| `/admin/bookings` | AdminBookings | Private (Admin) |
-| `/admin/providers` | AdminProviders | Private (Admin) |
-| `/admin/users` | AdminUsers | Private (Admin) |
-| `/admin/products` | AdminProducts | Private (Admin) |
-| `/admin/tickets` | AdminTickets | Private (Admin) |
-| `/technician` | TechnicianDashboard | Private (Technician) |
-| `/support` | Support Dashboard | Private (Support) |
-
----
-
-## 📦 Available Scripts
-
-### Backend
-
+### Backend (`cd backend`)
 ```bash
-cd backend
-npm start          # Start production server
-npm test           # Run tests
+npm start            # Start Express + Socket.IO server (node index.js)
+npm test             # Run Vitest suite (RBAC, transitions, Cloudinary, Socket.IO)
+npm run test:load    # Autocannon concurrency benchmark against local servigo_load_test DB
+npm run indexes      # Sync MongoDB schema indexes (guarded to localhost unless approved)
 ```
 
-### Frontend
-
+### Frontend (`cd frontend`)
 ```bash
-cd frontend
-npm start          # Start development server
-npm build          # Create production build
-npm test           # Run tests
-npm eject          # Eject from create-react-app
+npm run dev          # Start Vite dev server
+npm run typecheck    # Run TypeScript compiler check (tsc --noEmit)
+npm run build        # Production Vite bundle build (frontend/build)
+npm run test:ui      # Run Playwright responsive, console-error & visual snapshot suite
 ```
 
 ---
 
-## 🔧 Additional Configuration
+## 📚 Further Documentation
 
-### MongoDB Setup
-
-**Local MongoDB:**
-Ensure MongoDB is running locally on port 27017.
-
-**MongoDB Atlas (Cloud):**
-1. Create a cluster on MongoDB Atlas
-2. Get your connection string
-3. Update `MONGO_URI` in `.env`
-
-### Running Both Servers
-
-To run both frontend and backend simultaneously, you can use two terminal windows:
-
-**Terminal 1 (Backend):**
-```bash
-cd backend
-npm start
-```
-
-**Terminal 2 (Frontend):**
-```bash
-cd frontend
-npm start
-```
+- **[Backend Architecture Reference](backend/BACKEND_ARCHITECTURE.md)** — Complete breakdown of Express 5 resilience, schemas, indexes, Socket.IO targeting, Cloudinary fallback, and API endpoints.
+- **[Design & Frontend Architecture](frontend/DESIGN_ARCHITECTURE.md)** — Color tokens, typography scale, portal isolation, GearLoader system, form controls, and Recharts/TanStack Query architecture.
+- **[Admin API Contracts](docs/admin-api.md)** — Request/response shapes and query parameters for `/api/admin/*`.
+- **[Cloudinary Upload Setup](docs/cloudinary-setup.md)** — Environment setup and asset migration guide.
 
 ---
 
-## 📄 License
+<div align="center">
 
-This project is licensed under the ISC License.
+Built with care for fast, trustworthy doorstep home appliance care — **ServiGo** (`servigo.me`)
 
----
-
-## 👨‍💻 Developer Notes
-
-- The project uses JWT for authentication with role-based access control
-- Passwords are hashed using bcryptjs
-- File uploads are handled via Multer and stored in `backend/uploads/`
-- Email notifications are sent via Nodemailer
-- The frontend uses React Context API for state management
-- Firebase is used for additional authentication features
-- Theme (light/dark) preference is persisted in localStorage
-
----
-
-## 📞 Support
-
-For any issues or questions, please raise a ticket through the platform or contact the administrator.
-
+</div>

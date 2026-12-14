@@ -1,27 +1,69 @@
 const IST_OFFSET_MS = 330 * 60 * 1000;
 
+function maskAadhaar(value = "") {
+  const digits = String(value || "").replace(/\D/g, "");
+  if (digits.length < 4) return "";
+  return `XXXX-XXXX-${digits.slice(-4)}`;
+}
+
 function sanitizeUser(user) {
   if (!user) return null;
   const plain = typeof user.toObject === "function" ? user.toObject() : { ...user };
   delete plain.password;
   delete plain.__v;
+  if (plain.technicianProfile) {
+    const tp = { ...plain.technicianProfile };
+    if (tp.aadhaarNumber) {
+      tp.aadhaarNumber = maskAadhaar(tp.aadhaarNumber);
+    }
+    plain.technicianProfile = tp;
+  }
   return plain;
+}
+
+function sanitizeProviderForList(provider) {
+  const clean = sanitizeUser(provider);
+  if (!clean || !clean.technicianProfile) return clean;
+  const tp = { ...clean.technicianProfile };
+  const hasIdProof = Boolean(tp.idProofPublicId || tp.idProofUrl);
+  const hasSkillCertificate = Boolean(tp.skillCertificatePublicId || tp.skillCertificateUrl);
+  tp.hasIdProof = hasIdProof;
+  tp.hasSkillCertificate = hasSkillCertificate;
+  tp.hasDocument = hasIdProof || hasSkillCertificate;
+  delete tp.idProofUrl;
+  delete tp.idProofPublicId;
+  delete tp.skillCertificateUrl;
+  delete tp.skillCertificatePublicId;
+  clean.technicianProfile = tp;
+  return clean;
 }
 
 function escapeRegex(value = "") {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function csvCell(val) {
+  let s = String(val ?? "");
+  if (/^[=+\-@\t\r]/.test(s) || /^[\t\r ]+[=+\-@]/.test(s)) {
+    s = `'${s}`;
+  }
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
 function normalizePhone(value = "") {
-  const digits = String(value).replace(/\D/g, "");
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const digits = raw.replace(/\D/g, "");
   if (digits.length === 10) return `+91${digits}`;
   if (digits.length === 12 && digits.startsWith("91")) return `+${digits}`;
   if (digits.length === 13 && digits.startsWith("091")) return `+91${digits.slice(3)}`;
-  return String(value).trim();
+  if (digits.length === 11 && digits.startsWith("0")) return `+91${digits.slice(1)}`;
+  return raw;
 }
 
 function toLegacy10Digit(value = "") {
-  return String(value).replace(/\D/g, "").slice(-10);
+  const digits = String(value || "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : digits;
 }
 
 function isValidIndianPhone(value = "") {
@@ -71,8 +113,11 @@ function computePreviousRange(currentStart, currentEnd) {
 
 module.exports = {
   IST_OFFSET_MS,
+  maskAadhaar,
   sanitizeUser,
+  sanitizeProviderForList,
   escapeRegex,
+  csvCell,
   normalizePhone,
   toLegacy10Digit,
   isValidIndianPhone,

@@ -2,7 +2,7 @@ const express = require("express");
 const crypto = require("node:crypto");
 const path = require("node:path");
 const fs = require("node:fs");
-const bcrypt = require("bcryptjs");
+const { hashPassword } = require("../utils/passwordHash");
 const multer = require("multer");
 const { z } = require("zod");
 
@@ -19,7 +19,10 @@ const { AppError, asyncHandler, uploadLimiter } = require("../middleware/resilie
 const {
   isCloudinaryConfigured,
   verifyImageMagicBytes,
+  verifyDocumentMagicBytes,
   uploadBufferToCloudinary,
+  uploadPrivateDocumentToCloudinary,
+  getSignedPrivateDocUrl,
   deleteFromCloudinaryBestEffort,
 } = require("../services/cloudinaryService");
 const {
@@ -44,12 +47,16 @@ const {
   toLegacy10Digit,
   isValidIndianPhone,
   sanitizeUser,
+  sanitizeProviderForList,
+  maskAadhaar,
   escapeRegex,
+  csvCell,
   resolveIstRange,
 } = require("../utils/sanitize");
 const { isValidBookingTransition, getTransitionError } = require("../utils/bookingTransitions");
 const { recordAudit } = require("../utils/audit");
 const { clearDashboardCache } = require("../services/adminDashboardService");
+const { validateStrongPassword } = require("../services/otpService");
 
 const router = express.Router();
 const staffOnly = requireRole("admin", "support");
@@ -59,6 +66,18 @@ const adminOnly = requireRole("admin");
 const uploadsDir = path.join(__dirname, "..", "uploads");
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
+}
+const privateDocsDir = path.join(__dirname, "..", "private_uploads");
+if (!fs.existsSync(privateDocsDir)) {
+  fs.mkdirSync(privateDocsDir, { recursive: true });
+}
+
+function signPrivateFileToken({ providerId, docType, exp }) {
+  const secret = process.env.OTP_SECRET || process.env.JWT_SECRET || "local_dev_doc_secret";
+  return crypto
+    .createHmac("sha256", secret)
+    .update(`${providerId}|${docType}|${exp}`)
+    .digest("hex");
 }
 
 const MIME_TO_EXT = {
@@ -71,17 +90,8 @@ const MIME_TO_EXT = {
 };
 const ALLOWED_EXTS = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf"]);
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadsDir),
-  filename: (_req, file, cb) => {
-    const safeExt = MIME_TO_EXT[String(file.mimetype || "").toLowerCase()] || ".bin";
-    const randomName = `${Date.now()}-${crypto.randomBytes(12).toString("hex")}${safeExt}`;
-    cb(null, randomName);
-  },
-});
-
-const upload = multer({
-  storage,
+const legacyImageMemory = multer({
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 10 },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || "").toLowerCase();
@@ -89,7 +99,7 @@ const upload = multer({
     if (ALLOWED_EXTS.has(ext) && Boolean(MIME_TO_EXT[mime])) {
       return cb(null, true);
     }
-    cb(new Error("Only image or PDF files are allowed (jpeg, jpg, png, gif, webp, pdf)"));
+    cb(new Error("Only image files are allowed (jpeg, jpg, png, gif, webp)"));
   },
 });
 
@@ -100,11 +110,6 @@ function hasPaginationParams(query) {
     query.paginated === "true" ||
     query.paginated === "1"
   );
-}
-
-function csvCell(val) {
-  const s = String(val ?? "");
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 const idParamSchema = z.object({ id: objectIdSchema });
@@ -145,6 +150,12 @@ router.post(
     let result;
     if (isCloudinaryConfigured()) {
       result = await uploadBufferToCloudinary({ buffer: req.file.buffer, kind });
+    } else if (process.env.NODE_ENV === "production") {
+      throw new AppError(
+        503,
+        "IMAGE_STORAGE_NOT_CONFIGURED",
+        "Cloudinary image storage is required in production."
+      );
     } else {
       const extMap = {
         "image/jpeg": ".jpg",
@@ -181,34 +192,207 @@ router.post(
   })
 );
 
-// Legacy file upload endpoint (preserves technician document PDFs & Support fallback)
+const privateDocMemory = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 5 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    const mime = String(file.mimetype || "").toLowerCase();
+    if (ALLOWED_EXTS.has(ext) && Boolean(MIME_TO_EXT[mime])) {
+      return cb(null, true);
+    }
+    cb(new Error("Only image or PDF files are allowed (jpeg, jpg, png, gif, webp, pdf)"));
+  },
+});
+
+// Private technician verification document upload (authenticated Cloudinary or private_uploads; NEVER public /uploads)
+router.post(
+  "/uploads/document",
+  auth,
+  adminOnly,
+  uploadLimiter,
+  privateDocMemory.single("document"),
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      throw new AppError(400, "NO_FILE", "No verification document uploaded.");
+    }
+    if (!verifyDocumentMagicBytes(req.file.buffer, req.file.mimetype)) {
+      throw new AppError(400, "INVALID_FILE_CONTENT", "Document file signature does not match declared type.");
+    }
+    const docTypeRaw = String(req.query.docType || req.body?.docType || "id_proof").toLowerCase();
+    const docType = docTypeRaw === "certificate" ? "certificate" : "id_proof";
+
+    let result;
+    if (isCloudinaryConfigured()) {
+      result = await uploadPrivateDocumentToCloudinary({
+        buffer: req.file.buffer,
+        mime: req.file.mimetype,
+        docType,
+      });
+    } else if (process.env.NODE_ENV === "production") {
+      throw new AppError(
+        503,
+        "IMAGE_STORAGE_NOT_CONFIGURED",
+        "Private Cloudinary document storage is required in production."
+      );
+    } else {
+      const ext = MIME_TO_EXT[String(req.file.mimetype).toLowerCase()] || ".bin";
+      const randomName = `${Date.now()}-${crypto.randomBytes(12).toString("hex")}${ext}`;
+      await fs.promises.writeFile(path.join(privateDocsDir, randomName), req.file.buffer);
+      result = {
+        publicId: `private:${randomName}`,
+        resourceType: ext === ".pdf" ? "raw" : "image",
+        bytes: req.file.size,
+        storage: "private_local",
+      };
+    }
+
+    await recordAudit({
+      req,
+      action: "upload.private_document",
+      entity: "upload",
+      entityId: result.publicId,
+      meta: { docType, storage: result.storage },
+    });
+
+    res.json({
+      publicId: result.publicId,
+      hasDocument: true,
+      storage: result.storage,
+    });
+  })
+);
+
+// Short-lived signed URL target for local/legacy private verification files (never public static /uploads)
+router.get(
+  "/providers/:id/document-file",
+  validate({
+    params: idParamSchema,
+    query: z.object({
+      doc: z.enum(["idProof", "certificate"]),
+      exp: z.coerce.number().int(),
+      sig: z.string().min(32).max(128),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { doc, exp, sig } = req.validatedQuery;
+    if (Math.floor(Date.now() / 1000) > exp) {
+      throw new AppError(403, "SIGNED_URL_EXPIRED", "Signed document link has expired. Request a new one.");
+    }
+    const expectedSig = signPrivateFileToken({ providerId: req.params.id, docType: doc, exp });
+    if (
+      sig.length !== expectedSig.length ||
+      !crypto.timingSafeEqual(Buffer.from(sig, "hex"), Buffer.from(expectedSig, "hex"))
+    ) {
+      throw new AppError(403, "INVALID_SIGNATURE", "Invalid document signature.");
+    }
+
+    const provider = await Customer.findOne({ _id: req.params.id, role: "technician" })
+      .select("technicianProfile")
+      .lean();
+    if (!provider) {
+      throw new AppError(404, "PROVIDER_NOT_FOUND", "Technician not found");
+    }
+
+    const tp = provider.technicianProfile || {};
+    const pubId = doc === "certificate" ? tp.skillCertificatePublicId : tp.idProofPublicId;
+    const rawUrl = doc === "certificate" ? tp.skillCertificateUrl : tp.idProofUrl;
+
+    let filePath = "";
+    if (pubId && pubId.startsWith("private:")) {
+      const safeName = path.basename(pubId.slice("private:".length));
+      filePath = path.join(privateDocsDir, safeName);
+    } else if (rawUrl && rawUrl.includes("/uploads/")) {
+      const safeName = path.basename(String(rawUrl).split("?")[0]);
+      filePath = path.join(uploadsDir, safeName);
+    }
+
+    if (!filePath || !fs.existsSync(filePath)) {
+      throw new AppError(404, "DOCUMENT_NOT_FOUND", "Document file unavailable.");
+    }
+
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, no-store");
+    if (filePath.toLowerCase().endsWith(".pdf")) {
+      res.setHeader("Content-Disposition", "attachment");
+    }
+    res.sendFile(filePath);
+  })
+);
+
+// Legacy image-only endpoint: PDF / KYC documents MUST use POST /api/admin/uploads/document (private storage)
 router.post(
   "/upload",
   auth,
   staffOnly,
-  upload.single("image"),
+  uploadLimiter,
+  legacyImageMemory.single("image"),
   asyncHandler(async (req, res) => {
+    const docHint = String(req.query.docType || req.body?.docType || req.body?.purpose || "").toLowerCase();
+    const ext = path.extname(req.file?.originalname || "").toLowerCase();
+    const mime = String(req.file?.mimetype || "").toLowerCase();
+
+    if (
+      mime === "application/pdf" ||
+      ext === ".pdf" ||
+      ["idproof", "id_proof", "certificate", "kyc", "document"].includes(docHint)
+    ) {
+      throw new AppError(
+        410,
+        "LEGACY_DOC_UPLOAD_DISABLED",
+        "Legacy public document upload is disabled. Use POST /api/admin/uploads/document for private storage."
+      );
+    }
+
     if (!req.file) {
       throw new AppError(400, "NO_FILE", "No image file uploaded");
     }
 
-    const host = req.get("host") || "";
-    const isLocalHost = host.includes("localhost") || host.includes("127.0.0.1");
-    const proto = isLocalHost ? req.protocol : "https";
-    const imageUrl = `${proto}://${host}/uploads/${req.file.filename}`;
+    if (!verifyImageMagicBytes(req.file.buffer, mime)) {
+      throw new AppError(
+        400,
+        "INVALID_IMAGE_CONTENT",
+        "Uploaded file content does not match allowed image format."
+      );
+    }
+
+    let imageUrl = "";
+    let filename = "";
+    let storageMode = "local";
+
+    if (isCloudinaryConfigured()) {
+      const uploaded = await uploadBufferToCloudinary({ buffer: req.file.buffer, kind: "services" });
+      imageUrl = uploaded.secureUrl || uploaded.url;
+      filename = uploaded.publicId;
+      storageMode = uploaded.storage;
+    } else if (process.env.NODE_ENV === "production") {
+      throw new AppError(
+        503,
+        "IMAGE_STORAGE_NOT_CONFIGURED",
+        "Cloudinary image storage is required in production."
+      );
+    } else {
+      const safeExt = MIME_TO_EXT[mime] || ".jpg";
+      filename = `${Date.now()}-${crypto.randomBytes(12).toString("hex")}${safeExt}`;
+      await fs.promises.writeFile(path.join(uploadsDir, filename), req.file.buffer);
+      const host = req.get("host") || "";
+      const isLocalHost = host.includes("localhost") || host.includes("127.0.0.1");
+      const proto = isLocalHost ? req.protocol : "https";
+      imageUrl = `${proto}://${host}/uploads/${filename}`;
+    }
 
     await recordAudit({
       req,
       action: "upload.create",
       entity: "upload",
-      entityId: req.file.filename,
-      after: { mimetype: req.file.mimetype, size: req.file.size },
+      entityId: filename,
+      after: { mimetype: mime, size: req.file.size, storage: storageMode },
     });
 
     res.json({
       message: "Image uploaded successfully",
       imageUrl,
-      filename: req.file.filename,
+      filename,
     });
   })
 );
@@ -300,7 +484,10 @@ router.get(
     }
 
     if (!hasPaginationParams(req.query)) {
-      const services = await Service.find(filter).sort({ createdAt: -1 }).limit(300).lean();
+      const services = await Service.find(filter)
+        .sort({ createdAt: -1, name: 1, _id: 1 })
+        .limit(300)
+        .lean();
       return res.json(services);
     }
 
@@ -313,7 +500,7 @@ router.get(
 
     const [data, total] = await Promise.all([
       Service.find(filter)
-        .sort({ [sortField]: sortDir })
+        .sort({ [sortField]: sortDir, name: 1, _id: 1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
@@ -856,6 +1043,99 @@ router.patch(
   })
 );
 
+// Staff payment verification endpoint (UPI / Card / Cash override)
+router.patch(
+  "/bookings/:id/payment",
+  staffOnly,
+  validate({
+    params: idParamSchema,
+    body: z.object({
+      paymentStatus: z.enum(["pending", "paid", "failed"]),
+      paymentMethod: z.enum(["upi", "card", "cash"]).optional(),
+      paymentNote: z.string().trim().max(300).optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const current = await Booking.findById(req.params.id).lean();
+    if (!current) {
+      throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found");
+    }
+
+    const { paymentStatus, paymentMethod, paymentNote } = req.body;
+    const now = new Date();
+    const updateSet = {
+      paymentStatus,
+      ...(paymentMethod ? { paymentMethod } : {}),
+      ...(paymentNote !== undefined ? { paymentNote } : {}),
+    };
+
+    if (paymentStatus === "paid") {
+      updateSet.paymentVerifiedBy = req.user.id;
+      updateSet.paymentVerifiedAt = now;
+      updateSet.paymentVerificationMethod = "staff_verified";
+    } else {
+      updateSet.paymentVerifiedBy = null;
+      updateSet.paymentVerifiedAt = null;
+      updateSet.paymentVerificationMethod = "none";
+    }
+
+    const updated = await Booking.findByIdAndUpdate(
+      req.params.id,
+      { $set: updateSet },
+      { returnDocument: "after" }
+    )
+      .populate("user", "name email phone")
+      .populate("paymentVerifiedBy", "name role");
+
+    clearDashboardCache();
+    await recordAudit({
+      req,
+      action: "booking.payment_verify",
+      entity: "booking",
+      entityId: updated._id,
+      before: {
+        paymentStatus: current.paymentStatus,
+        paymentVerifiedAt: current.paymentVerifiedAt || null,
+      },
+      after: {
+        paymentStatus: updated.paymentStatus,
+        paymentVerificationMethod: updated.paymentVerificationMethod,
+      },
+      meta: paymentNote ? { paymentNote } : {},
+    });
+
+    const bId = String(updated._id);
+    if (updated.user) {
+      void notifyUser({
+        recipientId: updated.user._id || updated.user,
+        title: paymentStatus === "paid" ? "Payment Verified" : "Payment Status Updated",
+        message:
+          paymentStatus === "paid"
+            ? `Payment of ₹${updated.price} for ${updated.serviceName} has been verified.`
+            : `Payment status for ${updated.serviceName} is now ${paymentStatus}.`,
+        type: "booking",
+        entity: { kind: "booking", id: bId },
+        deepLink: `#/customer/bookings/${bId}`,
+        meta: { bookingId: bId, paymentStatus },
+        socketEvent: "booking:updated",
+        socketPayload: {
+          bookingId: bId,
+          paymentStatus: updated.paymentStatus,
+          paymentVerifiedAt: updated.paymentVerifiedAt,
+        },
+      });
+    }
+    void notifyRoles({
+      roles: ["admin", "support"],
+      excludeUserId: req.user.id,
+      domainEvent: "booking:updated",
+      domainPayload: { bookingId: bId, paymentStatus: updated.paymentStatus },
+    });
+
+    res.json({ message: "Payment verification updated.", booking: updated });
+  })
+);
+
 router.patch(
   "/bookings/:id/assign",
   staffOnly,
@@ -1217,7 +1497,7 @@ router.get(
         .sort({ createdAt: -1 })
         .limit(300)
         .lean();
-      return res.json(providers);
+      return res.json(providers.map(sanitizeProviderForList));
     }
 
     const page = q.page || 1;
@@ -1237,7 +1517,7 @@ router.get(
     ]);
 
     res.json({
-      data,
+      data: data.map(sanitizeProviderForList),
       page,
       limit,
       total,
@@ -1249,6 +1529,62 @@ router.get(
         suspended: suspendedCnt,
       },
     });
+  })
+);
+
+// Generate short-lived signed URL for private technician verification documents (Admin only)
+router.get(
+  "/providers/:id/document-url",
+  adminOnly,
+  validate({
+    params: idParamSchema,
+    query: z.object({
+      doc: z.enum(["idProof", "certificate"]),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const provider = await Customer.findOne({ _id: req.params.id, role: "technician" })
+      .select("technicianProfile")
+      .lean();
+    if (!provider) {
+      throw new AppError(404, "PROVIDER_NOT_FOUND", "Technician not found");
+    }
+
+    const { doc } = req.validatedQuery;
+    const tp = provider.technicianProfile || {};
+    const pubId = doc === "certificate" ? tp.skillCertificatePublicId : tp.idProofPublicId;
+    const legacyUrl = doc === "certificate" ? tp.skillCertificateUrl : tp.idProofUrl;
+
+    let signedUrl = "";
+    const expiresInSeconds = 120;
+
+    if (pubId && !pubId.startsWith("private:")) {
+      signedUrl = getSignedPrivateDocUrl({ publicId: pubId, expiresInSec: expiresInSeconds });
+    } else if ((pubId && pubId.startsWith("private:")) || (legacyUrl && legacyUrl.includes("/uploads/"))) {
+      const exp = Math.floor(Date.now() / 1000) + expiresInSeconds;
+      const sig = signPrivateFileToken({ providerId: String(provider._id), docType: doc, exp });
+      const host = req.get("host") || "";
+      const isLocalHost = host.includes("localhost") || host.includes("127.0.0.1");
+      const proto = isLocalHost ? req.protocol : "https";
+      const base = host ? `${proto}://${host}` : "";
+      signedUrl = `${base}/api/admin/providers/${provider._id}/document-file?doc=${doc}&exp=${exp}&sig=${sig}`;
+    } else if (legacyUrl && /^https?:\/\//i.test(legacyUrl)) {
+      signedUrl = legacyUrl;
+    }
+
+    if (!signedUrl) {
+      throw new AppError(404, "DOCUMENT_NOT_FOUND", "No uploaded document found for this field.");
+    }
+
+    await recordAudit({
+      req,
+      action: "provider.view_document",
+      entity: "provider",
+      entityId: provider._id,
+      meta: { doc },
+    });
+
+    res.json({ url: signedUrl, expiresInSeconds });
   })
 );
 
@@ -1275,7 +1611,7 @@ router.get(
     const earnings = completed.reduce((s, j) => s + (j.price || 0), 0);
 
     res.json({
-      provider,
+      provider: sanitizeProviderForList(provider),
       stats: {
         totalJobs: jobs.length,
         completedJobs: completed.length,
@@ -1294,14 +1630,16 @@ const createProviderSchema = z.object({
   name: z.string().trim().min(2, "Name is required").max(80),
   email: z.string().trim().email("Valid email is required").max(120),
   phone: indianPhoneSchema,
-  password: z.string().min(5, "Password must be at least 5 characters").max(128),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
   skills: z.array(z.string().trim().min(1).max(60)).max(20).optional().default([]),
   city: z.string().trim().max(80).optional().default(""),
   experienceYears: z.coerce.number().min(0).max(70).optional().default(0),
   aadhaarNumber: z.string().trim().max(30).optional().default(""),
   panNumber: z.string().trim().max(20).optional().default(""),
   idProofUrl: z.string().trim().max(500).optional().default(""),
+  idProofPublicId: z.string().trim().max(260).optional().default(""),
   skillCertificateUrl: z.string().trim().max(500).optional().default(""),
+  skillCertificatePublicId: z.string().trim().max(260).optional().default(""),
   documentsVerified: z.boolean(),
   verificationNotes: z.string().trim().max(500).optional().default(""),
 });
@@ -1316,7 +1654,7 @@ router.post(
     if (!isValidIndianPhone(phone)) {
       throw new AppError(400, "INVALID_PHONE", "Phone must be 10 digits or +91 followed by 10 digits.");
     }
-    if (!b.aadhaarNumber && !b.idProofUrl) {
+    if (!b.aadhaarNumber && !b.idProofUrl && !b.idProofPublicId) {
       throw new AppError(
         400,
         "ID_REQUIRED",
@@ -1332,12 +1670,16 @@ router.post(
     }
 
     const email = b.email.toLowerCase();
+    const pwdErr = validateStrongPassword(b.password, { email, phone });
+    if (pwdErr) {
+      throw new AppError(400, "WEAK_PASSWORD", pwdErr);
+    }
     const existing = await Customer.findOne({ $or: [{ email }, { phone }] }).lean();
     if (existing) {
       throw new AppError(409, "USER_EXISTS", "An account with this email or mobile number already exists.");
     }
 
-    const hashedPassword = await bcrypt.hash(b.password, 10);
+    const hashedPassword = await hashPassword(b.password, 12);
     const technician = await Customer.create({
       name: b.name,
       email,
@@ -1349,10 +1691,12 @@ router.post(
         skills: b.skills,
         city: b.city,
         experienceYears: b.experienceYears,
-        aadhaarNumber: b.aadhaarNumber,
+        aadhaarNumber: maskAadhaar(b.aadhaarNumber),
         panNumber: b.panNumber,
         idProofUrl: b.idProofUrl,
+        idProofPublicId: b.idProofPublicId,
         skillCertificateUrl: b.skillCertificateUrl,
+        skillCertificatePublicId: b.skillCertificatePublicId,
         documentsVerified: true,
         verificationNotes: b.verificationNotes,
       },
@@ -1369,7 +1713,7 @@ router.post(
 
     res.status(201).json({
       message: "Technician documents verified and account created.",
-      technician: sanitizeUser(technician),
+      technician: sanitizeProviderForList(technician),
     });
   })
 );
@@ -1586,7 +1930,7 @@ router.patch(
 const createSupportSchema = z.object({
   name: z.string().trim().min(2, "Name is required").max(80),
   phone: indianPhoneSchema,
-  password: z.string().min(5, "Password must be at least 5 characters").max(128),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
   email: z.string().trim().email().max(120).optional().or(z.literal("")),
 });
 
@@ -1601,6 +1945,10 @@ router.post(
     }
 
     const email = req.body.email ? req.body.email.toLowerCase() : "";
+    const pwdErr = validateStrongPassword(req.body.password, { email, phone });
+    if (pwdErr) {
+      throw new AppError(400, "WEAK_PASSWORD", pwdErr);
+    }
     const existing = await Customer.findOne({
       $or: [{ phone }, ...(email ? [{ email }] : [])],
     }).lean();
@@ -1608,7 +1956,7 @@ router.post(
       throw new AppError(409, "SUPPORT_EXISTS", "Support account already exists for this phone/email");
     }
 
-    const hashedPassword = await bcrypt.hash(req.body.password, 10);
+    const hashedPassword = await hashPassword(req.body.password, 12);
     const supportUser = await Customer.create({
       name: req.body.name,
       email: email || `${phone.replace("+", "")}@support.servigo.local`,
@@ -1772,7 +2120,7 @@ router.post(
     });
 
     if (!customer) {
-      const generatedPassword = await bcrypt.hash(crypto.randomBytes(12).toString("hex"), 10);
+      const generatedPassword = await hashPassword(crypto.randomBytes(12).toString("hex"), 12);
       const fallbackEmail = email || `${phone.replace("+", "")}.${Date.now()}@servigo.local`;
       customer = await Customer.create({
         name: b.customerName || `Caller ${phone.slice(-4)}`,
@@ -1789,7 +2137,6 @@ router.post(
       throw new AppError(403, "CUSTOMER_BLOCKED", "Customer account is blocked");
     }
 
-    const isOnlinePayment = b.paymentMethod === "upi" || b.paymentMethod === "card";
     const booking = await Booking.create({
       user: customer._id,
       service: service._id,
@@ -1801,7 +2148,8 @@ router.post(
       time: resolvedTime,
       price: service.price,
       paymentMethod: b.paymentMethod,
-      paymentStatus: isOnlinePayment ? "paid" : "pending",
+      paymentStatus: "pending",
+      paymentVerificationMethod: "none",
       status: "pending",
     });
 

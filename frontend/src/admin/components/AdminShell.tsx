@@ -11,6 +11,8 @@ import type {
 } from "../types";
 import { DATE_PRESET_LABELS } from "../utils/format";
 import { SelectInput } from "./FormControls";
+import { BUSINESS_CONFIG } from "../../config/business";
+import { getStaffCapabilities, type StaffCapabilities } from "../../shared/config/capabilities";
 
 interface NavItem {
   route: AdminRoute;
@@ -66,6 +68,9 @@ interface AdminShellProps {
   dateRange: DateRangeState;
   onDateRangeChange: (next: DateRangeState) => void;
   user: AuthUser | null;
+  portalTitle?: string;
+  rootCrumb?: string;
+  capabilities?: StaffCapabilities;
   unreadNotifications: number;
   counts: {
     pendingBookings: number;
@@ -93,6 +98,9 @@ export function AdminShell({
   dateRange,
   onDateRangeChange,
   user,
+  portalTitle = "Admin Workspace",
+  rootCrumb = "Admin",
+  capabilities = getStaffCapabilities("admin"),
   unreadNotifications,
   counts,
   onOpenNotifications,
@@ -111,12 +119,30 @@ export function AdminShell({
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 767px)").matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   const navGroups: NavGroup[] = [
-    {
-      heading: "OVERVIEW",
-      items: [{ route: "dashboard", label: "Dashboard", icon: "home" }],
-    },
+    ...(capabilities.canViewDashboard
+      ? [
+          {
+            heading: "OVERVIEW",
+            items: [{ route: "dashboard" as AdminRoute, label: "Dashboard", icon: "home" as IconName }],
+          },
+        ]
+      : []),
     {
       heading: "OPERATIONS",
       items: [
@@ -129,13 +155,17 @@ export function AdminShell({
         { route: "phone-booking", label: "Phone booking", icon: "phone" },
       ],
     },
-    {
-      heading: "CATALOG",
-      items: [
-        { route: "services", label: "Services", icon: "grid" },
-        { route: "products", label: "Products", icon: "wallet" },
-      ],
-    },
+    ...(capabilities.canViewCatalog
+      ? [
+          {
+            heading: "CATALOG",
+            items: [
+              { route: "services" as AdminRoute, label: "Services", icon: "grid" as IconName },
+              { route: "products" as AdminRoute, label: "Products", icon: "wallet" as IconName },
+            ],
+          },
+        ]
+      : []),
     {
       heading: "PEOPLE",
       items: [
@@ -143,10 +173,12 @@ export function AdminShell({
           route: "technicians",
           label: "Technicians",
           icon: "tools",
-          badge: counts.pendingTechnicians || undefined,
+          badge: capabilities.canManageTechnicians ? counts.pendingTechnicians || undefined : undefined,
         },
         { route: "customers", label: "Customers", icon: "user" },
-        { route: "staff", label: "Staff", icon: "shield" },
+        ...(capabilities.canManageStaff
+          ? [{ route: "staff" as AdminRoute, label: "Staff", icon: "shield" as IconName }]
+          : []),
       ],
     },
     {
@@ -160,10 +192,14 @@ export function AdminShell({
         },
       ],
     },
-    {
-      heading: "INSIGHTS",
-      items: [{ route: "reports", label: "Reports", icon: "arrow" }],
-    },
+    ...(capabilities.canViewReports
+      ? [
+          {
+            heading: "INSIGHTS",
+            items: [{ route: "reports" as AdminRoute, label: "Reports", icon: "arrow" as IconName }],
+          },
+        ]
+      : []),
   ];
 
   // Global Cmd/Ctrl + K shortcut
@@ -225,22 +261,24 @@ export function AdminShell({
     setAvatarMenuOpen(false);
   };
 
+  const homeRoute: AdminRoute = capabilities.canViewDashboard ? "dashboard" : "bookings";
+
   return (
     <div className={`adm-shell ${collapsed ? "is-collapsed" : ""}`}>
       {/* Desktop Sidebar (248px / 72px collapsible rail) */}
-      <aside className="adm-sidebar" aria-label="Admin sidebar navigation">
+      <aside className="adm-sidebar" aria-label={`${portalTitle} navigation`}>
         <div className="adm-sidebar-brand">
           <button
             type="button"
             className="adm-brand-btn"
-            onClick={() => handleSelectNav("dashboard")}
-            aria-label="ServiGo Admin Dashboard"
+            onClick={() => handleSelectNav(homeRoute)}
+            aria-label={`ServiGo ${portalTitle}`}
           >
             <span className="adm-brand-mark">S</span>
             {!collapsed && (
               <span className="adm-brand-text">
                 <b>ServiGo</b>
-                <small>Admin Workspace</small>
+                <small>{portalTitle}</small>
               </span>
             )}
           </button>
@@ -303,8 +341,8 @@ export function AdminShell({
             <span className="adm-user-avatar">{getInitials(user?.name || "Admin")}</span>
             {!collapsed && (
               <div className="adm-user-meta">
-                <b>{user?.name || "Admin"}</b>
-                <small>Administrator</small>
+                <b>{user?.name || rootCrumb}</b>
+                <small>{capabilities.canManageStaff ? "Administrator" : "Support Agent"}</small>
               </div>
             )}
           </div>
@@ -357,7 +395,7 @@ export function AdminShell({
               <Icon name="menu" size={20} />
             </button>
             <nav className="adm-breadcrumb" aria-label="Breadcrumb">
-              <span className="adm-crumb-root">Admin</span>
+              <span className="adm-crumb-root">{rootCrumb}</span>
               <span className="adm-crumb-sep" aria-hidden="true">/</span>
               <span className="adm-crumb-group">{crumbGroup}</span>
               <span className="adm-crumb-sep" aria-hidden="true">/</span>
@@ -365,7 +403,7 @@ export function AdminShell({
             </nav>
             <span className="adm-location-pill">
               <Icon name="location" size={13} />
-              <span>Godda, JH</span>
+              <span>{BUSINESS_CONFIG.regionShort}</span>
             </span>
           </div>
 
@@ -385,61 +423,65 @@ export function AdminShell({
           </div>
 
           <div className="adm-topbar-right">
-            <div className="adm-date-controls">
-              <SelectInput
-                aria-label="Global date range"
-                value={dateRange.preset}
-                onChange={(e) =>
-                  onDateRangeChange({
-                    ...dateRange,
-                    preset: e.target.value as DatePreset,
-                  })
-                }
-              >
-                {(Object.keys(DATE_PRESET_LABELS) as DatePreset[]).map((key) => (
-                  <option key={key} value={key}>
-                    {DATE_PRESET_LABELS[key]}
-                  </option>
-                ))}
-              </SelectInput>
+            {!isMobileViewport && (
+              <>
+                <div className="adm-date-controls">
+                  <SelectInput
+                    aria-label="Global date range"
+                    value={dateRange.preset}
+                    onChange={(e) =>
+                      onDateRangeChange({
+                        ...dateRange,
+                        preset: e.target.value as DatePreset,
+                      })
+                    }
+                  >
+                    {(Object.keys(DATE_PRESET_LABELS) as DatePreset[]).map((key) => (
+                      <option key={key} value={key}>
+                        {DATE_PRESET_LABELS[key]}
+                      </option>
+                    ))}
+                  </SelectInput>
 
-              <button
-                type="button"
-                className={`adm-compare-btn ${dateRange.compare ? "is-active" : ""}`}
-                aria-pressed={dateRange.compare}
-                aria-label="Compare to previous period"
-                title="Compare to previous period"
-                onClick={() =>
-                  onDateRangeChange({ ...dateRange, compare: !dateRange.compare })
-                }
-              >
-                <Icon name="compare" size={16} />
-                <span className="adm-compare-label">Compare</span>
-              </button>
-            </div>
+                  <button
+                    type="button"
+                    className={`adm-compare-btn ${dateRange.compare ? "is-active" : ""}`}
+                    aria-pressed={dateRange.compare}
+                    aria-label="Compare to previous period"
+                    title="Compare to previous period"
+                    onClick={() =>
+                      onDateRangeChange({ ...dateRange, compare: !dateRange.compare })
+                    }
+                  >
+                    <Icon name="compare" size={16} />
+                    <span className="adm-compare-label">Compare</span>
+                  </button>
+                </div>
 
-            {dateRange.preset === "custom" && (
-              <div className="adm-custom-dates">
-                <input
-                  type="date"
-                  aria-label="From date"
-                  value={dateRange.customFrom}
-                  onChange={(e) =>
-                    onDateRangeChange({ ...dateRange, customFrom: e.target.value })
-                  }
-                />
-                <input
-                  type="date"
-                  aria-label="To date"
-                  value={dateRange.customTo}
-                  onChange={(e) =>
-                    onDateRangeChange({ ...dateRange, customTo: e.target.value })
-                  }
-                />
-              </div>
+                {dateRange.preset === "custom" && (
+                  <div className="adm-custom-dates">
+                    <input
+                      type="date"
+                      aria-label="From date"
+                      value={dateRange.customFrom}
+                      onChange={(e) =>
+                        onDateRangeChange({ ...dateRange, customFrom: e.target.value })
+                      }
+                    />
+                    <input
+                      type="date"
+                      aria-label="To date"
+                      value={dateRange.customTo}
+                      onChange={(e) =>
+                        onDateRangeChange({ ...dateRange, customTo: e.target.value })
+                      }
+                    />
+                  </div>
+                )}
+              </>
             )}
 
-            <div className="adm-popover-anchor">
+            <div className="adm-popover-anchor adm-new-desktop">
               <button
                 type="button"
                 className="adm-new-btn"
@@ -461,27 +503,33 @@ export function AdminShell({
                   >
                     <Icon name="phone" size={15} /> New phone booking
                   </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => handleSelectNav("services", { action: "new" })}
-                  >
-                    <Icon name="grid" size={15} /> Add service
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => handleSelectNav("products", { action: "new" })}
-                  >
-                    <Icon name="wallet" size={15} /> Add product
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => handleSelectNav("technicians", { action: "new" })}
-                  >
-                    <Icon name="shield" size={15} /> Verify technician
-                  </button>
+                  {capabilities.canManageServices && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelectNav("services", { action: "new" })}
+                    >
+                      <Icon name="grid" size={15} /> Add service
+                    </button>
+                  )}
+                  {capabilities.canManageProducts && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelectNav("products", { action: "new" })}
+                    >
+                      <Icon name="wallet" size={15} /> Add product
+                    </button>
+                  )}
+                  {capabilities.canManageTechnicians && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelectNav("technicians", { action: "new" })}
+                    >
+                      <Icon name="shield" size={15} /> Verify technician
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -545,6 +593,59 @@ export function AdminShell({
 
         {/* Scrollable Workspace Content */}
         <main className="adm-content" id="admin-main-content">
+          {isMobileViewport &&
+            (capabilities.canViewDashboard || route === "bookings" || route === "reports") && (
+            <div className="adm-mobile-date-bar" aria-label="Date range and comparison">
+              <SelectInput
+                aria-label="Mobile date range"
+                value={dateRange.preset}
+                onChange={(e) =>
+                  onDateRangeChange({
+                    ...dateRange,
+                    preset: e.target.value as DatePreset,
+                  })
+                }
+              >
+                {(Object.keys(DATE_PRESET_LABELS) as DatePreset[]).map((key) => (
+                  <option key={key} value={key}>
+                    {DATE_PRESET_LABELS[key]}
+                  </option>
+                ))}
+              </SelectInput>
+              <button
+                type="button"
+                className={`adm-compare-btn ${dateRange.compare ? "is-active" : ""}`}
+                aria-pressed={dateRange.compare}
+                aria-label="Compare to previous period"
+                onClick={() =>
+                  onDateRangeChange({ ...dateRange, compare: !dateRange.compare })
+                }
+              >
+                <Icon name="compare" size={16} />
+                <span>Compare</span>
+              </button>
+              {dateRange.preset === "custom" && (
+                <div className="adm-mobile-custom-dates">
+                  <input
+                    type="date"
+                    aria-label="Mobile from date"
+                    value={dateRange.customFrom}
+                    onChange={(e) =>
+                      onDateRangeChange({ ...dateRange, customFrom: e.target.value })
+                    }
+                  />
+                  <input
+                    type="date"
+                    aria-label="Mobile to date"
+                    value={dateRange.customTo}
+                    onChange={(e) =>
+                      onDateRangeChange({ ...dateRange, customTo: e.target.value })
+                    }
+                  />
+                </div>
+              )}
+            </div>
+            )}
           {children}
         </main>
 
@@ -562,18 +663,32 @@ export function AdminShell({
       </div>
 
       {/* Mobile Fixed Bottom Nav */}
-      <nav className="adm-mobile-bottom" aria-label="Admin mobile navigation">
+      <nav className="adm-mobile-bottom" aria-label={`${portalTitle} mobile navigation`}>
+        {capabilities.canViewDashboard ? (
+          <button
+            type="button"
+            className={route === "dashboard" ? "is-active" : ""}
+            onClick={() => handleSelectNav("dashboard")}
+          >
+            <Icon name="home" size={19} />
+            <span>Dashboard</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={route === "tickets" ? "is-active" : ""}
+            onClick={() => handleSelectNav("tickets")}
+          >
+            <Icon name="ticket" size={19} />
+            <span>Tickets</span>
+            {counts.openTickets > 0 && (
+              <em className="adm-bottom-dot tnum">{counts.openTickets}</em>
+            )}
+          </button>
+        )}
         <button
           type="button"
-          className={route === "dashboard" ? "is-active" : ""}
-          onClick={() => handleSelectNav("dashboard")}
-        >
-          <Icon name="home" size={19} />
-          <span>Dashboard</span>
-        </button>
-        <button
-          type="button"
-          className={route === "bookings" || route === "phone-booking" ? "is-active" : ""}
+          className={route === "bookings" ? "is-active" : ""}
           onClick={() => handleSelectNav("bookings")}
         >
           <Icon name="calendar" size={19} />
@@ -582,14 +697,25 @@ export function AdminShell({
             <em className="adm-bottom-dot tnum">{counts.pendingBookings}</em>
           )}
         </button>
-        <button
-          type="button"
-          className={route === "reports" ? "is-active" : ""}
-          onClick={() => handleSelectNav("reports")}
-        >
-          <Icon name="arrow" size={19} />
-          <span>Reports</span>
-        </button>
+        {capabilities.canViewReports ? (
+          <button
+            type="button"
+            className={route === "reports" ? "is-active" : ""}
+            onClick={() => handleSelectNav("reports")}
+          >
+            <Icon name="arrow" size={19} />
+            <span>Reports</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={route === "phone-booking" ? "is-active" : ""}
+            onClick={() => handleSelectNav("phone-booking")}
+          >
+            <Icon name="phone" size={19} />
+            <span>Caller</span>
+          </button>
+        )}
         <button
           type="button"
           className={moreSheetOpen ? "is-active" : ""}
@@ -620,7 +746,7 @@ export function AdminShell({
                 <span className="adm-brand-mark">S</span>
                 <div>
                   <b>ServiGo</b>
-                  <small>Admin Workspace</small>
+                  <small>{portalTitle}</small>
                 </div>
               </div>
               <button
@@ -685,7 +811,7 @@ export function AdminShell({
             aria-label="More admin sections"
           >
             <div className="adm-drawer-head">
-              <h2>All admin sections</h2>
+              <h2>All {rootCrumb.toLowerCase()} sections</h2>
               <button
                 type="button"
                 className="adm-icon-btn"
@@ -698,16 +824,18 @@ export function AdminShell({
             <div className="adm-more-grid">
               {(
                 [
-                  ["phone-booking", "Phone booking", "phone", 0],
-                  ["services", "Services", "grid", 0],
-                  ["products", "Products", "wallet", 0],
-                  ["technicians", "Technicians", "tools", counts.pendingTechnicians],
-                  ["customers", "Customers", "user", 0],
-                  ["staff", "Staff", "shield", 0],
-                  ["tickets", "Tickets", "ticket", counts.openTickets],
-                  ["account", "Account", "user", 0],
+                  ["phone-booking", "Phone booking", "phone", 0, true],
+                  ["services", "Services", "grid", 0, capabilities.canViewCatalog],
+                  ["products", "Products", "wallet", 0, capabilities.canViewCatalog],
+                  ["technicians", "Technicians", "tools", capabilities.canManageTechnicians ? counts.pendingTechnicians : 0, true],
+                  ["customers", "Customers", "user", 0, true],
+                  ["staff", "Staff", "shield", 0, capabilities.canManageStaff],
+                  ["tickets", "Tickets", "ticket", counts.openTickets, true],
+                  ["account", "Account", "user", 0, true],
                 ] as const
-              ).map(([r, label, icon, badge]) => (
+              )
+                .filter(([, , , , allowed]) => allowed)
+                .map(([r, label, icon, badge]) => (
                 <button
                   type="button"
                   key={r}

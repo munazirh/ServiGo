@@ -12,7 +12,7 @@ export function TableSkeleton({ rows = 6 }: { rows?: number }) {
 
 export function CardsSkeleton({ count = 6 }: { count?: number }) {
   return (
-    <div className="adm-catalog-grid" aria-busy="true" aria-label="Loading cards">
+    <div className="adm-catalog-grid" role="status" aria-busy="true" aria-label="Loading cards">
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="sg-skel sg-skel-panel" />
       ))}
@@ -22,7 +22,7 @@ export function CardsSkeleton({ count = 6 }: { count?: number }) {
 
 export function DashboardSkeleton() {
   return (
-    <div className="adm-screen" aria-busy="true" aria-label="Loading dashboard">
+    <div className="adm-screen" role="status" aria-busy="true" aria-label="Loading dashboard">
       <div className="sg-skel sg-skel-hero" />
       <div className="adm-kpi-grid">
         {Array.from({ length: 5 }).map((_, i) => (
@@ -40,7 +40,7 @@ export function DashboardSkeleton() {
 
 export function SplitInboxSkeleton() {
   return (
-    <div className="adm-inbox-shell" aria-busy="true" aria-label="Loading tickets">
+    <div className="adm-inbox-shell" role="status" aria-busy="true" aria-label="Loading tickets">
       <div className="sg-skel sg-skel-hero" />
       <div className="sg-skel sg-skel-hero" />
     </div>
@@ -49,7 +49,7 @@ export function SplitInboxSkeleton() {
 
 export function DrawerSkeleton() {
   return (
-    <div className="sg-skel-stack" aria-busy="true" aria-label="Loading details">
+    <div className="sg-skel-stack" role="status" aria-busy="true" aria-label="Loading details">
       <div className="sg-skel sg-skel-row" />
       <div className="sg-skel sg-skel-kpi" />
       <div className="sg-skel sg-skel-panel" />

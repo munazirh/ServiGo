@@ -3,6 +3,7 @@ const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const Customer = require("../models/customer");
 const Notification = require("../models/Notification");
+const { isJwtRevokedByPasswordChange } = require("../middleware/auth");
 const { logger } = require("../config/logger");
 
 let io = null;
@@ -18,7 +19,7 @@ function normalizeRole(role) {
   return "customer";
 }
 
-function getCorsOriginChecker() {
+function buildCorsOriginChecker() {
   const defaultAllowedOrigins = [
     "https://servigo.me",
     "https://www.servigo.me",
@@ -33,9 +34,19 @@ function getCorsOriginChecker() {
     .filter(Boolean);
   const allowed = new Set([...defaultAllowedOrigins, ...extraOrigins]);
 
+  let previewRegex = null;
+  const rawPreview = String(process.env.CORS_PREVIEW_REGEX || "").trim();
+  if (rawPreview) {
+    try {
+      previewRegex = new RegExp(rawPreview, "i");
+    } catch {
+      previewRegex = null;
+    }
+  }
+
   return (origin, callback) => {
     if (!origin) return callback(null, true);
-    if (allowed.has(origin) || /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) {
+    if (allowed.has(origin) || (previewRegex && previewRegex.test(origin))) {
       return callback(null, true);
     }
     return callback(new Error("ORIGIN_NOT_ALLOWED"), false);
@@ -111,7 +122,7 @@ function initSocketServer(httpServer) {
 
   const instance = new Server(httpServer, {
     cors: {
-      origin: getCorsOriginChecker(),
+      origin: buildCorsOriginChecker(),
       methods: ["GET", "POST"],
       credentials: true,
     },
@@ -146,11 +157,14 @@ function initSocketServer(httpServer) {
       }
 
       const user = await Customer.findById(verified.id)
-        .select("_id role isBlocked isApproved name")
+        .select("_id role isBlocked isApproved name passwordChangedAt tokenVersion")
         .lean();
 
       if (!user) {
         return next(new Error("USER_NOT_FOUND"));
+      }
+      if (isJwtRevokedByPasswordChange(verified, user)) {
+        return next(new Error("TOKEN_REVOKED"));
       }
       if (user.isBlocked) {
         return next(new Error("ACCOUNT_BLOCKED"));
@@ -164,6 +178,7 @@ function initSocketServer(httpServer) {
         role: normalizeRole(user.role),
         rawRole: user.role,
         name: user.name || "",
+        tokenExp: verified.exp || null,
       };
       return next();
     } catch (err) {
@@ -186,6 +201,28 @@ function initSocketServer(httpServer) {
     if (user.role === "admin") socket.join("role:admin");
     if (user.role === "support") socket.join("role:support");
 
+    // Auto-disconnect when the session JWT expires
+    let expTimer = null;
+    if (user.tokenExp) {
+      const remainingMs = user.tokenExp * 1000 - Date.now();
+      if (remainingMs <= 0) {
+        socket.emit("session:force-logout", { reason: "Session expired. Please sign in again." });
+        socket.disconnect(true);
+        return;
+      }
+      // Cap single setTimeout delay under Node's 32-bit int max (~24.8 days)
+      const safeDelay = Math.min(remainingMs, 2_000_000_000);
+      expTimer = setTimeout(() => {
+        try {
+          socket.emit("session:force-logout", { reason: "Session expired. Please sign in again." });
+          socket.disconnect(true);
+        } catch {
+          // ignore
+        }
+      }, safeDelay);
+      expTimer.unref?.();
+    }
+
     logger.info({ userId: user.id, role: user.role, socketId: socket.id }, "Socket connected");
 
     const allowEvent = createRateLimiter();
@@ -204,7 +241,7 @@ function initSocketServer(httpServer) {
         const doc = await Notification.findOneAndUpdate(
           { _id: id, recipient: user.id },
           { $set: { isRead: true, readAt: new Date() } },
-          { new: true }
+          { returnDocument: "after" }
         ).lean();
         if (!doc) {
           if (typeof ack === "function") ack({ ok: false, code: "NOT_FOUND" });
@@ -235,6 +272,10 @@ function initSocketServer(httpServer) {
     });
 
     socket.on("disconnect", (reason) => {
+      if (expTimer) {
+        clearTimeout(expTimer);
+        expTimer = null;
+      }
       unregisterUserSocket(user.id, socket);
       socket.removeAllListeners();
       logger.info(
@@ -290,4 +331,5 @@ module.exports = {
   disconnectUserSockets,
   closeSocketServer,
   normalizeRole,
+  buildCorsOriginChecker,
 };

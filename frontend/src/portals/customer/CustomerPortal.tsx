@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icons";
 import { EmptyState } from "../../components/ui";
+import { BUSINESS_CONFIG } from "../../config/business";
 import { PortalErrorBoundary } from "../../shared/components/PortalErrorBoundary";
 import { useHashRoute } from "../../shared/hooks/useHashRoute";
 import {
@@ -387,7 +388,7 @@ export default function CustomerPortal({
               </button>
 
               <span className="cust-loc-chip">
-                <Icon name="location" size={14} /> Godda, JH
+                <Icon name="location" size={14} /> {BUSINESS_CONFIG.regionShort}
               </span>
 
               {session && (

@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { AppBootLoader, GearLoader } from "./components/loading";
+import { PortalErrorBoundary } from "./shared/components/PortalErrorBoundary";
 import { SocketProvider, type RealtimeDomainEvent } from "./shared/socket/SocketProvider";
+import { COPY } from "./copy";
 import {
   fetchAdminAnalytics,
   fetchAdminBookings,
@@ -15,6 +17,7 @@ import {
   fetchProducts,
   fetchServices,
   fetchTechnicianDashboard,
+  isSessionInvalidError,
   registerUnauthorizedHandler,
   subscribeApiActivity,
   type ApiActivitySnapshot,
@@ -55,8 +58,8 @@ type LoginIntent =
 
 const ROLE_HOME_HASH: Record<Role, string> = {
   customer: "#/customer/home",
-  technician: "#/technician/overview",
-  support: "#/support/overview",
+  technician: "#/technician/today",
+  support: "#/support/bookings",
   admin: "#/admin/dashboard",
 };
 
@@ -68,6 +71,12 @@ export default function App() {
     const s = getStoredSession();
     return Boolean(s && s.role !== "customer");
   });
+  const [reconnectBanner, setReconnectBanner] = useState<{
+    reconnecting: boolean;
+    exhausted: boolean;
+    attempt: number;
+  }>({ reconnecting: false, exhausted: false, attempt: 0 });
+  const [bootstrapRetryTick, setBootstrapRetryTick] = useState(0);
   const [loginOpen, setLoginOpen] = useState(false);
   const [pendingIntent, setPendingIntent] = useState<LoginIntent>(null);
   const [pendingBookTarget, setPendingBookTarget] = useState<string | null>(null);
@@ -142,6 +151,31 @@ export default function App() {
   }, [clearSessionState]);
 
   useEffect(() => {
+    const onError = (ev: ErrorEvent) => {
+      if (ev.error) {
+        notify(COPY.errors.unexpectedUi, true);
+      }
+    };
+    const onUnhandledRejection = (ev: PromiseRejectionEvent) => {
+      const reason = ev.reason;
+      const msg =
+        reason instanceof Error && reason.message
+          ? reason.message
+          : COPY.errors.genericRetry;
+      if (import.meta.env.DEV) {
+        console.warn("[UnhandledRejection]", reason);
+      }
+      notify(msg, true);
+    };
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onUnhandledRejection);
+    return () => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onUnhandledRejection);
+    };
+  }, [notify]);
+
+  useEffect(() => {
     registerUnauthorizedHandler(() => {
       clearSessionState();
       setLoginOpen(true);
@@ -149,35 +183,62 @@ export default function App() {
     });
   }, [clearSessionState, notify]);
 
-  // Server-verified role reconciliation (prevents manual localStorage role tampering)
+  // Server-verified role reconciliation: ONLY clear session on true 401/blocked 403;
+  // on 503/network/timeout (e.g. Render wake-up) keep session and retry up to ~60s.
   useEffect(() => {
     const stored = getStoredSession();
     if (!stored) {
       setVerifyingSession(false);
+      setReconnectBanner({ reconnecting: false, exhausted: false, attempt: 0 });
       return;
     }
+
     let cancelled = false;
-    fetchCurrentUser()
-      .then((res) => {
+    let retryTimer: number | null = null;
+    const BACKOFF_MS = [2000, 4000, 8000, 12000, 15000, 15000]; // ~56s total wake window
+
+    const verify = async (attemptIdx: number) => {
+      try {
+        const res = await fetchCurrentUser();
         if (cancelled) return;
         const verified = saveAuthSession(stored.token, res.user);
         setSession(verified);
+        setReconnectBanner({ reconnecting: false, exhausted: false, attempt: 0 });
+        setVerifyingSession(false);
         if (!window.location.hash.startsWith(`#/${verified.role}/`)) {
           window.location.hash = ROLE_HOME_HASH[verified.role];
         }
-      })
-      .catch(() => {
+      } catch (err) {
         if (cancelled) return;
-        clearSessionState();
-        window.location.hash = ROLE_HOME_HASH.customer;
-      })
-      .finally(() => {
-        if (!cancelled) setVerifyingSession(false);
-      });
+        if (isSessionInvalidError(err)) {
+          clearSessionState();
+          setReconnectBanner({ reconnecting: false, exhausted: false, attempt: 0 });
+          setVerifyingSession(false);
+          window.location.hash = ROLE_HOME_HASH.customer;
+          notify("Session expired. Please sign in again.", true);
+          return;
+        }
+        // Network error / timeout / 5xx / 503 DB_UNAVAILABLE -> preserve session & retry calmly
+        const delayMs = BACKOFF_MS[attemptIdx];
+        if (delayMs !== undefined) {
+          setReconnectBanner({ reconnecting: true, exhausted: false, attempt: attemptIdx + 1 });
+          retryTimer = window.setTimeout(() => {
+            void verify(attemptIdx + 1);
+          }, delayMs);
+        } else {
+          setReconnectBanner({ reconnecting: true, exhausted: true, attempt: attemptIdx });
+          setVerifyingSession(false);
+        }
+      }
+    };
+
+    void verify(0);
+
     return () => {
       cancelled = true;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
     };
-  }, [clearSessionState]);
+  }, [clearSessionState, notify, bootstrapRetryTick]);
 
   const loadPublicCatalog = useCallback(async () => {
     try {
@@ -375,6 +436,27 @@ export default function App() {
   const showBlockingLoader = apiActivity.activeMutations > 0;
 
   if (verifyingSession) {
+    if (reconnectBanner.reconnecting) {
+      return (
+        <div className="sg-boot-overlay" role="status" aria-live="polite">
+          <GearLoader size="lg" label={COPY.errors.reconnecting} />
+          <p className="sg-reconnect-copy">{COPY.errors.wakingServer}</p>
+          <div className="sg-reconnect-actions">
+            <button
+              type="button"
+              className="ui-btn ui-btn-primary"
+              onClick={() => {
+                setReconnectBanner({ reconnecting: true, exhausted: false, attempt: 0 });
+                setVerifyingSession(true);
+                setBootstrapRetryTick((n) => n + 1);
+              }}
+            >
+              Retry now
+            </button>
+          </div>
+        </div>
+      );
+    }
     return <AppBootLoader label="Loading..." />;
   }
 
@@ -480,9 +562,31 @@ export default function App() {
         <div className="servigo-top-progress" role="progressbar" aria-label="Loading" />
       )}
 
-      <Suspense fallback={<AppBootLoader label="Loading..." />}>
-        {renderActivePortal()}
-      </Suspense>
+      {reconnectBanner.reconnecting && (
+        <div className="cust-offline-bar" role="status">
+          <span>
+            {reconnectBanner.exhausted
+              ? "Server is still waking up. Your session is preserved."
+              : COPY.errors.reconnecting}
+          </span>
+          <button
+            type="button"
+            className="ui-btn ui-btn-sm ui-btn-secondary"
+            onClick={() => {
+              setReconnectBanner({ reconnecting: true, exhausted: false, attempt: 0 });
+              setBootstrapRetryTick((n) => n + 1);
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      <PortalErrorBoundary portalName="ServiGo" onReset={() => window.location.reload()}>
+        <Suspense fallback={<AppBootLoader label="Loading..." />}>
+          {renderActivePortal()}
+        </Suspense>
+      </PortalErrorBoundary>
 
       {toast && (
         <div

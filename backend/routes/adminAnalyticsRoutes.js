@@ -9,7 +9,7 @@ const auth = require("../middleware/auth");
 const requireRole = require("../middleware/requireRole");
 const { asyncHandler, searchLimiter } = require("../middleware/resilience");
 const { validate, paginationQuerySchema } = require("../middleware/validate");
-const { escapeRegex, resolveIstRange } = require("../utils/sanitize");
+const { escapeRegex, csvCell, resolveIstRange } = require("../utils/sanitize");
 const {
   buildDashboardPayload,
   buildReportPayload,
@@ -31,11 +31,6 @@ const dateRangeQuerySchema = z.object({
 const reportParamSchema = z.object({
   type: z.enum(["revenue", "bookings", "quality", "technicians"]),
 });
-
-function csvCell(val) {
-  const s = String(val ?? "");
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
 
 // 1. Unified Aggregation Dashboard
 router.get(
@@ -83,8 +78,9 @@ router.get(
       const cursor = Booking.find({
         createdAt: { $gte: currentStart, $lte: currentEnd },
       })
-        .select("_id date serviceName category address.city location status paymentMethod paymentStatus rating price")
+        .select("_id date serviceName category address.city location status paymentMethod paymentStatus paymentVerifiedAt rating price")
         .sort({ createdAt: -1 })
+        .maxTimeMS(10000)
         .lean()
         .cursor();
 

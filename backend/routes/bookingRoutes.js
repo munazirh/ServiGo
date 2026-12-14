@@ -1,10 +1,12 @@
+const crypto = require("node:crypto");
 const express = require("express");
 const { z } = require("zod");
 const Booking = require("../models/Booking");
 const Service = require("../models/Service");
+const IdempotencyRecord = require("../models/IdempotencyRecord");
 const auth = require("../middleware/auth");
 const { AppError, asyncHandler } = require("../middleware/resilience");
-const { validate, objectIdSchema } = require("../middleware/validate");
+const { validate, objectIdSchema, paginationQuerySchema } = require("../middleware/validate");
 const {
   sendBookingConfirmation,
   notifyUser,
@@ -14,6 +16,11 @@ const { isValidBookingTransition, getTransitionError } = require("../utils/booki
 const { recordAudit } = require("../utils/audit");
 
 const router = express.Router();
+
+const paymentReferenceSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9]{8,30}$/, "UPI transaction ID / UTR must be 8-30 letters or digits.");
 
 const createBookingSchema = z.object({
   serviceId: objectIdSchema,
@@ -34,6 +41,10 @@ const createBookingSchema = z.object({
   date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD"),
   time: z.string().trim().min(2).max(20),
   paymentMethod: z.enum(["upi", "card", "cash"]).default("upi"),
+  paymentReference: z
+    .union([paymentReferenceSchema, z.literal("")])
+    .optional()
+    .default(""),
 });
 
 const reviewSchema = z.object({
@@ -47,13 +58,52 @@ const statusUpdateSchema = z.object({
 
 const idParamSchema = z.object({ id: objectIdSchema });
 
-// Create booking for logged-in customer.
+function hashBookingBody(body) {
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify({
+      serviceId: body.serviceId,
+      location: body.location || "",
+      date: body.date,
+      time: body.time,
+      paymentMethod: body.paymentMethod,
+      address: body.address || {},
+    }))
+    .digest("hex");
+}
+
+// Create booking for logged-in customer (with Idempotency-Key support; paymentStatus starts "pending")
 router.post(
   "/bookings",
   auth,
   validate({ body: createBookingSchema }),
   asyncHandler(async (req, res) => {
-    const { serviceId, location, address, date, time, paymentMethod } = req.body;
+    const idempKey = String(req.header("Idempotency-Key") || "").trim();
+    const requestHash = idempKey ? hashBookingBody(req.body) : "";
+
+    if (idempKey) {
+      if (idempKey.length > 128) {
+        throw new AppError(400, "INVALID_IDEMPOTENCY_KEY", "Idempotency-Key header is too long.");
+      }
+      const existingRec = await IdempotencyRecord.findOne({
+        user: req.user.id,
+        key: idempKey,
+        expiresAt: { $gt: new Date() },
+      }).lean();
+
+      if (existingRec) {
+        if (existingRec.requestHash !== requestHash) {
+          throw new AppError(
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            "Idempotency-Key was already used with a different booking payload."
+          );
+        }
+        return res.status(existingRec.statusCode || 201).json(existingRec.responseBody);
+      }
+    }
+
+    const { serviceId, location, address, date, time, paymentMethod, paymentReference } = req.body;
 
     const service = await Service.findOne({
       _id: serviceId,
@@ -91,7 +141,7 @@ router.post(
       throw new AppError(400, "INVALID_PHONE", "Address phone must be +91 followed by 10 digits");
     }
 
-    const isOnlinePayment = paymentMethod === "upi" || paymentMethod === "card";
+    // Price always comes strictly from server Service.price; paymentStatus starts "pending" until verified
     const booking = await Booking.create({
       user: req.user.id,
       service: service._id,
@@ -103,7 +153,9 @@ router.post(
       time,
       price: service.price,
       paymentMethod,
-      paymentStatus: isOnlinePayment ? "paid" : "pending",
+      paymentStatus: "pending",
+      paymentVerificationMethod: "none",
+      paymentReference: paymentMethod === "upi" ? String(paymentReference || "").trim().toUpperCase() : "",
       status: "pending",
     });
 
@@ -112,73 +164,136 @@ router.post(
       .populate("user", "name email phone")
       .lean();
 
-    const customer = populatedBooking?.user;
-    if (customer) {
-      sendBookingConfirmation({
-        customerEmail: customer.email,
-        customerName: customer.name,
-        customerPhone: customer.phone,
-        serviceName: service.name,
-        date,
-        time,
-        location: resolvedLocation,
-        price: service.price,
-        bookingId: booking._id,
-      }).catch(() => {});
+    if (idempKey) {
+      try {
+        await IdempotencyRecord.create({
+          user: req.user.id,
+          key: idempKey,
+          requestHash,
+          statusCode: 201,
+          responseBody: populatedBooking,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        });
+      } catch (err) {
+        if (err && err.code === 11000) {
+          const raced = await IdempotencyRecord.findOne({
+            user: req.user.id,
+            key: idempKey,
+          }).lean();
+          if (raced && raced.requestHash === requestHash) {
+            await Booking.deleteOne({ _id: booking._id }).catch(() => {});
+            return res.status(raced.statusCode || 201).json(raced.responseBody);
+          }
+        }
+      }
     }
 
-    // DB-first real-time notifications (customer confirmation + staff ops alert)
-    void Promise.all([
-      notifyUser({
-        recipientId: req.user.id,
-        title: "Booking Confirmed",
-        message: `Your ${service.name} visit is scheduled for ${date} at ${time}.`,
-        type: "booking",
-        entity: { kind: "booking", id: String(booking._id) },
-        deepLink: `#/customer/bookings/${booking._id}`,
-        meta: { bookingId: String(booking._id) },
-        socketEvent: "booking:updated",
-        socketPayload: { booking: populatedBooking },
-      }),
-      notifyRoles({
-        roles: ["admin", "support"],
-        title: "New Booking Placed",
-        message: `${customer?.name || "Customer"} booked ${service.name} (${date} · ${time}).`,
-        type: "booking",
-        entity: { kind: "booking", id: String(booking._id) },
-        deepLink: `#/admin/bookings`,
-        meta: { bookingId: String(booking._id) },
-        excludeUserId: req.user.id,
-        domainEvent: "booking:updated",
-        domainPayload: {
-          bookingId: String(booking._id),
-          status: "pending",
+    // Post-commit notifications (strictly non-fatal)
+    try {
+      const customer = populatedBooking?.user;
+      if (customer) {
+        sendBookingConfirmation({
+          customerEmail: customer.email,
+          customerName: customer.name,
+          customerPhone: customer.phone,
           serviceName: service.name,
-          category: service.category,
           date,
           time,
+          location: resolvedLocation,
           price: service.price,
-        },
-      }),
-    ]);
+          bookingId: booking._id,
+        }).catch(() => {});
+      }
+
+      void Promise.all([
+        notifyUser({
+          recipientId: req.user.id,
+          title: "Booking Confirmed",
+          message: `Your ${service.name} visit is scheduled for ${date} at ${time}.`,
+          type: "booking",
+          entity: { kind: "booking", id: String(booking._id) },
+          deepLink: `#/customer/bookings/${booking._id}`,
+          meta: { bookingId: String(booking._id) },
+          socketEvent: "booking:updated",
+          socketPayload: { booking: populatedBooking },
+        }),
+        notifyRoles({
+          roles: ["admin", "support"],
+          title: "New Booking Placed",
+          message: `${customer?.name || "Customer"} booked ${service.name} (${date} · ${time}).`,
+          type: "booking",
+          entity: { kind: "booking", id: String(booking._id) },
+          deepLink: `#/admin/bookings`,
+          meta: { bookingId: String(booking._id) },
+          excludeUserId: req.user.id,
+          domainEvent: "booking:updated",
+          domainPayload: {
+            bookingId: String(booking._id),
+            status: "pending",
+            serviceName: service.name,
+            category: service.category,
+            date,
+            time,
+            price: service.price,
+          },
+        }),
+      ]).catch(() => {});
+    } catch {
+      // Never fail a committed booking because of notification dispatch
+    }
 
     res.status(201).json(populatedBooking);
   })
 );
 
-// Get bookings for logged-in customer.
+// Get bookings for logged-in customer (optional ?page&limit pagination; array default preserved)
 router.get(
   "/bookings/me",
   auth,
+  validate({
+    query: paginationQuerySchema.partial().extend({
+      paginated: z.enum(["true", "false", "1"]).optional(),
+    }),
+  }),
   asyncHandler(async (req, res) => {
-    const bookings = await Booking.find({ user: req.user.id })
-      .populate("service")
-      .populate("technician", "name phone")
-      .sort({ createdAt: -1 })
-      .limit(100)
-      .lean();
+    const usePaginated =
+      req.query.page !== undefined ||
+      req.query.limit !== undefined ||
+      req.query.paginated === "true" ||
+      req.query.paginated === "1";
 
-    res.json(bookings);
+    if (!usePaginated) {
+      const bookings = await Booking.find({ user: req.user.id })
+        .populate("service")
+        .populate("technician", "name phone")
+        .sort({ createdAt: -1 })
+        .limit(100)
+        .lean();
+
+      return res.json(bookings);
+    }
+
+    const page = req.validatedQuery?.page || 1;
+    const limit = req.validatedQuery?.limit || 20;
+
+    const [data, total] = await Promise.all([
+      Booking.find({ user: req.user.id })
+        .populate("service")
+        .populate("technician", "name phone")
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Booking.countDocuments({ user: req.user.id }),
+    ]);
+
+    res.json({
+      data,
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    });
   })
 );
 
@@ -191,7 +306,7 @@ router.patch(
     const booking = await Booking.findOneAndUpdate(
       { _id: req.params.id, user: req.user.id, status: "completed" },
       { $set: { rating: req.body.rating, review: req.body.review } },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!booking) {
@@ -205,6 +320,50 @@ router.patch(
     }
 
     res.json({ message: "Review submitted successfully", booking });
+  })
+);
+
+// Update optional UPI transaction reference on own booking before payment is verified
+router.patch(
+  "/bookings/:id/payment-reference",
+  auth,
+  validate({
+    params: idParamSchema,
+    body: z.object({
+      paymentReference: paymentReferenceSchema,
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const booking = await Booking.findById(req.params.id);
+    if (!booking) {
+      throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found.");
+    }
+    const isStaff = req.user.role === "admin" || req.user.role === "support";
+    if (!isStaff && String(booking.user) !== String(req.user.id)) {
+      throw new AppError(403, "FORBIDDEN", "You can only update your own bookings.");
+    }
+    if (booking.paymentStatus === "paid") {
+      throw new AppError(
+        409,
+        "PAYMENT_ALREADY_VERIFIED",
+        "Verified payments cannot be edited."
+      );
+    }
+    if (booking.status === "cancelled") {
+      throw new AppError(
+        400,
+        "INVALID_BOOKING_STATE",
+        "Cancelled bookings cannot accept payment references."
+      );
+    }
+
+    booking.paymentReference = req.body.paymentReference.trim().toUpperCase();
+    await booking.save();
+
+    res.json({
+      message: "UPI reference saved. Our team will verify and confirm your payment.",
+      booking,
+    });
   })
 );
 
@@ -242,7 +401,7 @@ router.patch(
     const updated = await Booking.findOneAndUpdate(
       { _id: booking._id, status: booking.status },
       { $set: { status } },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (!updated) {
       throw new AppError(409, "CONCURRENT_MODIFICATION", "Booking status changed concurrently. Refresh and retry.");
@@ -259,52 +418,56 @@ router.patch(
       });
     }
 
-    // Targeted real-time notifications
-    const bId = String(updated._id);
-    if (!isStaff && status === "cancelled") {
-      void notifyRoles({
-        roles: ["admin", "support"],
-        title: "Booking Cancelled by Customer",
-        message: `${updated.serviceName} scheduled for ${updated.date} was cancelled.`,
-        type: "booking",
-        entity: { kind: "booking", id: bId },
-        deepLink: "#/admin/bookings",
-        meta: { bookingId: bId },
-        domainEvent: "booking:updated",
-        domainPayload: { bookingId: bId, status: "cancelled" },
-      });
-    } else if (isStaff) {
-      void notifyUser({
-        recipientId: updated.user,
-        title: `Booking ${status === "completed" ? "Completed" : status === "cancelled" ? "Cancelled" : "Updated"}`,
-        message: `Your ${updated.serviceName} booking is now ${status}.`,
-        type: "booking",
-        entity: { kind: "booking", id: bId },
-        deepLink: `#/customer/bookings/${bId}`,
-        meta: { bookingId: bId },
-        socketEvent: "booking:updated",
-        socketPayload: { bookingId: bId, status },
-      });
-      void notifyRoles({
-        roles: ["admin", "support"],
-        excludeUserId: req.user.id,
-        domainEvent: "booking:updated",
-        domainPayload: { bookingId: bId, status },
-      });
-    }
+    // Targeted real-time notifications (non-fatal)
+    try {
+      const bId = String(updated._id);
+      if (!isStaff && status === "cancelled") {
+        void notifyRoles({
+          roles: ["admin", "support"],
+          title: "Booking Cancelled by Customer",
+          message: `${updated.serviceName} scheduled for ${updated.date} was cancelled.`,
+          type: "booking",
+          entity: { kind: "booking", id: bId },
+          deepLink: "#/admin/bookings",
+          meta: { bookingId: bId },
+          domainEvent: "booking:updated",
+          domainPayload: { bookingId: bId, status: "cancelled" },
+        });
+      } else if (isStaff) {
+        void notifyUser({
+          recipientId: updated.user,
+          title: `Booking ${status === "completed" ? "Completed" : status === "cancelled" ? "Cancelled" : "Updated"}`,
+          message: `Your ${updated.serviceName} booking is now ${status}.`,
+          type: "booking",
+          entity: { kind: "booking", id: bId },
+          deepLink: `#/customer/bookings/${bId}`,
+          meta: { bookingId: bId },
+          socketEvent: "booking:updated",
+          socketPayload: { bookingId: bId, status },
+        });
+        void notifyRoles({
+          roles: ["admin", "support"],
+          excludeUserId: req.user.id,
+          domainEvent: "booking:updated",
+          domainPayload: { bookingId: bId, status },
+        });
+      }
 
-    if (updated.technician) {
-      void notifyUser({
-        recipientId: updated.technician,
-        title: status === "cancelled" ? "Assigned Job Cancelled" : "Job Status Updated",
-        message: `${updated.serviceName} (${updated.date}) was updated to ${status}.`,
-        type: "job",
-        entity: { kind: "booking", id: bId },
-        deepLink: "#/technician/jobs",
-        meta: { bookingId: bId },
-        socketEvent: status === "cancelled" ? "booking:unassigned" : "booking:updated",
-        socketPayload: { bookingId: bId, status, serviceName: updated.serviceName },
-      });
+      if (updated.technician) {
+        void notifyUser({
+          recipientId: updated.technician,
+          title: status === "cancelled" ? "Assigned Job Cancelled" : "Job Status Updated",
+          message: `${updated.serviceName} (${updated.date}) was updated to ${status}.`,
+          type: "job",
+          entity: { kind: "booking", id: bId },
+          deepLink: "#/technician/jobs",
+          meta: { bookingId: bId },
+          socketEvent: status === "cancelled" ? "booking:unassigned" : "booking:updated",
+          socketPayload: { bookingId: bId, status, serviceName: updated.serviceName },
+        });
+      }
+    } catch {
+      // ignore
     }
 
     res.json({ message: "Booking status updated.", booking: updated });

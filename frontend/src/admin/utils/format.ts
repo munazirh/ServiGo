@@ -253,8 +253,11 @@ export function exportRowsToCsv(
   rows: (string | number)[][]
 ) {
   const escape = (val: string | number) => {
-    const str = String(val ?? "");
-    return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    let str = String(val ?? "");
+    if (/^[=+\-@\t\r]/.test(str) || /^[\t\r ]+[=+\-@]/.test(str)) {
+      str = `'${str}`;
+    }
+    return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
   };
   const csv = [
     headers.map(escape).join(","),
