@@ -8,7 +8,7 @@ Captured 2026-12-14 on branch `refactor/structure`, from the clean `dev` checkou
 | Frontend `tsc --noEmit` | PASS. |
 | Frontend lint | PASS with 0 errors and 10 warnings. |
 | `npm run check:contracts` | PASS: 63 frontend API calls matched against 85 backend routes; idempotency and central fetch invariants verified. |
-| `npm run test:ui` | Attempted on all configured projects (184 tests discovered). Authentication setup failed because the app was not listening at `http://localhost:3000` and the required role credentials were not loaded by the Playwright config. The run was stopped after the setup failures; role dependent tests did not run. No snapshot comparison was obtained. |
+| `npm run test:ui` | Attempted on all configured projects (184 tests discovered). Authentication setup failed because no app was listening at `http://localhost:3000`. Role credential keys are present in ignored `frontend/.env.test`; role dependent tests did not run. The run was stopped after the setup failures. No snapshot comparison was obtained. |
 | Production build / bundle sizes | After the initial sandbox failure, the Vite config was made ESM-safe and the runner loader was enabled. Baseline build passed before frontend source moves. Per-portal transitive chunks: customer 87,906 bytes / 25,528 gzip; technician 48,089 / 13,938; support 308,937 / 82,649; admin 917,940 / 258,332. The customer graph contains no admin/technician bundle markers. |
 | Lighthouse, customer Home + admin Dashboard | Not run: Lighthouse CLI is not installed, and no local app server was available. |
 
