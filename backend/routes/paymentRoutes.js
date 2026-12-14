@@ -89,9 +89,10 @@ router.post(
   "/payments/razorpay/webhook",
   asyncHandler(async (req, res) => {
     const webhookSecret = String(process.env.RAZORPAY_WEBHOOK_SECRET || "").trim();
+    if (!webhookSecret) return res.json({ received: true, ignored: true });
     const suppliedSignature = String(req.header("x-razorpay-signature") || "").trim();
-    if (!webhookSecret || !Buffer.isBuffer(req.rawBody) || !/^[a-f\d]{64}$/i.test(suppliedSignature)) {
-      throw new AppError(400, "INVALID_RAZORPAY_WEBHOOK", "Razorpay webhook is not configured or has no valid signature.");
+    if (!Buffer.isBuffer(req.rawBody) || !/^[a-f\d]{64}$/i.test(suppliedSignature)) {
+      throw new AppError(400, "INVALID_RAZORPAY_WEBHOOK", "Razorpay webhook has no valid signature.");
     }
     const expectedSignature = crypto.createHmac("sha256", webhookSecret).update(req.rawBody).digest("hex");
     if (!signatureMatches(expectedSignature, suppliedSignature)) {
