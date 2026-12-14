@@ -44,3 +44,7 @@ frontend/playwright-report/
 test-results/
 frontend/test-results/
 
+# Generated QA output and private uploads
+test-reports/
+uploads/
+private_uploads/

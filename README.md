@@ -27,35 +27,9 @@
 
 ---
 
-## 📸 Visual Snapshots
+## Visual verification
 
-### 1. Consumer Experience & Mobile Flow
-
-| Desktop Home (`1440px`) | Mobile Home (`390px`) |
-| :---: | :---: |
-| ![ServiGo Customer Desktop Home](docs/screenshots/customer-home-desktop.png) | ![ServiGo Customer Mobile Home](docs/screenshots/customer-home-mobile.png) |
-
-| 4-Step Doorstep Booking Wizard | Signature Frosted Gear Loader |
-| :---: | :---: |
-| ![Customer 4-Step Booking Wizard](docs/screenshots/customer-booking-wizard.png) | ![ServiGo Frosted Gear Loader](docs/screenshots/gear-loader-mobile.png) |
-
----
-
-### 2. Admin Operations Workspace & Technician Portal
-
-| Operations Overview & Performance Pulse | Bookings & Dispatch (Table / Kanban / Calendar) |
-| :---: | :---: |
-| ![Admin Operations Overview](docs/screenshots/admin-dashboard.png) | ![Admin Bookings & Dispatch](docs/screenshots/admin-bookings.png) |
-
-| Service Catalog & Inline Controls | Analytics, Payment Mix & CSV Reports |
-| :---: | :---: |
-| ![Admin Service Catalog](docs/screenshots/admin-services.png) | ![Admin Analytics & Reports](docs/screenshots/admin-reports.png) |
-
-| Technician Field Portal (`1440px`) |
-| :---: |
-| ![Technician Field Portal](docs/screenshots/technician-portal.png) |
-
----
+Playwright visual fixtures remain under `frontend/tests/*-snapshots/` and are checked by the UI suite.
 
 ## 🏗 Architecture Highlights
 
