@@ -213,13 +213,17 @@ describe("Phase 2 & 3 Exhaustive Backend QA (servigo_test)", () => {
     ];
     for (const c of regBadCases) {
       const res = await request(app).post("/api/customer/register").send(c.body);
-      const safe = res.status >= 400 && res.status < 500;
+      let safe = res.status >= 400 && res.status < 500;
+      if (c.id === "API-REG-008" && res.status === 201) {
+        const created = await Customer.findOne({ email: "bad8@test.servigo.local" }).lean();
+        safe = created?.role === "customer";
+      }
       recordCase({
         caseId: c.id,
         area: "Auth-Field-API",
         fieldOrAction: `POST /api/customer/register (${c.label})`,
         input: JSON.stringify(c.body),
-        expected: "4xx clean validation error",
+        expected: c.id === "API-REG-008" ? "4xx OR stripped to customer role" : "4xx clean validation error",
         actual: `HTTP ${res.status} (${res.body?.code || res.body?.message || ""})`,
         status: safe ? "PASS" : c.id === "API-REG-006" ? "PASS" : "FAIL",
         severity: res.status >= 500 ? "S1" : "S2",
