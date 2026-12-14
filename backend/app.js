@@ -114,6 +114,20 @@ function createApp(options = {}) {
     options.registerTestRoutes(app);
   }
 
+  // Test-only in-memory OTP inspection hook (strictly NODE_ENV === "test")
+  if (process.env.NODE_ENV === "test") {
+    const { getTestCapturedOtp, clearTestCapturedOtps } = require("./services/mailer");
+    app.get("/api/__test/otp/:email", (req, res) => {
+      const hit = getTestCapturedOtp(req.params.email);
+      if (!hit) return res.status(404).json({ success: false, message: "No OTP captured" });
+      return res.json({ success: true, ...hit });
+    });
+    app.post("/api/__test/otp/clear", (_req, res) => {
+      clearTestCapturedOtps();
+      return res.json({ success: true });
+    });
+  }
+
   // Development-only proxy hop inspection route (NEVER mounted in production/test)
   if (process.env.NODE_ENV === "development") {
     app.get("/api/debug/ip", (req, res) => {
