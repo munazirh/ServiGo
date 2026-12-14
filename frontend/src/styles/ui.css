@@ -274,8 +274,11 @@
 }
 
 .ui-input:focus,
+.ui-input:focus-visible,
 .ui-select:focus,
-.ui-textarea:focus {
+.ui-select:focus-visible,
+.ui-textarea:focus,
+.ui-textarea:focus-visible {
   outline: none;
   border-color: var(--accent);
   box-shadow: var(--focus-ring);
@@ -724,6 +727,12 @@
   font-size: var(--fs-16);
   line-height: 1.25;
   outline: none;
+}
+
+.sg-phone-box input:focus,
+.sg-phone-box input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 @media (min-width: 768px) {

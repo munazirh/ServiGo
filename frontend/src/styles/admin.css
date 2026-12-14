@@ -34,14 +34,30 @@
   font-size: var(--fs-12);
 }
 
-/* Focus visibility (skip borderless inputs inside composite wrappers like CommandPalette / SearchField / NumberInput) */
+/* Focus visibility (skip borderless inputs inside composite wrappers like CommandPalette / SearchField / NumberInput / PhoneInput) */
 .adm-shell button:focus-visible,
 .adm-shell a:focus-visible,
-.adm-shell input:not(.adm-inner-input):focus-visible,
-.adm-shell select:focus-visible,
-.adm-shell textarea:focus-visible {
+.adm-shell input[type="checkbox"]:focus-visible,
+.adm-shell input[type="radio"]:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
+}
+
+.adm-shell .adm-ctrl-input:not(.adm-inner-input):focus,
+.adm-shell .adm-ctrl-input:not(.adm-inner-input):focus-visible,
+.adm-shell .adm-ctrl-textarea:focus,
+.adm-shell .adm-ctrl-textarea:focus-visible,
+.adm-shell .adm-ctrl-select:focus,
+.adm-shell .adm-ctrl-select:focus-visible,
+.adm-shell .adm-select-btn:focus-visible,
+.adm-shell .adm-combo-trigger:focus-visible,
+.adm-shell input[type="date"]:focus-visible,
+.adm-shell input[type="time"]:focus-visible,
+.adm-shell select:focus-visible,
+.adm-shell textarea:focus-visible {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(10, 108, 91, 0.16);
 }
 
 .adm-shell .adm-inner-input:focus,
@@ -51,7 +67,13 @@
 .adm-shell .adm-search-ctrl input:focus,
 .adm-shell .adm-search-ctrl input:focus-visible,
 .adm-shell .adm-combo-search input:focus,
-.adm-shell .adm-combo-search input:focus-visible {
+.adm-shell .adm-combo-search input:focus-visible,
+.adm-shell .adm-ctrl-affix-wrap input:focus,
+.adm-shell .adm-ctrl-affix-wrap input:focus-visible,
+.adm-shell .sg-phone-box input:focus,
+.adm-shell .sg-phone-box input:focus-visible,
+.adm-shell .auth-field input:focus,
+.adm-shell .auth-field input:focus-visible {
   outline: none;
   box-shadow: none;
 }

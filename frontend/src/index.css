@@ -338,7 +338,9 @@
   transition: border-color 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out;
 }
 
-.otp-digit-box:focus {
+.otp-digit-box:focus,
+.otp-digit-box:focus-visible {
+  outline: none;
   border-color: var(--brand);
   background: #ffffff;
   box-shadow: 0 0 0 3px rgba(10, 108, 91, 0.14);
@@ -452,23 +454,40 @@ dialog.native-sheet-dialog:modal {
   overscroll-behavior: contain;
 }
 
-.phone-canvas input:focus-visible,
-.phone-canvas select:focus-visible,
-.phone-canvas textarea:focus-visible,
 .phone-canvas button:focus-visible,
+.phone-canvas a:focus-visible,
+.phone-canvas input[type="checkbox"]:focus-visible,
+.phone-canvas input[type="radio"]:focus-visible,
 dialog.native-sheet-dialog button:focus-visible,
-dialog.native-sheet-dialog input:focus-visible,
-dialog.native-sheet-dialog select:focus-visible,
-dialog.native-sheet-dialog textarea:focus-visible {
+dialog.native-sheet-dialog a:focus-visible,
+dialog.native-sheet-dialog input[type="checkbox"]:focus-visible,
+dialog.native-sheet-dialog input[type="radio"]:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 
+:where(
+  .phone-canvas input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+  .phone-canvas select:focus-visible,
+  .phone-canvas textarea:focus-visible,
+  dialog.native-sheet-dialog input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+  dialog.native-sheet-dialog select:focus-visible,
+  dialog.native-sheet-dialog textarea:focus-visible
+) {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(10, 108, 91, 0.14);
+}
+
 .search-wrap:focus-within,
 .workspace-search:focus-within,
-.phone-prefix-wrap:focus-within {
+.phone-prefix-wrap:focus-within,
+.auth-field:focus-within,
+.sg-phone-box:focus-within,
+.cust-search-bar:focus-within,
+.otp-field:focus-within {
   border-color: var(--brand);
-  box-shadow: 0 0 0 3px rgba(10, 108, 91, 0.1);
+  box-shadow: 0 0 0 3px rgba(10, 108, 91, 0.14);
 }
 
 .search-wrap input:focus,
@@ -478,9 +497,16 @@ dialog.native-sheet-dialog textarea:focus-visible {
 .phone-prefix-wrap input:focus,
 .phone-prefix-wrap input:focus-visible,
 .auth-field input:focus,
-.auth-field input:focus-visible {
+.auth-field input:focus-visible,
+.sg-phone-box input:focus,
+.sg-phone-box input:focus-visible,
+.cust-search-bar input:focus,
+.cust-search-bar input:focus-visible,
+.otp-field input:focus,
+.otp-field input:focus-visible {
   outline: none;
   box-shadow: none;
+  border-color: transparent;
 }
 
 .settings-form input,
