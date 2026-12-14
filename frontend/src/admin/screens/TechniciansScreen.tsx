@@ -8,7 +8,7 @@ import {
   updateProviderApproval,
   updateUserBlockStatus,
   uploadAdminPrivateDocument,
-} from "../../services/api";
+} from "../../shared/services/api";
 import type { AuthUser, BookingItem } from "../../types";
 import { CATEGORY_PRESETS, getInitials } from "../../utils/catalog";
 import { AdminPageHeader } from "../components/AdminShell";

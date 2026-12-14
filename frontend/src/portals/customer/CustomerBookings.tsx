@@ -92,7 +92,7 @@ export function CustomerBookings({
   const handleLoadMore = async () => {
     try {
       setLoadingMore(true);
-      const { fetchMyBookingsPaginated } = await import("../../services/api");
+      const { fetchMyBookingsPaginated } = await import("../../shared/services/api");
       const res = await fetchMyBookingsPaginated({ page: nextPage, limit: 20 });
       setExtraPages((prev) => [...prev, ...(res.data || [])]);
       setNextPage((p) => p + 1);

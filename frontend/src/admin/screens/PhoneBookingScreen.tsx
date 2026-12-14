@@ -4,7 +4,7 @@ import {
   createSupportCallerBooking,
   fetchSupportCustomerProfile,
   searchSupportCustomers,
-} from "../../services/api";
+} from "../../shared/services/api";
 import type { AuthUser, BookingItem, ServiceItem } from "../../types";
 import { AdminPageHeader } from "../components/AdminShell";
 import {

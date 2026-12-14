@@ -10,7 +10,7 @@ import {
   updateTechnicianAvailability,
   updateTechnicianBookingAction,
   updateTechnicianSkills,
-} from "../../services/api";
+} from "../../shared/services/api";
 import { PortalErrorBoundary } from "../../shared/components/PortalErrorBoundary";
 import { useHashRoute } from "../../shared/hooks/useHashRoute";
 import type {

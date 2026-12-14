@@ -9,7 +9,7 @@ import {
   SplitInboxSkeleton,
   TableSkeleton,
 } from "../components/loading";
-import { assignTechnicianToBooking, markNotificationRead } from "../services/api";
+import { assignTechnicianToBooking, markNotificationRead } from "../shared/services/api";
 import type {
   AdminAnalytics,
   AuthUser,

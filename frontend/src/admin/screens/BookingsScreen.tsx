@@ -15,7 +15,7 @@ import {
   assignTechnicianToBooking,
   updateAdminBookingStatus,
   verifyAdminBookingPayment,
-} from "../../services/api";
+} from "../../shared/services/api";
 import type { AuthUser, BookingItem } from "../../types";
 import { formatBookingStatus } from "../../utils/catalog";
 import { AdminPageHeader } from "../components/AdminShell";

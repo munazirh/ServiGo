@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icons";
 import { GearLoader } from "../../components/loading";
-import { updateTicketStatus } from "../../services/api";
+import { updateTicketStatus } from "../../shared/services/api";
 import type { BookingItem, TicketItem, TicketStatus } from "../../types";
 import { AdminPageHeader } from "../components/AdminShell";
 import { AdminEmptyCard } from "../components/ErrorBoundary";

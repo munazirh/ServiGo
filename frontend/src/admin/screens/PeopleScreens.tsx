@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icons";
 import { GearLoader } from "../../components/loading";
 import { ConfirmDialog } from "../../components/ui";
-import { createSupportAccount, updateUserBlockStatus } from "../../services/api";
+import { createSupportAccount, updateUserBlockStatus } from "../../shared/services/api";
 import type { AuthUser, BookingItem, TicketItem } from "../../types";
 import { AdminPageHeader } from "../components/AdminShell";
 import { Drawer } from "../components/Drawer";
