@@ -466,12 +466,6 @@ export function fetchServices(category = "all") {
   return apiRequest<ServiceItem[]>(`/services${query}`);
 }
 
-export function seedServices() {
-  return apiRequest<{ message: string }>("/services/seed", {
-    method: "POST",
-  });
-}
-
 export function fetchProducts() {
   return apiRequest<ProductItem[]>("/products");
 }
