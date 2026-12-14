@@ -46,5 +46,9 @@
     "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2",
     "vitest": "^5.1.2"
+  },
+  "optionalDependencies": {
+    "@rolldown/binding-linux-x64-gnu": "^1.4.0",
+    "@rolldown/binding-wasm32-wasi": "^1.4.0"
   }
 }
