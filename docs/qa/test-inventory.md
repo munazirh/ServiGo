@@ -1,4 +1,4 @@
-# ServiGo Exhaustive Test Inventory (`test-inventory.md`)
+# ServiGo Exhaustive Test Inventory (`docs/qa/test-inventory.md`)
 
 Complete catalog of backend endpoints, frontend screens/containers/actions across all 5 roles (`guest`, `customer`, `technician`, `support`, `admin`), and every form field with assigned `<ROLE>-<SCREEN>-<NNN>` Test Case IDs.
 

@@ -1,4 +1,4 @@
-# Real-Time Notifications & Role Portal QA Checklist (`docs/realtime-test-checklist.md`)
+# Real-Time Notifications & Role Portal QA Checklist (`docs/qa/realtime-checklist.md`)
 
 Use this checklist for local/staging verification after backend or frontend portal deployments:
 

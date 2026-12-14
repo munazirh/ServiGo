@@ -20,7 +20,7 @@ ServiGo-main/
 ├── backend-changes.md                Additive/security changelog for backend refinements
 ├── backend-needs.md                  Future optional backend endpoints/features
 ├── frontend-migration.md             Frontend API migration notes for admin & portals
-├── test-inventory.md                 Exhaustive endpoint, form field & RBAC test checklist
+├── docs/qa/test-inventory.md         Exhaustive endpoint, form field & RBAC test checklist
 ├── CHANGELOG-TESTING.md              Summary of QA fixes, GearLoader redesign & Hero mobile polish
 ├── PROJECT-FILE-STRUCTURE.txt        (This file) Complete folder structure & file-by-file connection guide
 ├── DEPLOYMENT_GUIDE.md               Production deployment guide (Vercel + Render + MongoDB Atlas)
@@ -33,8 +33,8 @@ ServiGo-main/
 │   ├── frontend-hosting.md           Recommended CSP & cache headers for Vercel/CDN static frontend hosting
 │   ├── loader-preview.html           Standalone visual showcase of redesigned GearLoader variants & dark tone
 │   ├── monitoring.md                 Uptime (/health), readiness (/ready), Atlas alerts & Sentry PII scrubbing guide
-│   ├── qa-testing.md                 How to seed servigo_test fixtures and run Vitest, Playwright & Load suites
-│   ├── realtime-test-checklist.md    Socket.IO room-isolation manual & automated verification checklist
+│   ├── qa/qa-testing.md              How to seed servigo_test fixtures and run Vitest, Playwright & Load suites
+│   ├── qa/realtime-checklist.md      Socket.IO room-isolation manual & automated verification checklist
 │   └── screenshots/                  Documentation snapshots across Customer, Technician, Support & Admin roles
 │
 ├── test-reports/                     Latest verified QA, Load & Web Vitals evidence (no PII/secrets)

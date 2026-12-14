@@ -1,4 +1,4 @@
-# ServiGo Local QA, Load & Verification Guide (`docs/qa-testing.md`)
+# ServiGo Local QA, Load & Verification Guide (`docs/qa/qa-testing.md`)
 
 All automated QA suites are strictly bound to local MongoDB (`mongodb://127.0.0.1:27017/servigo_test`) and refuse remote URIs.
 
