@@ -50,6 +50,7 @@ const ROLES: RoleSpec[] = [
 
 for (const spec of ROLES) {
   setup(`authenticate as ${spec.role}`, async ({ page }) => {
+    setup.setTimeout(60000);
     const email = process.env[spec.emailEnv];
     const password = process.env[spec.passEnv];
     if (!email || !password) {

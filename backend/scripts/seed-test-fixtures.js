@@ -203,9 +203,11 @@ async function seedTestFixtures({ disconnectAfter = true, uriOverride } = {}) {
     { name: "Legacy AC Tuneup (Archived)", category: "ac", price: 399, etaMinutes: 40, isActive: false, isDeleted: true, deletedAt: new Date(now - 20 * 86400_000), image: "/assets/services/ac.png" },
   ];
   const services = await Service.insertMany(
-    serviceDefs.map((s) => ({
+    serviceDefs.map((s, idx) => ({
       ...s,
       description: `${s.name} by verified ServiGo technicians with upfront inspection.`,
+      createdAt: new Date(now - idx * 60_000),
+      updatedAt: new Date(now - idx * 60_000),
     }))
   );
   const activeServices = services.filter((s) => s.isActive && !s.isDeleted);
@@ -226,6 +228,8 @@ async function seedTestFixtures({ disconnectAfter = true, uriOverride } = {}) {
       isFeatured: i <= 6,
       isDeleted: i === 20,
       deletedAt: i === 20 ? new Date(now - 5 * 86400_000) : null,
+      createdAt: new Date(now - i * 60_000),
+      updatedAt: new Date(now - i * 60_000),
     });
   }
   const products = await Product.insertMany(productDocs);
