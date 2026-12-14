@@ -273,7 +273,7 @@ export function PhoneBookingScreen({
             </div>
           </div>
 
-          <form className="adm-form-stack" onSubmit={handleSubmit}>
+          <form className="adm-form-stack" noValidate onSubmit={handleSubmit}>
             <div className="adm-form-grid-2">
               <TextInput
                 label="Caller phone"

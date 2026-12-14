@@ -3,9 +3,19 @@ const { logger } = require("../config/logger");
 const { AppError } = require("../middleware/resilience");
 
 let testTransportHook = null;
+const testCapturedOtps = new Map();
 
 function setMailerTestHook(fn) {
   testTransportHook = typeof fn === "function" ? fn : null;
+}
+
+function getTestCapturedOtp(email) {
+  if (process.env.NODE_ENV !== "test") return null;
+  return testCapturedOtps.get(String(email || "").trim().toLowerCase()) || null;
+}
+
+function clearTestCapturedOtps() {
+  testCapturedOtps.clear();
 }
 
 function escapeHtml(value = "") {
@@ -175,18 +185,27 @@ function buildSecurityNoticeTemplate({ name, kind }) {
   return { subject: `${title} | ServiGo`, html, text };
 }
 
-async function deliverEmail({ to, subject, html, text, devCodePreview }) {
+async function deliverEmail({ to, subject, html, text, devCodePreview, purpose }) {
   const from = process.env.EMAIL_FROM || "ServiGo <noreply@servigo.me>";
   const provider = getProviderName();
   const isProd = process.env.NODE_ENV === "production";
   const isDev = process.env.NODE_ENV === "development";
+  const isTest = process.env.NODE_ENV === "test";
+
+  if (isTest && devCodePreview) {
+    testCapturedOtps.set(String(to || "").trim().toLowerCase(), {
+      code: String(devCodePreview),
+      purpose: String(purpose || ""),
+      capturedAt: Date.now(),
+    });
+  }
 
   try {
     if (testTransportHook) {
       return await testTransportHook({ to, from, subject, html, text, provider });
     }
 
-    if (!isEmailProviderConfigured()) {
+    if (isTest || !isEmailProviderConfigured()) {
       if (isProd) {
         throw new AppError(
           503,
@@ -220,6 +239,7 @@ async function sendOtpEmail({ to, name, code, purpose }) {
     to,
     ...tpl,
     devCodePreview: code,
+    purpose,
   });
 }
 
@@ -240,6 +260,8 @@ module.exports = {
   getProviderName,
   isEmailProviderConfigured,
   setMailerTestHook,
+  getTestCapturedOtp,
+  clearTestCapturedOtps,
   sendOtpEmail,
   sendSecurityNoticeEmail,
   escapeHtml,

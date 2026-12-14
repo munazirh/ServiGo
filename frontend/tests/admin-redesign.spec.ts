@@ -518,9 +518,19 @@ test.describe("Admin redesigned workspace comprehensive checks", () => {
       await page.locator("#admin-main-content h1").waitFor({ state: "visible", timeout: 12000 });
       await page.evaluate(async () => {
         await document.fonts.ready;
+        await Promise.all(
+          Array.from(document.images).map((img) =>
+            img.complete
+              ? Promise.resolve()
+              : new Promise((res) => {
+                  img.addEventListener("load", () => res(null), { once: true });
+                  img.addEventListener("error", () => res(null), { once: true });
+                })
+          )
+        );
       });
       await maskPii(page);
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(350);
       await expect(page).toHaveScreenshot(`admin-${screen}-1440.png`, {
         animations: "disabled",
         maxDiffPixelRatio: 0.04,

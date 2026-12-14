@@ -56,7 +56,7 @@ export function PhoneInput({
           type="tel"
           inputMode="numeric"
           autoComplete="tel-national"
-          maxLength={11}
+          maxLength={18}
           disabled={disabled}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? errId : undefined}
@@ -65,7 +65,11 @@ export function PhoneInput({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onChange={(e) => {
-            const next = e.target.value.replace(/\D/g, "").slice(0, 10);
+            const digits = e.target.value.replace(/\D/g, "");
+            const next =
+              digits.length > 10 && (digits.startsWith("91") || digits.startsWith("0"))
+                ? digits.slice(-10)
+                : digits.slice(0, 10);
             onChange(next);
           }}
         />

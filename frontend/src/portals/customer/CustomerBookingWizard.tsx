@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { Icon, InlineSpinner } from "../../components/Icons";
+import { Icon } from "../../components/Icons";
+import { GearLoader } from "../../components/loading";
 import { PhoneInput } from "../../components/PhoneInput";
 import { BUSINESS_CONFIG } from "../../config/business";
 import { COPY } from "../../copy";
@@ -353,7 +354,8 @@ export function CustomerBookingWizard({
         issueNotes.trim() ? `Note: ${issueNotes.trim()}` : "",
       ]
         .filter(Boolean)
-        .join(" · ");
+        .join(" · ")
+        .slice(0, 180);
 
       const created = await createBooking({
         serviceId: activeService._id,
@@ -482,7 +484,11 @@ export function CustomerBookingWizard({
               <p>
                 Amount: <strong className="cust-tnum">{formatINR(confirmedBooking.price)}</strong> (
                 {confirmedBooking.paymentMethod.toUpperCase()} ·{" "}
-                {confirmedBooking.paymentStatus === "paid" ? "Verified" : "Pending verification"})
+                {confirmedBooking.paymentStatus === "paid"
+                  ? "Paid"
+                  : confirmedBooking.paymentMethod === "cash"
+                    ? "Pay on visit"
+                    : "Payment being confirmed"})
               </p>
               <div className="cust-chip-row">
                 <button
@@ -571,6 +577,7 @@ export function CustomerBookingWizard({
                     <textarea
                       id="bw-notes"
                       rows={3}
+                      maxLength={140}
                       className="cust-textarea"
                       placeholder="e.g., Split AC not cooling well, indoor water dripping..."
                       value={issueNotes}
@@ -886,7 +893,7 @@ export function CustomerBookingWizard({
               >
                 {submitting ? (
                   <>
-                    <InlineSpinner /> Confirming...
+                    <GearLoader size="sm" inline tone="dark" /> Confirming...
                   </>
                 ) : (
                   `Confirm Booking (${formatINR(activeService?.price || 0)})`

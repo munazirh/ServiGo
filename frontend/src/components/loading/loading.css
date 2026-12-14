@@ -1,12 +1,15 @@
-/* Shared ServiGo Loading System — Zero !important */
+/* Shared ServiGo Loading System — Precision 8-Tooth Brand Gear (Zero !important) */
 
 .sg-loader-wrap {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   color: var(--ink);
+  --sg-gear-hi: #0a6c5b;
+  --sg-gear-lo: #073d35;
+  --sg-gear-stroke: #073d35;
 }
 
 .sg-loader-wrap.is-inline {
@@ -14,36 +17,102 @@
   gap: 6px;
 }
 
-.sg-gear-box {
+.sg-gear-stage {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  --sg-gear-hi: #0a6c5b;
+  --sg-gear-lo: #073d35;
+  --sg-gear-stroke: #073d35;
 }
 
-.sg-gear-box.sz-lg {
-  padding: 12px;
-  border-radius: 9999px;
-  background: radial-gradient(circle, rgba(217, 241, 77, 0.22) 0%, rgba(10, 108, 91, 0.06) 65%, transparent 72%);
+.sg-gear-stage.sz-lg {
+  padding: 6px;
+}
+
+.sg-gear-svg {
+  display: block;
+}
+
+.sg-orbit-track {
+  stroke: rgba(10, 108, 91, 0.14);
+}
+
+.sg-orbit-arc {
+  stroke: var(--lime);
+  transform-box: view-box;
+  transform-origin: center;
+  animation: sgOrbitSweep 1.15s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
 }
 
 .sg-gear-cw {
   transform-box: fill-box;
   transform-origin: center;
-  animation: sgGearCw 2.6s linear infinite;
+  animation: sgGearRotate 2.8s linear infinite;
 }
 
-.sg-gear-ccw {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: sgGearCcw 1.95s linear infinite;
+.sg-gear-static {
+  transform: scale(1.04);
+  transition: transform 200ms ease-out;
+}
+
+.sg-gear-bevel {
+  stroke: rgba(255, 255, 255, 0.24);
+}
+
+.sg-hub-dot {
+  fill: var(--lime);
+}
+
+.sg-gear-check {
+  stroke: var(--lime);
+  animation: sgCheckPop 240ms ease-out both;
+}
+
+/* Dark-surface / primary-button tone auto-invert */
+.tone-dark .sg-gear-stage,
+.sg-gear-stage.tone-dark,
+.auth-submit .sg-gear-stage,
+.cust-hero-cta .sg-gear-stage,
+.cust-btn-primary .sg-gear-stage,
+.adm-primary-btn .sg-gear-stage,
+.tech-btn-primary .sg-gear-stage {
+  --sg-gear-hi: #ffffff;
+  --sg-gear-lo: #d8ebe5;
+  --sg-gear-stroke: rgba(255, 255, 255, 0.88);
+}
+
+.tone-dark .sg-orbit-track,
+.sg-gear-stage.tone-dark .sg-orbit-track,
+.auth-submit .sg-orbit-track,
+.cust-btn-primary .sg-orbit-track,
+.adm-primary-btn .sg-orbit-track {
+  stroke: rgba(255, 255, 255, 0.22);
+}
+
+.tone-dark .sg-gear-bevel,
+.sg-gear-stage.tone-dark .sg-gear-bevel,
+.auth-submit .sg-gear-bevel {
+  stroke: rgba(7, 61, 53, 0.22);
+}
+
+.tone-dark .sg-loader-label {
+  color: rgba(255, 255, 255, 0.88);
 }
 
 .sg-loader-label {
   font-size: var(--fs-13);
   font-weight: 600;
+  color: var(--ink);
+  text-align: center;
+}
+
+.sg-loader-hint {
+  font-size: var(--fs-12);
   color: var(--muted);
+  text-align: center;
 }
 
 .sg-boot-overlay {
@@ -54,36 +123,46 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
-  background: rgba(247, 250, 248, 0.72);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  gap: 14px;
+  padding: 20px;
+  background: rgba(247, 250, 248, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
-.sg-boot-brand {
-  display: inline-flex;
+.sg-loader-card {
+  display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 10px;
+  padding: 28px 32px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(10, 108, 91, 0.12);
+  box-shadow: 0 20px 50px rgba(7, 61, 53, 0.1);
+  max-width: 340px;
+  width: 100%;
+}
+
+.sg-loader-card.is-compact {
+  padding: 22px 26px;
+  max-width: 280px;
+}
+
+.sg-loader-brand-title {
   font-family: var(--font-display);
   font-size: var(--fs-20);
-  font-weight: 800;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--brand-dark);
 }
 
-.sg-boot-mark {
-  display: inline-flex;
+.sg-loader-timeout {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: var(--brand-dark);
-  color: var(--lime);
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 18px;
-  flex-shrink: 0;
-  box-shadow: 0 8px 20px rgba(7, 61, 53, 0.2);
+  gap: 8px;
+  margin-top: 4px;
 }
 
 .sg-top-progress {
@@ -223,15 +302,26 @@
   background: var(--soft-green);
 }
 
-@keyframes sgGearCw {
+@keyframes sgGearRotate {
   to {
     transform: rotate(360deg);
   }
 }
 
-@keyframes sgGearCcw {
+@keyframes sgOrbitSweep {
   to {
     transform: rotate(-360deg);
+  }
+}
+
+@keyframes sgCheckPop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
@@ -253,7 +343,7 @@
 @keyframes sgPulse {
   0%,
   100% {
-    opacity: 0.65;
+    opacity: 0.72;
   }
   50% {
     opacity: 1;
@@ -262,8 +352,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sg-gear-cw,
-  .sg-gear-ccw {
-    animation: sgPulse 1.6s ease-in-out infinite;
+  .sg-orbit-arc {
+    animation: sgPulse 1.8s ease-in-out infinite;
   }
   .sg-skel::after,
   .sg-top-progress-bar {

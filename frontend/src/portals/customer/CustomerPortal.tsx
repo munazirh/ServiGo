@@ -102,8 +102,10 @@ export default function CustomerPortal({
     }
   }, [session, pendingBookTarget, onClearPendingBookTarget]);
 
-  // Reset scroll to top cleanly when switching customer routes
+  // Reset scroll & close transient overlays cleanly when switching customer routes
   useEffect(() => {
+    setWizardState({ open: false });
+    setNotifOpen(false);
     window.scrollTo({ top: 0, behavior: "auto" });
   }, [route.screen, route.id]);
 

@@ -664,7 +664,7 @@ router.patch(
   asyncHandler(async (req, res) => {
     const service = await Service.findOneAndUpdate(
       { _id: req.params.id, isDeleted: true },
-      { $set: { isDeleted: false, deletedAt: null } },
+      { $set: { isDeleted: false, isActive: true, deletedAt: null } },
       { new: true }
     );
     if (!service) {
@@ -676,7 +676,7 @@ router.patch(
       action: "service.restore",
       entity: "service",
       entityId: service._id,
-      after: { isDeleted: false },
+      after: { isDeleted: false, isActive: true },
     });
     res.json({ message: "Service restored", service });
   })

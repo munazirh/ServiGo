@@ -104,6 +104,12 @@ export default function SupportPortalEntry({
 
   const route: AdminRoute = SUPPORT_ALLOWED_ROUTES.has(rawRoute) ? rawRoute : "bookings";
 
+  useEffect(() => {
+    if (!SUPPORT_ALLOWED_ROUTES.has(rawRoute)) {
+      rawNavigate("bookings");
+    }
+  }, [rawRoute, rawNavigate]);
+
   const navigate = useCallback(
     (nextRoute: AdminRoute, nextParams?: AdminNavParams) => {
       if (!SUPPORT_ALLOWED_ROUTES.has(nextRoute)) {

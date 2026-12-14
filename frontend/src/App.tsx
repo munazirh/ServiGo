@@ -629,9 +629,12 @@ export default function App() {
       )}
 
       {showBlockingLoader && (
-        <div className="sg-boot-overlay" role="status" aria-live="polite">
-          <GearLoader size="md" label={apiActivity.activeLabel || "Please wait..."} />
-        </div>
+        <GearLoader
+          size="md"
+          variant="overlay"
+          label={apiActivity.activeLabel || "Please wait..."}
+          immediate={false}
+        />
       )}
     </SocketProvider>
   );

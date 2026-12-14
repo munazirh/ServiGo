@@ -600,7 +600,7 @@ export function ServicesScreen({
           </>
         }
       >
-        <form id="adm-service-form" className="adm-form-stack" onSubmit={handleSaveService}>
+        <form id="adm-service-form" className="adm-form-stack" noValidate onSubmit={handleSaveService}>
           <TextInput
             label="Service name"
             required
@@ -1135,7 +1135,7 @@ export function ProductsScreen({
           </>
         }
       >
-        <form id="adm-product-form" className="adm-form-stack" onSubmit={handleSave}>
+        <form id="adm-product-form" className="adm-form-stack" noValidate onSubmit={handleSave}>
           <TextInput
             label="Product name"
             required

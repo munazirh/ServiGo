@@ -324,13 +324,34 @@ export function CustomerHome({
         </div>
 
         <div className="cust-hero-media">
-          <img
-            src="/assets/servigo-technician.png"
-            alt="ServiGo verified appliance repair technician"
-            className="cust-hero-img"
-            loading="eager"
-            decoding="sync"
-          />
+          <picture className="cust-hero-picture">
+            <source
+              media="(max-width: 767px)"
+              type="image/webp"
+              srcSet="/assets/servigo-technician-mobile-480.webp 480w, /assets/servigo-technician-mobile-720.webp 720w"
+              sizes="100vw"
+            />
+            <source
+              media="(max-width: 767px)"
+              type="image/jpeg"
+              srcSet="/assets/servigo-technician-mobile-720.jpg"
+            />
+            <source
+              media="(min-width: 768px)"
+              type="image/webp"
+              srcSet="/assets/servigo-technician-desktop-960.webp"
+            />
+            <img
+              src="/assets/servigo-technician-desktop-960.jpg"
+              alt="ServiGo verified appliance repair technician"
+              className="cust-hero-img"
+              width={960}
+              height={1280}
+              loading="eager"
+              decoding="sync"
+              fetchPriority="high"
+            />
+          </picture>
           <div className="cust-hero-shade" aria-hidden="true" />
         </div>
       </section>
@@ -385,7 +406,7 @@ export function CustomerHome({
               <p>Quickly repeat one of your recent visits</p>
             </div>
           </div>
-          <div className="cust-hscroll">
+          <div className="cust-hscroll" tabIndex={0} role="region" aria-label="Book again services">
             {bookAgainItems.map((bk) => (
               <article className="cust-book-again-card" key={bk._id}>
                 <span className="cust-service-cat">{bk.category}</span>
@@ -532,7 +553,7 @@ export function CustomerHome({
               <p>Tap a promo code to copy before checkout</p>
             </div>
           </div>
-          <div className="cust-hscroll">
+          <div className="cust-hscroll" tabIndex={0} role="region" aria-label="Offers carousel">
             {BUSINESS_CONFIG.offers.map((offer) => (
               <article className={`cust-offer-card ${offer.tone}`} key={offer.code}>
                 <small>{offer.label}</small>
@@ -562,7 +583,7 @@ export function CustomerHome({
               <p>Stocked locally for faster appliance turnarounds</p>
             </div>
           </div>
-          <div className="cust-hscroll">
+          <div className="cust-hscroll" tabIndex={0} role="region" aria-label="Genuine spare parts list">
             {products.slice(0, 6).map((p) => (
               <article className="cust-book-again-card" key={p._id}>
                 <span className="cust-service-cat">{p.category}</span>

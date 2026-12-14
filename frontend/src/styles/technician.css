@@ -626,6 +626,16 @@
   color: var(--ink);
   font-family: inherit;
   font-size: 16px;
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+
+.tech-field input:focus,
+.tech-field input:focus-visible,
+.tech-field textarea:focus,
+.tech-field textarea:focus-visible {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: var(--focus-ring, 0 0 0 3px rgba(10, 108, 91, 0.16));
 }
 
 .tech-field textarea {
