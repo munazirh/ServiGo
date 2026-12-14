@@ -3,16 +3,16 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const mongoose = require("mongoose");
-const { assertLocalMongoUri, describeMongoTarget } = require("../config/db");
-const Customer = require("../models/customer");
+const { assertLocalMongoUri, describeMongoTarget } = require("../../config/db");
+const Customer = require("../../models/customer");
 const {
   isCloudinaryConfigured,
   verifyDocumentMagicBytes,
   uploadPrivateDocumentToCloudinary,
-} = require("../services/cloudinaryService");
+} = require("../../services/cloudinaryService");
 
-const UPLOADS_DIR = path.join(__dirname, "..", "uploads");
-const PRIVATE_DIR = path.join(__dirname, "..", "private_uploads");
+const UPLOADS_DIR = path.join(__dirname, "..", "..", "uploads");
+const PRIVATE_DIR = path.join(__dirname, "..", "..", "private_uploads");
 
 const EXT_TO_MIME = {
   ".jpg": "image/jpeg",

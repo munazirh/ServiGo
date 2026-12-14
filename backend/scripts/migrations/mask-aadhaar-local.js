@@ -1,8 +1,8 @@
 require("dotenv").config();
 const mongoose = require("mongoose");
-const { assertLocalMongoUri, describeMongoTarget } = require("../config/db");
-const Customer = require("../models/customer");
-const { maskAadhaar } = require("../utils/sanitize");
+const { assertLocalMongoUri, describeMongoTarget } = require("../../config/db");
+const Customer = require("../../models/customer");
+const { maskAadhaar } = require("../../utils/sanitize");
 
 /**
  * Dry-run script to inspect legacy unmasked Aadhaar numbers locally.

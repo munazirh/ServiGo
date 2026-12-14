@@ -394,8 +394,8 @@ Phone-based password reset has been retired (`POST /api/customer/reset-password`
 Every script checks `assertLocalMongoUri()` and refuses online URIs unless `--i-approve-online` is explicitly passed:
 - `npm run indexes` (`scripts/ops/create-indexes.js`): Supports `--dry-run` and syncs schema indexes across all 10 models (`Customer`, `Service`, `Booking`, `Product`, `Ticket`, `Notification`, `AuditLog`, `OtpToken`, `IdempotencyRecord`, `LoginAttempt`).
 - `scripts/ops/check-phone-duplicates.js`: Read-only dry-run audit for mixed phone formats and `+91` collisions.
-- `scripts/mask-aadhaar-local.js`: Dry-run by default (`--apply` to update) masking legacy Aadhaar strings to `XXXX-XXXX-1234`.
-- `scripts/migrate-images-to-cloudinary.js`: Dry-run by default (`--apply` to upload legacy local `/uploads` images).
+- `scripts/migrations/mask-aadhaar-local.js`: Dry-run by default (`--apply` to update) masking legacy Aadhaar strings to `XXXX-XXXX-1234`.
+- `scripts/migrations/migrate-images-to-cloudinary.js`: Dry-run by default (`--apply` to upload legacy local `/uploads` images).
 - `npm run test:load` (`scripts/load-smoke.js`): Seeds local `servigo_load_test` and runs `autocannon` benchmarks against `/api/admin/dashboard` and `/api/admin/bookings`.
 
 ### Automated Test Suite (`npm test` via Vitest — 4 Files, 26 Tests)

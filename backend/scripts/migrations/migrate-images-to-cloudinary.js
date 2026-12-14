@@ -2,13 +2,13 @@ require("dotenv").config();
 const fs = require("node:fs");
 const path = require("node:path");
 const mongoose = require("mongoose");
-const { assertLocalMongoUri, describeMongoTarget } = require("../config/db");
+const { assertLocalMongoUri, describeMongoTarget } = require("../../config/db");
 const {
   isCloudinaryConfigured,
   uploadBufferToCloudinary,
-} = require("../services/cloudinaryService");
-const Service = require("../models/Service");
-const Product = require("../models/product");
+} = require("../../services/cloudinaryService");
+const Service = require("../../models/Service");
+const Product = require("../../models/product");
 
 async function run() {
   const apply = process.argv.includes("--apply");
@@ -32,7 +32,7 @@ async function run() {
 
   console.log(`Found ${services.length} services and ${products.length} products referencing local /uploads/ files.`);
 
-  const uploadsDir = path.join(__dirname, "..", "uploads");
+  const uploadsDir = path.join(__dirname, "..", "..", "uploads");
   for (const srv of services) {
     const filename = path.basename(String(srv.image).split("?")[0]);
     const localPath = path.join(uploadsDir, filename);
