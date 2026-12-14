@@ -17,11 +17,11 @@ ServiGo-main/
 ├── README.md                         Main project documentation and quickstart guide
 ├── DESIGN.md                         Visual design system tokens, typography roles & spacing rules
 ├── docs/design/frontend-spec.md     Portal & multi-role design reference specification
-├── backend-changes.md                Additive/security changelog for backend refinements
+├── docs/CHANGELOG.md                 Dated backend, frontend and QA changes
 ├── docs/roadmap/backend-needs.md    Future optional backend endpoints/features
-├── frontend-migration.md             Frontend API migration notes for admin & portals
+
 ├── docs/qa/test-inventory.md         Exhaustive endpoint, form field & RBAC test checklist
-├── CHANGELOG-TESTING.md              Summary of QA fixes, GearLoader redesign & Hero mobile polish
+
 ├── PROJECT-FILE-STRUCTURE.txt        (This file) Complete folder structure & file-by-file connection guide
 ├── docs/deploy/deployment.md               Production deployment guide (Vercel + Render + MongoDB Atlas)
             Git & GitHub workflow notes

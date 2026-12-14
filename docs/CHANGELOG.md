@@ -1,4 +1,7 @@
-# ServiGo Backend Hardening & Admin API Changes (`backend-changes.md`)
+# ServiGo Changelog
+
+## 2026-12-14 — Backend hardening and API changes
+
 
 ## 1. Security Fixes (Before vs. After)
 
@@ -239,7 +242,7 @@ Always create an online database backup (Atlas snapshot / `mongodump`) before ru
 
 ### Password Hashing Performance & Optional Sentry Observability
 - **`backend/utils/passwordHash.js`**: Uses native C++ `bcrypt` (libuv worker threads, `BCRYPT_COST = 12`, compatible with `$2a$`/`$2b$` hashes, with `bcryptjs` fallback + `MAX_CONCURRENT_BCRYPT = 24` concurrency guard) and sets `UV_THREADPOOL_SIZE=16` (`index.js`, `ecosystem.config.js`, `render.yaml`).
-- **Optional Sentry (`backend/config/sentry.js`, `frontend/src/utils/sentry.ts`)**: Inactive unless `SENTRY_DSN` / `VITE_SENTRY_DSN` is set; automatically scrubs JWTs, OTPs, emails, phone numbers, addresses, and KYC document fields before sending. See [docs/deploy/monitoring.md](docs/deploy/monitoring.md).
+- **Optional Sentry (`backend/config/sentry.js`, `frontend/src/utils/sentry.ts`)**: Inactive unless `SENTRY_DSN` / `VITE_SENTRY_DSN` is set; automatically scrubs JWTs, OTPs, emails, phone numbers, addresses, and KYC document fields before sending. See [docs/deploy/monitoring.md](deploy/monitoring.md).
 
 ---
 
@@ -253,3 +256,68 @@ Always create an online database backup (Atlas snapshot / `mongodump`) before ru
 
 
 
+
+
+## 2026-12-14 — QA and frontend polish
+
+
+Changes made on branch `dev` during the exhaustive testing, defect-fix, Loader redesign, and mobile Hero optimization pass:
+
+## Test Infrastructure & Fixtures (Local `servigo_test` Only)
+- Added `backend/scripts/seed-test-fixtures.js`: deterministic local fixture generator (`servigo_test`, strictly guarded against non-local URIs) seeding `1` admin, `2` support, `6` technicians, `25` customers, `15` services, `20` products, `300` bookings across 120 days, `40` tickets, and `5` notifications.
+- Added test-only (`NODE_ENV === "test"`) in-memory OTP capture hook (`backend/services/mailer.js` + `GET /api/__test/otp/:email` & `POST /api/__test/otp/clear` in `backend/app.js`).
+- Added `backend/tests/exhaustive.qa.test.js`: 173 granular assertions covering 31-endpoint × 5-role RBAC matrix, field boundary/XSS/SQLi/NoSQL/CSV formula neutralization, OTP lockout, business transition parity, dashboard/report DB math verification, and crash resilience.
+- Added `backend/scripts/load/exhaustive-load.js`: autocannon benchmark suite including read/write bursts, idempotent dedupe, atomic booking-assign race, OTP flood cooldown, 20s soak, 2,000-booking pagination/streaming export, 500 concurrent Socket.IO connections across 120 distinct users, reconnect storm, and MongoDB slow-query profiler check.
+- Updated `backend/package.json` `test` script to `vitest run --no-file-parallelism` so Vitest suites sharing `servigo_test` run cleanly without fixture collisions.
+- Expanded `frontend/tests/exhaustive-fields-e2e.spec.ts` covering email OTP signup + reset flows, Devanagari/injection inputs, booking wizard double-click idempotency, UPI Ref, `PhoneInput` pasted formats, admin drawer validation + `.exe` spoof rejection, Support route guard, Technician modals, Offline recovery, and 3-context real-time Socket.IO room isolation.
+
+## Bugs Fixed
+- **`backend/routes/adminRoutes.js`**: Fixed `PATCH /api/admin/services/:id/restore` to restore `isActive: true` alongside `isDeleted: false`.
+- **`frontend/src/portals/support/SupportPortalEntry.tsx`**: Normalized disallowed hash URLs (e.g. `#/support/services`) back to `#/support/bookings`.
+- **`frontend/src/components/PhoneInput.tsx`**: Fixed pasted `+91` / `0`-prefixed mobile truncation by raising `maxLength` to `18` and stripping country/trunk prefixes to the last 10 digits.
+- **`frontend/src/styles/customer.css`**: Added `flex-shrink: 0` on booking wizard fixed chrome and bottom padding inside `.cust-wizard-body` to stop Step 2 footer clipping.
+- **`CatalogScreens.tsx`, `PeopleScreens.tsx`, `PhoneBookingScreen.tsx`**: Added `noValidate` to drawer & phone-booking `<form>` elements so ServiGo's inline error messages render cleanly instead of native browser validation bubbles.
+- **`frontend/src/portals/customer/CustomerBookingWizard.tsx`**: Capped free-form `issueNotes` (`maxLength={140}`) and clamped `addressLine2` (`<= 180` chars) to satisfy backend Zod limits, and aligned confirmation payment labels to customer-friendly strings (`"Paid"`, `"Pay on visit"`, `"Payment being confirmed"`).
+- **`frontend/src/portals/customer/CustomerPortal.tsx`**: Auto-closed booking wizard and notification drawer upon route hash transitions.
+- **`frontend/src/portals/customer/CustomerHome.tsx` & `frontend/src/styles/admin.css`**: Fixed two WCAG 2.1 AA axe-core blockers (`scrollable-region-focusable` on `.cust-hscroll` containers and `.adm-bell-badge` color contrast using `--status-danger-fg`).
+
+## Visual Redesign & Media Optimization
+- **GearLoader (`frontend/src/components/loading/GearLoader.tsx`, `loading.css`, `App.tsx`, `ui/index.tsx`, `Icons.tsx`, `docs/loader-preview.html`):** Redesigned into a single precision 8-tooth forest-green SVG gear with sweeping lime orbital arc, auto-inverting dark-surface tone, check completion glyph, translucent frosted-glass overlay, staged cold-start boot messages + Retry action, `prefers-reduced-motion` support, and removed unused legacy spinner code.
+- **Customer Home Mobile Hero (`CustomerHome.tsx`, `customer.css`, `frontend/public/assets/servigo-technician-*`):** Added responsive `3:2` mobile crop (`480w`/`720w` WebP + JPG, `9.2–16.9 KB`) and compressed desktop WebP/JPG (`960w`, `78.8 KB`) via `<picture>` + `fetchPriority="high"` so mobile Hero + primary CTAs sit cleanly above the fold (`360x740`/`390x844`) with desktop `>= 768px` untouched.
+
+
+## 2026-12-11 — Frontend migration notes
+
+
+As requested, no frontend code was modified during backend hardening. Once ready to wire the Admin UI to server-side pagination and aggregations, replace the following client-side computations in `frontend/src/admin/`:
+
+1. **Dashboard Overview (`DashboardScreen.tsx`)**
+   - Current: Fetches full `/admin/bookings`, `/admin/users`, `/admin/providers`, `/admin/services`, `/products`, and `/tickets-admin/all`, then buckets/computes revenue, deltas, donut, funnel, heatmap, and workload in `useMemo`.
+   - Upgrade: Call `GET /api/admin/dashboard?from=YYYY-MM-DD&to=YYYY-MM-DD&compare=true`. Read `totals`, `deltas`, `timeSeries`, `statusBreakdown`, `funnel`, `topCategories`, `paymentSplit`, `needsAttention`, `unassignedToday`, `technicianWorkload`, and `demandHeatmap` directly from the cached backend aggregation response.
+
+2. **Command Palette (`CommandPalette.tsx`) & Activity Feed**
+   - Current: Filters loaded in-memory arrays client-side.
+   - Upgrade: Query `GET /api/admin/search?q=<query>` (debounced 250ms, min 2 chars) and `GET /api/admin/activity?limit=20`.
+
+3. **Bookings Table, Notes, Bulk Actions & CSV Export (`BookingsScreen.tsx`)**
+   - Current: Client-side `@tanstack/react-table` pagination/filtering, session-only `internalNotes`, sequential per-row API loop on bulk assign/status, client Blob CSV builder.
+   - Upgrade: Pass `?page&limit&status&technician&from&to&search&sort&order` to `GET /api/admin/bookings`; load timeline & audits via `GET /api/admin/bookings/:id`; persist dispatcher notes via `PATCH /api/admin/bookings/:id/notes`; dispatch bulk edits in one request via `POST /api/admin/bookings/bulk`; trigger streamed downloads from `GET /api/admin/bookings/export`.
+
+4. **Services Soft Delete (`CatalogScreens.tsx`)**
+   - Current: Delete button intentionally hidden for Services until backend support landed.
+   - Upgrade: Enable `Delete` button with `ConfirmDialog` calling `DELETE /api/admin/services/:id` (soft delete).
+
+5. **Customers 360 & Provider Detail (`PeopleScreens.tsx`, `TechniciansScreen.tsx`)**
+   - Current: Matches customer bookings/tickets and technician stats from preloaded lists.
+   - Upgrade: Load lazy per-drawer details from `GET /api/admin/users/:id/360` and `GET /api/admin/providers/:id`.
+
+6. **Deep Reports (`ReportsScreen.tsx`)**
+   - Current: Recomputes charts in browser from `/admin/bookings`.
+   - Upgrade: Fetch `GET /api/admin/reports/{revenue|bookings|quality|technicians}?from=&to=&compare=true` per active tab and stream CSVs from `GET /api/admin/reports/:type/export`.
+
+
+## 2026-12-14 — Repository structure work
+
+- Recorded the pre-refactor baseline and evidence plan in the branch artifacts.
+- Moved backend notifications and scripts into responsibility-based folders; backend tests pass 40/40 after each code move.
+- Grouped architecture, setup, deployment, roadmap, and QA documentation under docs/.

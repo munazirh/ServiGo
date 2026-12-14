@@ -42,5 +42,5 @@ CLOUDINARY_API_SECRET=your_api_secret
 ---
 
 ## 4. Security Notes
-- **KYC Documents (Technician Aadhaar/PAN/Certificates)** intentionally stay out of public Cloudinary folders; see `backend-changes.md` for future authenticated delivery setup.
+- **KYC Documents (Technician Aadhaar/PAN/Certificates)** intentionally stay out of public Cloudinary folders; see `../CHANGELOG.md` for future authenticated delivery setup.
 - Replacing or soft-deleting a Service/Product automatically cleans up its previous Cloudinary `publicId` best-effort after database save succeeds.
