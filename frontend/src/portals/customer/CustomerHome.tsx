@@ -406,7 +406,7 @@ export function CustomerHome({
               <p>Quickly repeat one of your recent visits</p>
             </div>
           </div>
-          <div className="cust-hscroll">
+          <div className="cust-hscroll" tabIndex={0} role="region" aria-label="Book again services">
             {bookAgainItems.map((bk) => (
               <article className="cust-book-again-card" key={bk._id}>
                 <span className="cust-service-cat">{bk.category}</span>
@@ -553,7 +553,7 @@ export function CustomerHome({
               <p>Tap a promo code to copy before checkout</p>
             </div>
           </div>
-          <div className="cust-hscroll">
+          <div className="cust-hscroll" tabIndex={0} role="region" aria-label="Offers carousel">
             {BUSINESS_CONFIG.offers.map((offer) => (
               <article className={`cust-offer-card ${offer.tone}`} key={offer.code}>
                 <small>{offer.label}</small>
@@ -583,7 +583,7 @@ export function CustomerHome({
               <p>Stocked locally for faster appliance turnarounds</p>
             </div>
           </div>
-          <div className="cust-hscroll">
+          <div className="cust-hscroll" tabIndex={0} role="region" aria-label="Genuine spare parts list">
             {products.slice(0, 6).map((p) => (
               <article className="cust-book-again-card" key={p._id}>
                 <span className="cust-service-cat">{p.category}</span>

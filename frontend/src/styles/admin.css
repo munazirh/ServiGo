@@ -710,7 +710,7 @@
   height: 18px;
   padding: 0 5px;
   border-radius: var(--radius-full);
-  background: var(--orange);
+  background: var(--status-danger-fg);
   color: #ffffff;
   font-size: var(--fs-12);
   font-weight: 700;
@@ -1994,7 +1994,7 @@
   height: 18px;
   padding: 0 5px;
   border-radius: var(--radius-full);
-  background: var(--orange);
+  background: var(--status-danger-fg);
   color: #ffffff;
   font-style: normal;
   font-size: var(--fs-12);
