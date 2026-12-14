@@ -4,21 +4,21 @@ const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 
 // Load root .env.test (gitignored) first, then backend/.env.test if present
+dotenv.config({ path: path.resolve(__dirname, "../../../.env.test") });
 dotenv.config({ path: path.resolve(__dirname, "../../.env.test") });
-dotenv.config({ path: path.resolve(__dirname, "../.env.test") });
 
 const {
   assertLocalMongoUri,
   describeMongoTarget,
   connectDatabase,
   closeDatabase,
-} = require("../config/db");
-const Customer = require("../models/customer");
-const Service = require("../models/Service");
-const Product = require("../models/product");
-const Booking = require("../models/Booking");
-const Ticket = require("../models/Ticket");
-const Notification = require("../models/Notification");
+} = require("../../config/db");
+const Customer = require("../../models/customer");
+const Service = require("../../models/Service");
+const Product = require("../../models/product");
+const Booking = require("../../models/Booking");
+const Ticket = require("../../models/Ticket");
+const Notification = require("../../models/Notification");
 
 function resolveLocalTestUri() {
   const raw = String(
