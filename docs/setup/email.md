@@ -50,12 +50,14 @@ OTP_RESET_ALLOWED_ROLES=customer,technician
 ### Production Hosting (Render Dashboard)
 ```env
 NODE_ENV=production
-OTP_SECRET=<random 64-char hex string>      # REQUIRED: >= 32 chars
+OTP_SECRET=<random secret, at least 32 chars> # REQUIRED for production
 EMAIL_PROVIDER=resend                         # resend | brevo | smtp
 EMAIL_FROM=ServiGo <noreply@servigo.me>
 RESEND_API_KEY=<your_resend_api_key>          # or BREVO_API_KEY if EMAIL_PROVIDER=brevo
 OTP_RESET_ALLOWED_ROLES=customer,technician   # admin & support are always excluded
 ```
+
+The Render Blueprint generates `OTP_SECRET` as a 256-bit random value. For an existing Render service that is not synced from the Blueprint, add a random secret of at least 32 characters in the Render Environment settings before deploying.
 
 > **Production Safety Rule**: If `NODE_ENV=production` and provider credentials are missing, OTP endpoints return `503 EMAIL_NOT_CONFIGURED`. Plaintext codes are **never** printed to production logs. If provider delivery fails, the just-created OTP token is voided and the API returns `503 EMAIL_SEND_FAILED`.
 
@@ -76,3 +78,4 @@ OTP_RESET_ALLOWED_ROLES=customer,technician   # admin & support are always exclu
    - `DKIM: PASS` (`d=servigo.me`)
    - `DMARC: PASS`
 5. Enter the 6 digits inside the UI (`LoginPanel` -> *Forgot password?* or post-signup verification) to verify completion end-to-end.
+When deploying through the repository's Render Blueprint, `OTP_SECRET` is generated as a 256-bit random value. For an existing Render service not synced from the Blueprint, add a random secret of at least 32 characters in the Render Environment settings before deploying.

@@ -196,6 +196,20 @@ test.describe("Admin redesigned workspace comprehensive checks", () => {
     });
     const page = await context.newPage();
 
+    // A newly visible clear control must not steal the caret as characters are typed.
+    await page.goto("/#/admin/services", { waitUntil: "networkidle" });
+    const serviceSearch = page.locator('.adm-search-ctrl input[aria-label="Search services"]');
+    await serviceSearch.waitFor({ state: "visible", timeout: 12000 });
+    await serviceSearch.click();
+    for (const character of "washer") {
+      await page.keyboard.type(character);
+      await expect(serviceSearch).toBeFocused();
+    }
+    await expect(serviceSearch).toHaveValue("washer");
+    await page.getByRole("button", { name: "Clear search" }).click();
+    await expect(serviceSearch).toBeFocused();
+    await expect(serviceSearch).toHaveValue("");
+
     // Phone Booking form at desktop DPR 2
     await page.goto("/#/admin/phone-booking", {
       waitUntil: "networkidle",

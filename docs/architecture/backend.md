@@ -157,7 +157,7 @@ Triggered idempotently by `SIGTERM`, `SIGINT`, `unhandledRejection`, or `uncaugh
 4. Flushes Pino logs (`logger.flush()`) and exits (`0` for termination signals, `1` for fatal exceptions).
 
 ### Deployment Configs
-- **Render (`render.yaml`)**: `healthCheckPath: /health`, `NODE_ENV=production`, `TRUST_PROXY="1"`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM="ServiGo <noreply@servigo.me>"`.
+- **Render (`render.yaml`)**: `healthCheckPath: /health`, `NODE_ENV=production`, generated 256-bit `OTP_SECRET`, `TRUST_PROXY="1"`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM="ServiGo <noreply@servigo.me>"`.
 - **PM2 (`ecosystem.config.js`)**: `fork` mode, `autorestart: true`, `max_memory_restart: "512M"`, `kill_timeout: 10000`.
 
 ---
