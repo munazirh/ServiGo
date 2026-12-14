@@ -1,7 +1,7 @@
 const { Server } = require("socket.io");
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const Notification = require("../models/Notification");
 const { isJwtRevokedByPasswordChange } = require("../middleware/auth");
 const { logger } = require("../config/logger");

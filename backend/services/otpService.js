@@ -1,7 +1,7 @@
 const crypto = require("node:crypto");
 const OtpToken = require("../models/OtpToken");
 const LoginAttempt = require("../models/LoginAttempt");
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const { AppError } = require("../middleware/resilience");
 const { hashIp } = require("../utils/loginGuard");
 const { isEmailProviderConfigured, sendOtpEmail } = require("./mailer");

@@ -4,7 +4,7 @@ const { assertLocalMongoUri, describeMongoTarget } = require("../../config/db");
 const { analyzePhoneDuplicates } = require("./check-phone-duplicates");
 
 // Register all models so schema indexes are loaded
-const Customer = require("../../models/customer");
+const Customer = require("../../models/Customer");
 const Booking = require("../../models/Booking");
 const Service = require("../../models/Service");
 const Product = require("../../models/product");

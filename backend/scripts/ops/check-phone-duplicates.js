@@ -1,7 +1,7 @@
 require("dotenv").config();
 const mongoose = require("mongoose");
 const { assertLocalMongoUri, describeMongoTarget } = require("../../config/db");
-const Customer = require("../../models/customer");
+const Customer = require("../../models/Customer");
 const { normalizePhone } = require("../../utils/sanitize");
 
 /**

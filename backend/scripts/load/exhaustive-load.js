@@ -28,7 +28,7 @@ const { assertLocalMongoUri, describeMongoTarget, connectDatabase, closeDatabase
 const { createApp } = require("../app");
 const { initSocketServer } = require("../../services/socketServer");
 const { seedTestFixtures, getSeedPasswords } = require("../dev/seed-test-fixtures");
-const Customer = require("../../models/customer");
+const Customer = require("../../models/Customer");
 const Service = require("../../models/Service");
 const Booking = require("../../models/Booking");
 const { hashPassword } = require("../../utils/passwordHash");

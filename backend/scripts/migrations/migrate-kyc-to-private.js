@@ -4,7 +4,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const mongoose = require("mongoose");
 const { assertLocalMongoUri, describeMongoTarget } = require("../../config/db");
-const Customer = require("../../models/customer");
+const Customer = require("../../models/Customer");
 const {
   isCloudinaryConfigured,
   verifyDocumentMagicBytes,

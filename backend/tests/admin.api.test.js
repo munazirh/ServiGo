@@ -14,7 +14,7 @@ const TEST_MONGO_URI = "mongodb://127.0.0.1:27017/servigo_test";
 
 const { assertLocalMongoUri, connectDatabase, closeDatabase } = require("../config/db");
 const { createApp } = require("../app");
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const Service = require("../models/Service");
 const Booking = require("../models/Booking");
 const Product = require("../models/product");

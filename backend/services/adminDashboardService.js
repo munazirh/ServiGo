@@ -1,5 +1,5 @@
 const Booking = require("../models/Booking");
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const Service = require("../models/Service");
 const Product = require("../models/product");
 const Ticket = require("../models/Ticket");

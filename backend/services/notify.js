@@ -1,5 +1,5 @@
 const Notification = require("../models/Notification");
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const http = require("http");
 const https = require("https");
 const { getIO, disconnectUserSockets } = require("../services/socketServer");

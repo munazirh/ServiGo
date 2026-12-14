@@ -13,7 +13,7 @@ const {
   connectDatabase,
   closeDatabase,
 } = require("../../config/db");
-const Customer = require("../../models/customer");
+const Customer = require("../../models/Customer");
 const Service = require("../../models/Service");
 const Product = require("../../models/product");
 const Booking = require("../../models/Booking");

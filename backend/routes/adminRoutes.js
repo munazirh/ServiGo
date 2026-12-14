@@ -6,7 +6,7 @@ const { hashPassword } = require("../utils/passwordHash");
 const multer = require("multer");
 const { z } = require("zod");
 
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const Booking = require("../models/Booking");
 const Service = require("../models/Service");
 const Product = require("../models/product");

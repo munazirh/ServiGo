@@ -1,7 +1,7 @@
 const express = require("express");
 const { z } = require("zod");
 const Booking = require("../models/Booking");
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const auth = require("../middleware/auth");
 const requireRole = require("../middleware/requireRole");
 const { AppError, asyncHandler } = require("../middleware/resilience");

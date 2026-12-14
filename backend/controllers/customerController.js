@@ -1,4 +1,4 @@
-const Customer = require("../models/customer");
+const Customer = require("../models/Customer");
 const OtpToken = require("../models/OtpToken");
 const jwt = require("jsonwebtoken");
 const { AppError, asyncHandler } = require("../middleware/resilience");
