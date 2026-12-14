@@ -1,7 +1,7 @@
 # ServiGo Local Load, Scale & Socket Benchmark Report
 
 **Target:** Local Express 5 + Socket.IO server against local MongoDB `127.0.0.1:27017/servigo_test`  
-**Benchmark Script:** `backend/scripts/exhaustive-load.js` (generated `test-reports/load-results.json`)  
+**Benchmark Script:** `backend/scripts/load/exhaustive-load.js` (generated `test-reports/load-results.json`)  
 **MongoDB Slow-Query Profiler (`slowms >= 100`):** **0 slow queries recorded across all scenarios**
 
 ---

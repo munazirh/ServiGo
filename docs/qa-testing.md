@@ -17,7 +17,7 @@ node scripts/seed-test-fixtures.js
 npm test
 
 # 3. Run local HTTP + 500-Socket + 2,000-row benchmark (outputs test-reports/load-results.json)
-node scripts/exhaustive-load.js
+node scripts/load/exhaustive-load.js
 
 # 4. Run frontend contract check, typecheck, lint & production build
 cd ../frontend

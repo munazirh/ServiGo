@@ -7,7 +7,7 @@
     "start": "node index.js",
     "test": "vitest run --no-file-parallelism",
     "test:watch": "vitest",
-    "test:load": "node scripts/load-smoke.js",
+    "test:load": "node scripts/load/exhaustive-load.js",
     "indexes": "node scripts/ops/create-indexes.js"
   },
   "keywords": [],

@@ -7,8 +7,8 @@ const mongoose = require("mongoose");
 const jwt = require("jsonwebtoken");
 const { io: ioClient } = require("socket.io-client");
 
+dotenv.config({ path: path.resolve(__dirname, "../../../.env.test") });
 dotenv.config({ path: path.resolve(__dirname, "../../.env.test") });
-dotenv.config({ path: path.resolve(__dirname, "../.env.test") });
 
 // Prevent accidental remote load runs via env
 if (process.env.LOAD_TARGET_URL && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?/i.test(process.env.LOAD_TARGET_URL)) {
@@ -24,14 +24,14 @@ process.env.EMAIL_PROVIDER = "smtp";
 process.env.EMAIL_USER = "";
 process.env.EMAIL_PASS = "";
 
-const { assertLocalMongoUri, describeMongoTarget, connectDatabase, closeDatabase } = require("../config/db");
+const { assertLocalMongoUri, describeMongoTarget, connectDatabase, closeDatabase } = require("../../config/db");
 const { createApp } = require("../app");
-const { initSocketServer } = require("../services/socketServer");
-const { seedTestFixtures, getSeedPasswords } = require("./dev/seed-test-fixtures");
-const Customer = require("../models/customer");
-const Service = require("../models/Service");
-const Booking = require("../models/Booking");
-const { hashPassword } = require("../utils/passwordHash");
+const { initSocketServer } = require("../../services/socketServer");
+const { seedTestFixtures, getSeedPasswords } = require("../dev/seed-test-fixtures");
+const Customer = require("../../models/customer");
+const Service = require("../../models/Service");
+const Booking = require("../../models/Booking");
+const { hashPassword } = require("../../utils/passwordHash");
 
 const LOCAL_URI = "mongodb://127.0.0.1:27017/servigo_test";
 assertLocalMongoUri(LOCAL_URI, false);

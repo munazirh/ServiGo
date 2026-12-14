@@ -126,7 +126,7 @@ backend/
 │   ├── ops/create-indexes.js                # Duplicate pre-check + schema index creation across all 10 models (--dry-run supported)
 │   ├── ops/check-phone-duplicates.js        # Read-only dry-run detector for mixed phone formats / +91 collisions
 │   ├── mask-aadhaar-local.js            # Local script (--apply optional) to mask legacy unmasked Aadhaar values to XXXX-XXXX-1234
-│   ├── load-smoke.js                    # Autocannon concurrency benchmark against local servigo_load_test DB
+│   ├── load/exhaustive-load.js          # Local-only full HTTP + socket benchmark
 │   └── migrate-images-to-cloudinary.js  # Uploads legacy local /uploads media to Cloudinary (--apply optional)
 └── tests/
     ├── admin.api.test.js                # RBAC matrix, transitions, double-assign 409, soft delete, resilience, reports
@@ -396,7 +396,7 @@ Every script checks `assertLocalMongoUri()` and refuses online URIs unless `--i-
 - `scripts/ops/check-phone-duplicates.js`: Read-only dry-run audit for mixed phone formats and `+91` collisions.
 - `scripts/migrations/mask-aadhaar-local.js`: Dry-run by default (`--apply` to update) masking legacy Aadhaar strings to `XXXX-XXXX-1234`.
 - `scripts/migrations/migrate-images-to-cloudinary.js`: Dry-run by default (`--apply` to upload legacy local `/uploads` images).
-- `npm run test:load` (`scripts/load-smoke.js`): Seeds local `servigo_load_test` and runs `autocannon` benchmarks against `/api/admin/dashboard` and `/api/admin/bookings`.
+- `npm run test:load` (`scripts/load/exhaustive-load.js`): Seeds local `servigo_test` and runs the HTTP, socket, concurrency, and profiler benchmark suite.
 
 ### Automated Test Suite (`npm test` via Vitest — 4 Files, 26 Tests)
 - `tests/admin.api.test.js`: RBAC matrix, `/api/services/seed`, legacy reset deprecation (`410`), Zod/upload/NoSQL guards, transitions & concurrent `409`, soft delete, IST analytics, resilience (`400` JSON, `503` DB down).

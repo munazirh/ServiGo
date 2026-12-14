@@ -120,8 +120,7 @@ ServiGo-main/
 │   │
 │   ├── scripts/                      Operational & QA automation CLI scripts (local-guarded unless approved)
 │   │   ├── seed-test-fixtures.js     Seeds local servigo_test DB with staggered deterministic fixtures
-│   │   ├── exhaustive-load.js        Runs Autocannon HTTP + 2,000-row scale + 500-socket + slow-query benchmarks
-│   │   ├── load-smoke.js             Quick load smoke script
+│   │   ├── load/exhaustive-load.js   Runs Autocannon HTTP + scale + socket + slow-query benchmarks
 │   │   ├── create-indexes.js         Prints expected vs existing indexes & builds Mongo indexes cleanly
 │   │   ├── check-phone-duplicates.js Dry-run detector for un-normalized/duplicate phone numbers
 │   │   ├── mask-aadhaar-local.js     Dry-run helper to mask legacy full Aadhaar numbers to last 4 digits
