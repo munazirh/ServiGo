@@ -56,7 +56,7 @@ ServiGo-main/
 │   ├── ecosystem.config.js           PM2 process manager config (max memory restart & clustering/ops)
 │   ├── render.yaml                   Render web service spec (healthCheckPath: /health)
 │   ├── .env.example                  Template environment variables (never commit real secrets)
-│   ├── BACKEND_ARCHITECTURE.md       Detailed backend architectural documentation
+│   ├── (architecture: docs/architecture/backend.md) Detailed backend architectural documentation
 │   │
 │   ├── config/                       Startup environment, DB, logging & monitoring config
 │   │   ├── env.js                    Fail-fast Zod env validation (JWT_SECRET, OTP_SECRET, CORS, Cloudinary)
@@ -144,7 +144,7 @@ ServiGo-main/
     ├── vercel.json                   SPA rewrite rules for client deployment
     ├── package.json                  Scripts: dev, build, typecheck, lint, check:contracts, test:ui
     ├── .env.example / .env.test      Frontend env templates
-    ├── DESIGN_ARCHITECTURE.md        Frontend CSS token & portal UI guide
+    ├── (architecture: docs/architecture/frontend.md) Frontend CSS token & portal UI guide
     ├── scripts/
     │   └── api-contract-check.mjs    Static AST/grep verifier checking all frontend endpoints against backend routes
     │

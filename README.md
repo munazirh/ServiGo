@@ -10,7 +10,7 @@
 [![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose%209-13231f?style=for-the-badge&logo=mongodb&logoColor=d9f14d)](backend/models)
 [![Socket.IO](https://img.shields.io/badge/Realtime-Socket.IO%204-073d35?style=for-the-badge&logo=socketdotio&logoColor=d9f14d)](backend/services/socketServer.js)
 
-[Live Platform](https://servigo.me) · [Backend Architecture](backend/BACKEND_ARCHITECTURE.md) · [Design & Frontend Architecture](frontend/DESIGN_ARCHITECTURE.md) · [Admin API Docs](docs/admin-api.md)
+[Live Platform](https://servigo.me) · [Backend Architecture](docs/architecture/backend.md) · [Design & Frontend Architecture](docs/architecture/frontend.md) · [Admin API Docs](docs/admin-api.md)
 
 </div>
 
@@ -96,7 +96,7 @@ ServiGo-main/
 │   ├── utils/           # DB-first notify engine, state transitions, login lockout, audit log
 │   ├── scripts/         # Local-guarded index sync, load smoke test, Cloudinary migration
 │   ├── tests/           # Vitest integration suites (RBAC, uploads, Socket.IO targeting)
-│   └── BACKEND_ARCHITECTURE.md
+│   └── (architecture: docs/architecture/backend.md)
 ├── frontend/
 │   ├── src/
 │   │   ├── admin/       # Redesigned Admin workspace (screens, components, hooks, query client)
@@ -184,8 +184,8 @@ npm run test:ui      # Run Playwright responsive, console-error & visual snapsho
 
 ## 📚 Further Documentation
 
-- **[Backend Architecture Reference](backend/BACKEND_ARCHITECTURE.md)** — Complete breakdown of Express 5 resilience, schemas, indexes, Socket.IO targeting, Cloudinary fallback, and API endpoints.
-- **[Design & Frontend Architecture](frontend/DESIGN_ARCHITECTURE.md)** — Color tokens, typography scale, portal isolation, GearLoader system, form controls, and Recharts/TanStack Query architecture.
+- **[Backend Architecture Reference](docs/architecture/backend.md)** — Complete breakdown of Express 5 resilience, schemas, indexes, Socket.IO targeting, Cloudinary fallback, and API endpoints.
+- **[Design & Frontend Architecture](docs/architecture/frontend.md)** — Color tokens, typography scale, portal isolation, GearLoader system, form controls, and Recharts/TanStack Query architecture.
 - **[Admin API Contracts](docs/admin-api.md)** — Request/response shapes and query parameters for `/api/admin/*`.
 - **[Cloudinary Upload Setup](docs/cloudinary-setup.md)** — Environment setup and asset migration guide.
 
