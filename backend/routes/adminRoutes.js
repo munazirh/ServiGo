@@ -41,7 +41,7 @@ const {
   sendTechnicianAssigned,
   sendBookingCompleted,
   sendBookingCancelled,
-} = require("../utils/notify");
+} = require("../services/notify");
 const {
   normalizePhone,
   toLegacy10Digit,

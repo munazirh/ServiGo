@@ -266,7 +266,7 @@ Phone-based password reset has been retired (`POST /api/customer/reset-password`
 - **Server-Controlled Rooms**: Clients cannot join arbitrary rooms (`user:<userId>`, `role:admin`, `role:support`).
 - **Connection Limits & Force Logout**: Max `5` sockets/user (`session:replaced`), `30 events / 10s` per socket, and `forceLogoutUser(userId)` called on password reset, account block, or technician pause. Supports optional horizontal scaling via `SOCKET_REDIS_URL`.
 
-### Non-Fatal DB-First Dispatch (`utils/notify.js`)
+### Non-Fatal DB-First Dispatch (`services/notify.js`)
 - Post-commit notification writes (`Notification.create`), Socket.IO emissions, emails, and SMS webhooks are wrapped so notification/mail failures are logged cleanly and **never fail committed bookings** (`500` prevented).
 
 ---

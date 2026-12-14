@@ -28,7 +28,7 @@ const {
   validateStrongPassword,
 } = require("../services/otpService");
 const { sendSecurityNoticeEmail } = require("../services/mailer");
-const { forceLogoutUser } = require("../utils/notify");
+const { forceLogoutUser } = require("../services/notify");
 const { recordAudit } = require("../utils/audit");
 
 const GENERIC_REGISTER_CONFLICT_MSG =

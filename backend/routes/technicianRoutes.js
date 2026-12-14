@@ -6,7 +6,7 @@ const auth = require("../middleware/auth");
 const requireRole = require("../middleware/requireRole");
 const { AppError, asyncHandler } = require("../middleware/resilience");
 const { validate, objectIdSchema } = require("../middleware/validate");
-const { notifyUser, notifyRoles, safeEmit } = require("../utils/notify");
+const { notifyUser, notifyRoles, safeEmit } = require("../services/notify");
 const { recordAudit } = require("../utils/audit");
 
 const router = express.Router();

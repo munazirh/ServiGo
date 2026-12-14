@@ -10,7 +10,7 @@ const {
   getTechnicianAssignedEmail,
   getBookingCompletedEmail,
   getBookingCancelledEmail,
-} = require("./email");
+} = require("../utils/email");
 
 function buildStandardNotificationPayload(doc) {
   return {

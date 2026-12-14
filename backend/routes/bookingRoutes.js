@@ -11,7 +11,7 @@ const {
   sendBookingConfirmation,
   notifyUser,
   notifyRoles,
-} = require("../utils/notify");
+} = require("../services/notify");
 const { isValidBookingTransition, getTransitionError } = require("../utils/bookingTransitions");
 const { recordAudit } = require("../utils/audit");
 
