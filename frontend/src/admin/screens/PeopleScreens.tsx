@@ -661,7 +661,7 @@ export function StaffScreen({ users, onRefresh, onNotify }: StaffScreenProps) {
           </>
         }
       >
-        <form id="adm-staff-form" className="adm-form-stack" onSubmit={handleCreateSupport}>
+        <form id="adm-staff-form" className="adm-form-stack" noValidate onSubmit={handleCreateSupport}>
           <TextInput
             label="Agent name"
             required

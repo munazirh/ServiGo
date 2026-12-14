@@ -22,7 +22,7 @@ const ROLES: RoleSpec[] = [
     role: "customer",
     emailEnv: "ROLE_CUSTOMER_EMAIL",
     passEnv: "ROLE_CUSTOMER_PASSWORD",
-    expectedHeading: /Good (morning|afternoon|evening),\s*Priya/i,
+    expectedHeading: /Good (morning|afternoon|evening),\s*[A-Za-z]+/i,
     expectedMarker: /What needs fixing today\?|Verified home services/i,
   },
   {

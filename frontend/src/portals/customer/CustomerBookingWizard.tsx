@@ -353,7 +353,8 @@ export function CustomerBookingWizard({
         issueNotes.trim() ? `Note: ${issueNotes.trim()}` : "",
       ]
         .filter(Boolean)
-        .join(" · ");
+        .join(" · ")
+        .slice(0, 180);
 
       const created = await createBooking({
         serviceId: activeService._id,
@@ -482,7 +483,11 @@ export function CustomerBookingWizard({
               <p>
                 Amount: <strong className="cust-tnum">{formatINR(confirmedBooking.price)}</strong> (
                 {confirmedBooking.paymentMethod.toUpperCase()} ·{" "}
-                {confirmedBooking.paymentStatus === "paid" ? "Verified" : "Pending verification"})
+                {confirmedBooking.paymentStatus === "paid"
+                  ? "Paid"
+                  : confirmedBooking.paymentMethod === "cash"
+                    ? "Pay on visit"
+                    : "Payment being confirmed"})
               </p>
               <div className="cust-chip-row">
                 <button
@@ -571,6 +576,7 @@ export function CustomerBookingWizard({
                     <textarea
                       id="bw-notes"
                       rows={3}
+                      maxLength={140}
                       className="cust-textarea"
                       placeholder="e.g., Split AC not cooling well, indoor water dripping..."
                       value={issueNotes}
