@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ServiGo GearLoader Showcase</title>
+    <style>
+      :root {
+        --brand: #0a6c5b;
+        --brand-dark: #073d35;
+        --lime: #d9f14d;
+        --canvas: #f7faf8;
+        --ink: #13231f;
+        --muted: #596a64;
+        --line: #e7ecea;
+      }
+      body {
+        margin: 0;
+        padding: 32px;
+        font-family: Inter, system-ui, -apple-system, sans-serif;
+        background: var(--canvas);
+        color: var(--ink);
+      }
+      h1 { margin: 0 0 8px; font-size: 24px; color: var(--brand-dark); }
+      p { margin: 0 0 24px; color: var(--muted); }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; }
+      .card {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+      }
+      .card.dark { background: var(--brand-dark); color: #fff; border-color: transparent; }
+      .card small { font-size: 12px; font-weight: 600; color: var(--muted); }
+      .card.dark small { color: rgba(255,255,255,0.75); }
+      @keyframes sgGearRotate { to { transform: rotate(360deg); } }
+      @keyframes sgOrbitSweep { to { transform: rotate(-360deg); } }
+      .sg-gear-cw { transform-box: fill-box; transform-origin: center; animation: sgGearRotate 2.8s linear infinite; }
+      .sg-orbit-arc { transform-box: view-box; transform-origin: center; animation: sgOrbitSweep 1.15s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite; }
+      @media (prefers-reduced-motion: reduce) {
+        .sg-gear-cw, .sg-orbit-arc { animation: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>ServiGo GearLoader Variants</h1>
+    <p>8-tooth forest-green gear + sweeping lime orbital arc. Pure SVG + CSS (&lt; 2 KB), reduced-motion safe.</p>
+    <div class="grid" id="stage"></div>
+    <script>
+      function buildGearPath(teeth, outerR, rootR, holeR) {
+        const step = (Math.PI * 2) / teeth;
+        const pts = [];
+        for (let i = 0; i < teeth; i++) {
+          const base = i * step - Math.PI / 2;
+          const a = [0.08, 0.21, 0.45, 0.58, 0.92].map(f => base + step * f);
+          const c = [
+            [Math.cos(a[0])*rootR, Math.sin(a[0])*rootR],
+            [Math.cos(a[1])*outerR, Math.sin(a[1])*outerR],
+            [Math.cos(a[2])*outerR, Math.sin(a[2])*outerR],
+            [Math.cos(a[3])*rootR, Math.sin(a[3])*rootR],
+            [Math.cos(a[4])*rootR, Math.sin(a[4])*rootR],
+          ];
+          c.forEach(([x,y], idx) => pts.push(`${i===0&&idx===0?"M":"L"}${x.toFixed(2)},${y.toFixed(2)}`));
+        }
+        pts.push("Z", `M${holeR},0 A${holeR},${holeR} 0 1,0 ${-holeR},0 A${holeR},${holeR} 0 1,0 ${holeR},0 Z`);
+        return pts.join(" ");
+      }
+      const d = buildGearPath(8, 22, 16.4, 8.2);
+      const specs = [
+        { title: "sm (16px inline)", px: 16, dark: false, done: false },
+        { title: "md (44px light)", px: 44, dark: false, done: false },
+        { title: "lg (76px light)", px: 76, dark: false, done: false },
+        { title: "lg (76px dark hero)", px: 76, dark: true, done: false },
+        { title: "lg (done checkmark)", px: 76, dark: false, done: true },
+      ];
+      const stage = document.getElementById("stage");
+      specs.forEach(s => {
+        const el = document.createElement("div");
+        el.className = "card" + (s.dark ? " dark" : "");
+        const fill = s.dark ? "#ffffff" : "#073d35";
+        const track = s.dark ? "rgba(255,255,255,0.2)" : "rgba(10,108,91,0.14)";
+        el.innerHTML = `
+          <svg width="${s.px}" height="${s.px}" viewBox="-32 -32 64 64" fill="none">
+            <circle cx="0" cy="0" r="27" stroke="${track}" stroke-width="${s.px===16?4:2.4}" />
+            ${s.done ? "" : `<circle cx="0" cy="0" r="27" class="sg-orbit-arc" stroke="#d9f14d" stroke-width="${s.px===16?4.4:3}" stroke-dasharray="48 122" stroke-linecap="round" />`}
+            <g class="${s.done ? "" : "sg-gear-cw"}">
+              <path d="${d}" fill="${fill}" stroke="${fill}" stroke-width="1.2" stroke-linejoin="round" fill-rule="evenodd" />
+              <circle cx="0" cy="0" r="12.2" stroke="${s.dark ? "rgba(7,61,53,0.22)" : "rgba(255,255,255,0.24)"}" stroke-width="1" />
+            </g>
+            ${s.done
+              ? `<path d="M-5.2,0.4 L-1.6,4 L5.8,-3.8" stroke="#d9f14d" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />`
+              : `<circle cx="0" cy="0" r="3.6" fill="#d9f14d" />`}
+          </svg>
+          <small>${s.title}</small>
+        `;
+        stage.appendChild(el);
+      });
+    </script>
+  </body>
+</html>

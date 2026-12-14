@@ -1,5 +1,6 @@
 import { useId } from "react";
-import { Icon, InlineSpinner, type IconName } from "../Icons";
+import { Icon, type IconName } from "../Icons";
+import { GearLoader } from "../loading";
 import { NativeDialog } from "../NativeDialog";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "lime";
@@ -28,7 +29,13 @@ export function Button({
       className={`ui-btn ui-btn-${variant} ui-btn-${size} ${block ? "ui-btn-block" : ""} ${className}`}
       {...rest}
     >
-      {loading && <InlineSpinner size={14} />}
+      {loading && (
+        <GearLoader
+          size="sm"
+          inline
+          tone={variant === "primary" || variant === "danger" ? "dark" : "auto"}
+        />
+      )}
       {children}
     </button>
   );
