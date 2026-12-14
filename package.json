@@ -13,7 +13,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "npm run build --workspace=frontend && npm run check:bundle --workspace=frontend",
-    "lint": "npm run lint --workspace=frontend",
+    "lint": "npm run lint --workspace=frontend && npm run lint --workspace=backend",
     "typecheck": "npm run typecheck --workspace=frontend",
     "test": "npm run test --workspace=backend",
     "test:ui": "npm run test:ui --workspace=frontend",
