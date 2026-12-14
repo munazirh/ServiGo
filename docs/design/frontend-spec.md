@@ -169,13 +169,13 @@ Guest Sign-In Modal (visual snapshot test)
    - **Search (`cust-search-bar`)**: `min-height: 52px`, `border-radius: 18px`, animated placeholder cycling, recent searches (`localStorage`), and instant matching service dropdown (`44×44px` clear button).
    - **Catalog Discovery**: Category horizontal chips/grid, `"Book again"` strip (logged-in returning users), Offers cards, Spare Parts carousel, Continuous Brand Marquee (`BRANDS_CATALOG`), Trust Strip, FAQs, and Footer.
 2. **Services List / Detail (`CustomerServiceCatalog.tsx`)**: Category tabs, search filter, price sort, Cloudinary lazy thumbnails, warranty/included list, sticky mobile CTA bar.
-3. **4-Step Booking Wizard (`CustomerBookingWizard.tsx`) & Quick `BookingSheet.tsx`**:
+3. **4-Step Booking Wizard (`CustomerBookingWizard.tsx`)**:
    - Persists `localStorage` draft AND a **stable per-attempt `Idempotency-Key` UUID** across retries/double-submits.
    - Steps: (1) Service & Issue Notes -> (2) Saved Addresses / GPS / Validation -> (3) Date & Upcoming Slot Chips -> (4) Payment Mode (`UPI QR` / `Card` / `Cash on Visit`, explicitly noting `"Payment stays pending until staff verifies"`) -> Confirmation card with `.ics` calendar export & `Track booking`.
 4. **My Bookings (`CustomerBookings.tsx`)**:
    - Tabs: `Ongoing` / `Past` / `Cancelled`; live Socket sync indicator.
    - Booking Detail: 3-stage status stepper (`1. Booked` -> `2. Assigning/Tech confirmed` -> `3. Completed`), technician card with tap-to-call `tel:`, honest payment box (`Paid (Verified)` / `Paid (Cash collected)` / `Paid (Unverified)` / `Pay on visit (Pending)` / `Payment pending verification`), Cancel with ConfirmDialog & reason, Star Rating & Review after completion, Support ticket shortcut, and `"Load older bookings"` pagination button hitting `GET /api/bookings/me?page&limit`.
-5. **Support, Account & Notifications**: Quick WhatsApp/call helpline, linked-booking Ticket form + status list + searchable FAQs; Profile + Saved Addresses CRUD + Sign Out; Bell Notification Sheet with `Today`/`Earlier` grouping & click-through deep linking.
+5. **Support, Account & Notifications**: Quick WhatsApp/call helpline, linked-booking Ticket form + status list + searchable FAQs; Profile + Saved Addresses CRUD + Sign Out; notification panel with `Today`/`Earlier` grouping & click-through deep linking.
 
 | Customer Desktop Home | Customer Mobile Home | 4-Step Booking Wizard | Translucent Gear Loader |
 | :---: | :---: | :---: | :---: |
