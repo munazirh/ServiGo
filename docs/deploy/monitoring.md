@@ -39,8 +39,8 @@ Configure these alerts inside **MongoDB Atlas -> Project -> Alerts**:
 
 Sentry is **disabled by default** and activates only when `SENTRY_DSN` (backend) or `VITE_SENTRY_DSN` (frontend) is configured.
 
-- **Backend**: Configured in [backend/config/sentry.js](../backend/config/sentry.js) with `sendDefaultPii: false`, scrubbing all request headers (`authorization`, `cookie`, `x-forwarded-for`), body fields (`password`, `token`, `otp`, `code`, `phone`, `email`, `address`, `aadhaarNumber`, `panNumber`), exception messages, and breadcrumbs before leaving the server. Captures unexpected HTTP `500` errors alongside `requestId`.
-- **Frontend**: Configured in [frontend/src/utils/sentry.ts](../frontend/src/utils/sentry.ts) with `sendDefaultPii: false`, `PortalErrorBoundary` capture, and regex/key scrubbing for emails, Indian phone numbers, JWTs, addresses, and OTP/Aadhaar fields.
+- **Backend**: Configured in [backend/config/sentry.js](../../backend/config/sentry.js) with `sendDefaultPii: false`, scrubbing all request headers (`authorization`, `cookie`, `x-forwarded-for`), body fields (`password`, `token`, `otp`, `code`, `phone`, `email`, `address`, `aadhaarNumber`, `panNumber`), exception messages, and breadcrumbs before leaving the server. Captures unexpected HTTP `500` errors alongside `requestId`.
+- **Frontend**: Configured in [frontend/src/utils/sentry.ts](../../frontend/src/utils/sentry.ts) with `sendDefaultPii: false`, `PortalErrorBoundary` capture, and regex/key scrubbing for emails, Indian phone numbers, JWTs, addresses, and OTP/Aadhaar fields.
 
 ### Suggested Alert Rules in Sentry
 - **High-priority Slack/Email alert**: New issue in `environment: production` affecting `status: 500` or > 5 users in 5 minutes.

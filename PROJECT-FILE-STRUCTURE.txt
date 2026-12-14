@@ -23,8 +23,8 @@ ServiGo-main/
 ├── docs/qa/test-inventory.md         Exhaustive endpoint, form field & RBAC test checklist
 ├── CHANGELOG-TESTING.md              Summary of QA fixes, GearLoader redesign & Hero mobile polish
 ├── PROJECT-FILE-STRUCTURE.txt        (This file) Complete folder structure & file-by-file connection guide
-├── DEPLOYMENT_GUIDE.md               Production deployment guide (Vercel + Render + MongoDB Atlas)
-├── GITHUB_DEPLOY_STEPS.md            Git & GitHub workflow notes
+├── docs/deploy/deployment.md               Production deployment guide (Vercel + Render + MongoDB Atlas)
+            Git & GitHub workflow notes
 │
 ├── docs/                             Technical documentation, runbooks & screenshots
 │   ├── admin-api.md                  Admin API contract, query filters, KPI formulas & CSV exports

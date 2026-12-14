@@ -239,7 +239,7 @@ Always create an online database backup (Atlas snapshot / `mongodump`) before ru
 
 ### Password Hashing Performance & Optional Sentry Observability
 - **`backend/utils/passwordHash.js`**: Uses native C++ `bcrypt` (libuv worker threads, `BCRYPT_COST = 12`, compatible with `$2a$`/`$2b$` hashes, with `bcryptjs` fallback + `MAX_CONCURRENT_BCRYPT = 24` concurrency guard) and sets `UV_THREADPOOL_SIZE=16` (`index.js`, `ecosystem.config.js`, `render.yaml`).
-- **Optional Sentry (`backend/config/sentry.js`, `frontend/src/utils/sentry.ts`)**: Inactive unless `SENTRY_DSN` / `VITE_SENTRY_DSN` is set; automatically scrubs JWTs, OTPs, emails, phone numbers, addresses, and KYC document fields before sending. See [docs/monitoring.md](docs/monitoring.md).
+- **Optional Sentry (`backend/config/sentry.js`, `frontend/src/utils/sentry.ts`)**: Inactive unless `SENTRY_DSN` / `VITE_SENTRY_DSN` is set; automatically scrubs JWTs, OTPs, emails, phone numbers, addresses, and KYC document fields before sending. See [docs/deploy/monitoring.md](docs/deploy/monitoring.md).
 
 ---
 

@@ -38,4 +38,4 @@
 2. **Search & OTP Rate Limiters Verified Under Load:** `/api/admin/search` (`500 req/min` cap) and `/api/auth/otp/request` (`60s` email cooldown) enforced `429` cleanly without crashing or dropping legitimate traffic.
 3. **Production Hosting Sizing:**
    - **Render Web Service:** Recommend upgrading from Free (sleeps on idle -> ~30s cold start, handled gracefully by `AppBootLoader` messaging and 503 auto-retry) to at least **Starter / Standard (512 MB–2 GB RAM, Always-On)** when serving active daily traffic.
-   - **Multi-Instance Scaling:** If scaling beyond 1 Render instance, configure `SOCKET_REDIS_URL` (`@socket.io/redis-adapter`) and move `adminDashboardService` cache to Redis (noted in `docs/monitoring.md`).
+   - **Multi-Instance Scaling:** If scaling beyond 1 Render instance, configure `SOCKET_REDIS_URL` (`@socket.io/redis-adapter`) and move `adminDashboardService` cache to Redis (noted in `docs/deploy/monitoring.md`).
