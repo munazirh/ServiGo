@@ -43,8 +43,8 @@ All confirmed findings from [refinement-audit.md](file:///C:/Users/ashut/Downloa
 ## 3. Deliverables Created / Updated
 - [refinement-audit.md](file:///C:/Users/ashut/Downloads/ServiGo-main/ServiGo-main/refinement-audit.md) — Verified Phase 0 audit matrix (`C1–C4`, `H1–H7`, `M1–M7`, Email OTP).
 - [backend-changes.md](file:///C:/Users/ashut/Downloads/ServiGo-main/ServiGo-main/backend-changes.md) — Contract diffs, Aadhaar compliance/legal note, env vars, pending online indexes, and rollout/rollback runbook.
-- [docs/admin-api.md](file:///C:/Users/ashut/Downloads/ServiGo-main/ServiGo-main/docs/admin-api.md) — Updated endpoint contracts, Email OTP APIs, payment verification, private document URLs, and deprecation notices (`M6`).
-- [docs/email-setup.md](file:///C:/Users/ashut/Downloads/ServiGo-main/ServiGo-main/docs/email-setup.md) — Provider setup (`resend` / `brevo` / `smtp`), `servigo.me` SPF/DKIM/DMARC DNS records, env templates, and live inbox testing steps.
+- [docs/api/admin-api.md](file:///C:/Users/ashut/Downloads/ServiGo-main/ServiGo-main/docs/api/admin-api.md) — Updated endpoint contracts, Email OTP APIs, payment verification, private document URLs, and deprecation notices (`M6`).
+- [docs/setup/email.md](file:///C:/Users/ashut/Downloads/ServiGo-main/ServiGo-main/docs/setup/email.md) — Provider setup (`resend` / `brevo` / `smtp`), `servigo.me` SPF/DKIM/DMARC DNS records, env templates, and live inbox testing steps.
 - `backend/scripts/mask-aadhaar-local.js` & `backend/scripts/check-phone-duplicates.js` — Local-guarded dry-run scripts.
 
 ---

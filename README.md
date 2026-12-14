@@ -10,7 +10,7 @@
 [![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose%209-13231f?style=for-the-badge&logo=mongodb&logoColor=d9f14d)](backend/models)
 [![Socket.IO](https://img.shields.io/badge/Realtime-Socket.IO%204-073d35?style=for-the-badge&logo=socketdotio&logoColor=d9f14d)](backend/services/socketServer.js)
 
-[Live Platform](https://servigo.me) · [Backend Architecture](docs/architecture/backend.md) · [Design & Frontend Architecture](docs/architecture/frontend.md) · [Admin API Docs](docs/admin-api.md)
+[Live Platform](https://servigo.me) · [Backend Architecture](docs/architecture/backend.md) · [Design & Frontend Architecture](docs/architecture/frontend.md) · [Admin API Docs](docs/api/admin-api.md)
 
 </div>
 
@@ -186,8 +186,8 @@ npm run test:ui      # Run Playwright responsive, console-error & visual snapsho
 
 - **[Backend Architecture Reference](docs/architecture/backend.md)** — Complete breakdown of Express 5 resilience, schemas, indexes, Socket.IO targeting, Cloudinary fallback, and API endpoints.
 - **[Design & Frontend Architecture](docs/architecture/frontend.md)** — Color tokens, typography scale, portal isolation, GearLoader system, form controls, and Recharts/TanStack Query architecture.
-- **[Admin API Contracts](docs/admin-api.md)** — Request/response shapes and query parameters for `/api/admin/*`.
-- **[Cloudinary Upload Setup](docs/cloudinary-setup.md)** — Environment setup and asset migration guide.
+- **[Admin API Contracts](docs/api/admin-api.md)** — Request/response shapes and query parameters for `/api/admin/*`.
+- **[Cloudinary Upload Setup](docs/setup/cloudinary.md)** — Environment setup and asset migration guide.
 
 ---
 

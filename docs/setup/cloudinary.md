@@ -1,4 +1,4 @@
-# Cloudinary Image Upload Setup (`docs/cloudinary-setup.md`)
+# Cloudinary Image Upload Setup (`docs/setup/cloudinary.md`)
 
 ServiGo supports direct, resized WebP/JPEG uploads to **Cloudinary** for Admin Services, Products, and Avatars.  
 If Cloudinary keys are omitted, the backend safely logs a warning and falls back to saving validated images under `/uploads` on local disk.

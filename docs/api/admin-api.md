@@ -1,4 +1,4 @@
-# ServiGo Admin & Operations API Contract (`docs/admin-api.md`)
+# ServiGo Admin & Operations API Contract (`docs/api/admin-api.md`)
 
 All `/api/admin/*` and `/api/auth/*` endpoints use unified JSON errors on failure:
 ```json

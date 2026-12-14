@@ -1,4 +1,4 @@
-# ServiGo Email OTP & Delivery Setup Guide (`docs/email-setup.md`)
+# ServiGo Email OTP & Delivery Setup Guide (`docs/setup/email.md`)
 
 ServiGo uses **Email-only 6-digit OTP verification** for new account activation (`signup_verify`) and password recovery (`password_reset`). No SMS or phone OTP is used anywhere in the platform.
 
