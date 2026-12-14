@@ -26,7 +26,7 @@ import type {
 import { formatBookingStatus } from "../../utils/catalog";
 import { AdminPageHeader } from "../components/AdminShell";
 import { ChartCard } from "../components/ChartCard";
-import { SectionErrorBoundary } from "../components/ErrorBoundary";
+import { AdminErrorCard, SectionErrorBoundary } from "../components/ErrorBoundary";
 import { SelectInput } from "../components/FormControls";
 import type { BackendDashboardPayload } from "../services/adminApiClient";
 import type {
@@ -61,6 +61,8 @@ interface DashboardScreenProps {
   tickets: TicketItem[];
   dateRange: DateRangeState;
   loading?: boolean;
+  dashboardError?: unknown;
+  onRetryDashboard?: () => void;
   onNavigate: (route: AdminRoute, params?: AdminNavParams) => void;
   onQuickAssign: (bookingId: string, technicianId: string) => Promise<void>;
 }
@@ -257,6 +259,8 @@ export function DashboardScreen({
   tickets,
   dateRange,
   loading = false,
+  dashboardError = null,
+  onRetryDashboard,
   onNavigate,
   onQuickAssign,
 }: DashboardScreenProps) {
@@ -735,6 +739,14 @@ export function DashboardScreen({
           </>
         }
       />
+
+      {Boolean(dashboardError) && (
+        <AdminErrorCard
+          title="Dashboard metrics degraded"
+          error={dashboardError}
+          onRetry={onRetryDashboard}
+        />
+      )}
 
       {/* Dark Forest-Green Hero Card */}
       <SectionErrorBoundary scope="Performance Pulse chart">
@@ -1317,7 +1329,7 @@ export function DashboardScreen({
             </span>
           </div>
           <div className="adm-heatmap-scroll">
-          <div className="adm-heatmap-wrap" role="grid" aria-label="Booking demand heatmap">
+          <div className="adm-heatmap-wrap" role="region" aria-label="Booking demand heatmap">
             <div className="adm-heatmap-header">
               <span className="adm-hm-corner">Day</span>
               {HOUR_SLOTS.map((slot) => (

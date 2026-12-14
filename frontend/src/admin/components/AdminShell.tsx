@@ -119,6 +119,20 @@ export function AdminShell({
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 767px)").matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   const navGroups: NavGroup[] = [
     ...(capabilities.canViewDashboard
@@ -409,58 +423,62 @@ export function AdminShell({
           </div>
 
           <div className="adm-topbar-right">
-            <div className="adm-date-controls">
-              <SelectInput
-                aria-label="Global date range"
-                value={dateRange.preset}
-                onChange={(e) =>
-                  onDateRangeChange({
-                    ...dateRange,
-                    preset: e.target.value as DatePreset,
-                  })
-                }
-              >
-                {(Object.keys(DATE_PRESET_LABELS) as DatePreset[]).map((key) => (
-                  <option key={key} value={key}>
-                    {DATE_PRESET_LABELS[key]}
-                  </option>
-                ))}
-              </SelectInput>
+            {!isMobileViewport && (
+              <>
+                <div className="adm-date-controls">
+                  <SelectInput
+                    aria-label="Global date range"
+                    value={dateRange.preset}
+                    onChange={(e) =>
+                      onDateRangeChange({
+                        ...dateRange,
+                        preset: e.target.value as DatePreset,
+                      })
+                    }
+                  >
+                    {(Object.keys(DATE_PRESET_LABELS) as DatePreset[]).map((key) => (
+                      <option key={key} value={key}>
+                        {DATE_PRESET_LABELS[key]}
+                      </option>
+                    ))}
+                  </SelectInput>
 
-              <button
-                type="button"
-                className={`adm-compare-btn ${dateRange.compare ? "is-active" : ""}`}
-                aria-pressed={dateRange.compare}
-                aria-label="Compare to previous period"
-                title="Compare to previous period"
-                onClick={() =>
-                  onDateRangeChange({ ...dateRange, compare: !dateRange.compare })
-                }
-              >
-                <Icon name="compare" size={16} />
-                <span className="adm-compare-label">Compare</span>
-              </button>
-            </div>
+                  <button
+                    type="button"
+                    className={`adm-compare-btn ${dateRange.compare ? "is-active" : ""}`}
+                    aria-pressed={dateRange.compare}
+                    aria-label="Compare to previous period"
+                    title="Compare to previous period"
+                    onClick={() =>
+                      onDateRangeChange({ ...dateRange, compare: !dateRange.compare })
+                    }
+                  >
+                    <Icon name="compare" size={16} />
+                    <span className="adm-compare-label">Compare</span>
+                  </button>
+                </div>
 
-            {dateRange.preset === "custom" && (
-              <div className="adm-custom-dates">
-                <input
-                  type="date"
-                  aria-label="From date"
-                  value={dateRange.customFrom}
-                  onChange={(e) =>
-                    onDateRangeChange({ ...dateRange, customFrom: e.target.value })
-                  }
-                />
-                <input
-                  type="date"
-                  aria-label="To date"
-                  value={dateRange.customTo}
-                  onChange={(e) =>
-                    onDateRangeChange({ ...dateRange, customTo: e.target.value })
-                  }
-                />
-              </div>
+                {dateRange.preset === "custom" && (
+                  <div className="adm-custom-dates">
+                    <input
+                      type="date"
+                      aria-label="From date"
+                      value={dateRange.customFrom}
+                      onChange={(e) =>
+                        onDateRangeChange({ ...dateRange, customFrom: e.target.value })
+                      }
+                    />
+                    <input
+                      type="date"
+                      aria-label="To date"
+                      value={dateRange.customTo}
+                      onChange={(e) =>
+                        onDateRangeChange({ ...dateRange, customTo: e.target.value })
+                      }
+                    />
+                  </div>
+                )}
+              </>
             )}
 
             <div className="adm-popover-anchor adm-new-desktop">
@@ -575,7 +593,8 @@ export function AdminShell({
 
         {/* Scrollable Workspace Content */}
         <main className="adm-content" id="admin-main-content">
-          {(capabilities.canViewDashboard || route === "bookings" || route === "reports") && (
+          {isMobileViewport &&
+            (capabilities.canViewDashboard || route === "bookings" || route === "reports") && (
             <div className="adm-mobile-date-bar" aria-label="Date range and comparison">
               <SelectInput
                 aria-label="Mobile date range"
@@ -626,7 +645,7 @@ export function AdminShell({
                 </div>
               )}
             </div>
-          )}
+            )}
           {children}
         </main>
 

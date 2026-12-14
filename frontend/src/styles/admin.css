@@ -1681,7 +1681,7 @@
 .adm-heatmap-header,
 .adm-heatmap-row {
   display: grid;
-  grid-template-columns: 38px repeat(14, minmax(38px, 1fr)) 40px;
+  grid-template-columns: 38px repeat(14, minmax(44px, 1fr)) 40px;
   gap: 4px;
   align-items: center;
 }
@@ -1694,7 +1694,7 @@
 
 .adm-hm-col-label {
   font-family: var(--font-num);
-  font-size: 11px;
+  font-size: var(--fs-12);
   color: var(--muted);
   text-align: center;
   white-space: nowrap;
@@ -1720,7 +1720,8 @@
 }
 
 .adm-hm-cell {
-  height: 28px;
+  min-width: 44px;
+  min-height: 44px;
   border: 0;
   padding: 0;
   border-radius: 6px;
@@ -1732,6 +1733,19 @@
   font-weight: 600;
   cursor: pointer;
   transition: transform 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+  .adm-heatmap-header,
+  .adm-heatmap-row {
+    grid-template-columns: 38px repeat(14, minmax(38px, 1fr)) 40px;
+  }
+
+  .adm-hm-cell {
+    min-width: 0;
+    min-height: 28px;
+    height: 28px;
+  }
 }
 
 .adm-hm-cell:hover {
@@ -3209,7 +3223,7 @@
 }
 
 .adm-price-chip {
-  min-height: 40px;
+  min-height: 44px;
   padding: 4px 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -3218,6 +3232,12 @@
   font-size: var(--fs-13);
   font-weight: 700;
   cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+  .adm-price-chip {
+    min-height: 40px;
+  }
 }
 
 .adm-inline-edit {
@@ -3235,7 +3255,7 @@
   font-size: var(--fs-16);
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
   .adm-inline-edit input {
     min-height: 36px;
     font-size: var(--fs-14);
@@ -3847,7 +3867,7 @@
   }
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
   .adm-ctrl-input.sz-compact,
   .adm-select-wrap.sz-compact .adm-ctrl-select,
   .adm-ctrl-affix-wrap.sz-compact,
@@ -3922,7 +3942,7 @@
   cursor: pointer;
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
   .adm-select-wrap.sz-compact .adm-select-btn {
     height: var(--control-h-compact);
     min-height: var(--control-h-compact);
@@ -4042,7 +4062,8 @@
   gap: 8px;
   width: 100%;
   min-width: 0;
-  height: var(--control-h);
+  height: calc(var(--control-h) + 2px);
+  min-height: calc(var(--control-h) + 2px);
   padding: 0 10px 0 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
@@ -4099,7 +4120,7 @@
   flex-shrink: 0;
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
   .adm-search-clear-btn {
     min-width: 32px;
     min-height: 32px;

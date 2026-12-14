@@ -484,7 +484,10 @@ router.get(
     }
 
     if (!hasPaginationParams(req.query)) {
-      const services = await Service.find(filter).sort({ createdAt: -1 }).limit(300).lean();
+      const services = await Service.find(filter)
+        .sort({ createdAt: -1, name: 1, _id: 1 })
+        .limit(300)
+        .lean();
       return res.json(services);
     }
 
@@ -497,7 +500,7 @@ router.get(
 
     const [data, total] = await Promise.all([
       Service.find(filter)
-        .sort({ [sortField]: sortDir })
+        .sort({ [sortField]: sortDir, name: 1, _id: 1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),

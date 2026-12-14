@@ -480,6 +480,8 @@ function AdminWorkspaceInner({
             tickets={tickets}
             dateRange={dateRange}
             loading={loading || (dashboardQuery.isLoading && bookings.length === 0)}
+            dashboardError={dashboardQuery.isError ? dashboardQuery.error : null}
+            onRetryDashboard={() => void dashboardQuery.refetch()}
             onNavigate={navigate}
             onQuickAssign={handleQuickAssign}
           />
