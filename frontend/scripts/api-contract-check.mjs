@@ -57,9 +57,8 @@ const backendSet = new Set(
   backendRoutes.map((r) => `${r.method} ${normalizePath(r.path)}`)
 );
 
-// 2. Extract every frontend API call across services/api.ts, shared/services/api.ts, adminApiClient.ts
+// 2. Extract every frontend API call across the shared client and adminApiClient.ts
 const frontendApiFiles = [
-  path.join(frontendRoot, "src/services/api.ts"),
   path.join(frontendRoot, "src/shared/services/api.ts"),
   path.join(frontendRoot, "src/admin/services/adminApiClient.ts"),
 ];
@@ -128,12 +127,12 @@ if (mismatches.length > 0) {
 }
 
 // 3. Enforce mandatory security & payment contracts
-const apiTs = fs.readFileSync(path.join(frontendRoot, "src/services/api.ts"), "utf8");
+const apiTs = fs.readFileSync(path.join(frontendRoot, "src/shared/services/api.ts"), "utf8");
 if (!/POST\s*:\s*|method:\s*["']POST["']/.test(apiTs) || !/Idempotency-Key/.test(apiTs)) {
-  fail("services/api.ts must send Idempotency-Key header on POST /api/bookings.");
+  fail("shared/services/api.ts must send Idempotency-Key header on POST /api/bookings.");
 }
 if (/function\s+resetCustomerPassword\s*\([^)]*phone\b/.test(apiTs) || /\/customer\/reset-password[\s\S]{0,160}\bphone\b/.test(apiTs)) {
-  fail("Legacy phone-only reset-password contract detected in services/api.ts.");
+  fail("Legacy phone-only reset-password contract detected in shared/services/api.ts.");
 }
 
 // 4. Verify zero direct fetch() calls outside services / adminApiClient
@@ -148,7 +147,6 @@ function walkSrc(dir) {
 }
 
 const allowedFetchFiles = new Set([
-  path.normalize(path.join(frontendRoot, "src/services/api.ts")),
   path.normalize(path.join(frontendRoot, "src/shared/services/api.ts")),
   path.normalize(path.join(frontendRoot, "src/admin/services/adminApiClient.ts")),
 ]);
