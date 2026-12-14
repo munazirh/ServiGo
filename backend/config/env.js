@@ -38,7 +38,6 @@ const envSchema = z
     CLOUDINARY_API_SECRET: z.string().trim().optional().default(""),
     RAZORPAY_KEY_ID: z.string().trim().optional().default(""),
     RAZORPAY_KEY_SECRET: z.string().trim().optional().default(""),
-    RAZORPAY_WEBHOOK_SECRET: z.string().trim().optional().default(""),
     SENTRY_DSN: z.string().trim().optional().default(""),
     SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.05),
   })
