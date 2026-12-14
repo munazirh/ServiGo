@@ -6,7 +6,8 @@
   "scripts": {
     "start": "vite",
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build --configLoader runner --manifest",
+    "check:bundle": "node scripts/check-bundle-sizes.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "check:contracts": "node scripts/api-contract-check.mjs",
