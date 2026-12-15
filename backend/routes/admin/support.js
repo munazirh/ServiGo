@@ -12,9 +12,11 @@ router.get(
 
     const normalized = query.includes("@") ? query.toLowerCase() : normalizePhone(query);
     const digits = toLegacy10Digit(normalized);
+    const roleFilter = { role: { $in: ["customer", "user"] } };
     const filter = query.includes("@")
-      ? { email: { $regex: escapeRegex(normalized), $options: "i" } }
+      ? { ...roleFilter, email: { $regex: escapeRegex(normalized), $options: "i" } }
       : {
+          ...roleFilter,
           $or: [
             { phone: normalized },
             { phone: digits },

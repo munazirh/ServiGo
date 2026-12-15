@@ -98,9 +98,13 @@ export function PhoneBookingScreen({
         if (!cancelled) {
           const ql = q.toLowerCase();
           setMatches(
-            users.filter((u) =>
-              [u.name, u.phone || "", u.email || ""].join(" ").toLowerCase().includes(ql)
-            )
+            users.filter((u) => {
+              const r = String(u.role || "").toLowerCase();
+              return (
+                (r === "customer" || r === "user") &&
+                [u.name, u.phone || "", u.email || ""].join(" ").toLowerCase().includes(ql)
+              );
+            })
           );
         }
       } finally {
