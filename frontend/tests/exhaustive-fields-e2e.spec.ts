@@ -204,7 +204,7 @@ test.describe("Exhaustive Field, Flow & Multi-Context E2E QA (servigo_test)", ()
     await page.locator("#bw-notes").fill("Geyser leaking <script>bad</script> सेवा जांच 🙏 " + "x".repeat(120));
     await page.getByRole("button", { name: /Continue|Next/i }).first().click();
 
-    // Step 2: Address + PhoneInput formatting (+91 & 0-prefix & non-digits strip) & Pincode boundary & Checkbox visibility
+    // Step 2: Address + PhoneInput formatting + Save checkbox alignment + GPS default & Map Pin Modal
     await page.locator("#bw-name").fill("Customer QA E2E");
     const phoneLoc = page.locator("#bw-phone");
     await phoneLoc.click();
@@ -216,22 +216,53 @@ test.describe("Exhaustive Field, Flow & Multi-Context E2E QA (servigo_test)", ()
     await expect(phoneLoc).toHaveValue("9876512345");
     await page.locator("#bw-line1").fill("12B Ward Road, NonBreakingVeryLongWord_" + "w".repeat(45));
     await page.locator("#bw-pin").fill("814133");
-    const saveAddrLabel = page.locator("label:has-text('Save address for future bookings')");
+
+    const useGpsCheck = page.locator("#bw-use-gps");
+    await expect(useGpsCheck).toBeChecked();
+
+    await page.getByRole("button", { name: /Open Map & Pin|Adjust Map Pin/i }).click();
+    await page.getByText(/Pin Visit Location on Map/i).waitFor({ state: "visible", timeout: 8000 });
+    await page.getByRole("button", { name: /Confirm Pin Location/i }).click();
+    await expect(page.getByText(/Map pin locked/i)).toBeVisible({ timeout: 5000 });
+
+    const saveAddrLabel = page.locator("label[for='bw-save-addr']");
     await saveAddrLabel.scrollIntoViewIfNeeded();
     const saveBox = await saveAddrLabel.boundingBox();
     expect(saveBox).not.toBeNull();
-    expect((saveBox?.height || 0)).toBeGreaterThanOrEqual(36);
-    await page.getByRole("button", { name: /Continue|Next/i }).first().click();
+    expect((saveBox?.height || 0)).toBeGreaterThanOrEqual(44);
+    await page.getByRole("button", { name: /^Continue/i }).first().click();
 
-    // Step 3: Date & Slot
-    await page.locator(".cust-slot-btn:not(:disabled)").first().click();
-    await page.getByRole("button", { name: /Continue|Next/i }).first().click();
+    // Step 3: Calendar + Clock + 1-Month Max & 9 AM-8 PM Working Hours Popup Validation
+    await page.locator(".cust-cal-days").waitFor({ state: "visible", timeout: 5000 });
+    const twoMonthsAhead = new Date();
+    twoMonthsAhead.setMonth(twoMonthsAhead.getMonth() + 2);
+    const farIso = twoMonthsAhead.toISOString().slice(0, 10);
+    await page.locator("#bw-date-picker").fill(farIso);
+    await expect(page.locator("#bw-schedule-alert-title")).toContainText(/1 Month/i);
+    await page.getByRole("button", { name: /Got it/i }).click();
+    await page.getByRole("button", { name: /^Continue/i }).first().click();
+    await expect(page.locator("#bw-schedule-alert-title")).toBeVisible();
+    await page.getByRole("button", { name: /Got it/i }).click();
 
-    // Step 4: Payment mode UPI + reference + confirm
+    // Select tomorrow cleanly and test out-of-hours clock input (9:30 PM)
+    const tomorrow = new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
+    await page.locator("#bw-date-picker").fill(tomorrow);
+    await page.locator("#bw-time-picker").fill("21:30");
+    await expect(page.locator("#bw-schedule-alert-title")).toContainText(/Working Hours/i);
+    await page.getByRole("button", { name: /Got it/i }).click();
+
+    await page.locator(".cust-slot-grid-times .cust-slot-btn:not(:disabled)").first().click();
+    await page.getByRole("button", { name: /^Continue/i }).first().click();
+
+    // Step 4: Cash on Visit default priority + UPI button (no Razorpay label) + UTR + Confirm
+    const cashBtn = page.getByRole("button", { name: /Cash on Visit/i });
+    const upiBtn = page.getByRole("button", { name: /^UPI$/i });
+    await expect(cashBtn).toHaveAttribute("aria-pressed", "true");
+    await expect(upiBtn).toBeVisible();
+    await upiBtn.click();
     const upiRef = page.locator("#bw-upi-ref");
-    if (await upiRef.isVisible().catch(() => false)) {
-      await upiRef.fill("UTR2026QA9988");
-    }
+    await upiRef.waitFor({ state: "visible", timeout: 5000 });
+    await upiRef.fill("UTR2026QA9988");
     const confirmBtn = page.getByRole("button", { name: /Confirm booking/i }).first();
     await confirmBtn.dblclick();
     await expect(page.getByText(/CONFIRMED BOOKING/i).first()).toBeVisible({ timeout: 12000 });

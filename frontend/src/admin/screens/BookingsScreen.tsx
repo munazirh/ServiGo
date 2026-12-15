@@ -87,6 +87,14 @@ function getFullAddress(b: BookingItem): string {
   return parts.length > 0 ? parts.join(", ") : b.location || "No address";
 }
 
+function getBookingMapsUrl(b: BookingItem): string {
+  if (typeof b.address?.latitude === "number" && typeof b.address?.longitude === "number") {
+    return `https://www.google.com/maps?q=${b.address.latitude},${b.address.longitude}`;
+  }
+  if (b.address?.googleMapsLink) return b.address.googleMapsLink;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(getFullAddress(b))}`;
+}
+
 const columnHelper = createColumnHelper<BookingItem>();
 
 export function BookingsScreen({
@@ -817,9 +825,7 @@ export function BookingsScreen({
                       </>
                     )}
                     <a
-                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                        getFullAddress(b)
-                      )}`}
+                      href={getBookingMapsUrl(b)}
                       target="_blank"
                       rel="noreferrer"
                       className="adm-quick-link-btn"
@@ -1130,8 +1136,49 @@ export function BookingsScreen({
                         >
                           Copy
                         </button>
+                        <a
+                          href={getBookingMapsUrl(drawerBooking)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="adm-mini-btn"
+                        >
+                          Open Maps
+                        </a>
                       </div>
                     </div>
+                    {(typeof drawerBooking.address?.latitude === "number" &&
+                      typeof drawerBooking.address?.longitude === "number") ||
+                    drawerBooking.address?.googleMapsLink ? (
+                      <div className="adm-kv-row">
+                        <span>GPS Pin</span>
+                        <div className="adm-copy-row">
+                          {typeof drawerBooking.address?.latitude === "number" &&
+                          typeof drawerBooking.address?.longitude === "number" ? (
+                            <span className="tnum">
+                              {drawerBooking.address.latitude.toFixed(5)},{" "}
+                              {drawerBooking.address.longitude.toFixed(5)}
+                            </span>
+                          ) : (
+                            <span>Map link attached</span>
+                          )}
+                          <button
+                            type="button"
+                            className="adm-mini-btn"
+                            onClick={async () => {
+                              const coords =
+                                typeof drawerBooking.address?.latitude === "number" &&
+                                typeof drawerBooking.address?.longitude === "number"
+                                  ? `${drawerBooking.address.latitude},${drawerBooking.address.longitude}`
+                                  : drawerBooking.address?.googleMapsLink || addr;
+                              await copyTextToClipboard(coords);
+                              onNotify("Coordinates copied.");
+                            }}
+                          >
+                            Copy GPS
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
                     <div className="adm-kv-row">
                       <span>Schedule</span>
                       <span className="tnum">

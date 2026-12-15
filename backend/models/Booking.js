@@ -43,6 +43,8 @@ const bookingSchema = new mongoose.Schema(
       state: { type: String, default: "" },
       pincode: { type: String, default: "" },
       googleMapsLink: { type: String, default: "" },
+      latitude: { type: Number, default: null },
+      longitude: { type: Number, default: null },
     },
     date: {
       type: String,

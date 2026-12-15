@@ -89,9 +89,26 @@ function paymentLabelForTech(job: BookingItem): string {
   return "UPI / Online (pending)";
 }
 
+function detailedAddress(job: BookingItem): string {
+  const a = job.address;
+  if (!a) return job.location || BUSINESS_CONFIG.city;
+  const parts = [
+    a.addressLine1,
+    a.addressLine2,
+    a.landmark ? `Near ${a.landmark}` : "",
+    a.city,
+    a.state,
+    a.pincode,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(", ") : job.location || BUSINESS_CONFIG.city;
+}
+
 function mapsHref(job: BookingItem): string {
+  if (typeof job.address?.latitude === "number" && typeof job.address?.longitude === "number") {
+    return `https://www.google.com/maps?q=${job.address.latitude},${job.address.longitude}`;
+  }
   if (job.address?.googleMapsLink) return job.address.googleMapsLink;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.location || BUSINESS_CONFIG.city)}`;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(detailedAddress(job))}`;
 }
 
 function customerName(job: BookingItem): string {
@@ -295,7 +312,13 @@ export default function TechnicianPortalEntry({
 
         <div className="tech-customer-box">
           <b>{name}</b>
-          <span>{job.location}</span>
+          <span>{detailedAddress(job)}</span>
+          {typeof job.address?.latitude === "number" &&
+            typeof job.address?.longitude === "number" && (
+              <span className="tech-coord-chip tnum">
+                GPS Pin: {job.address.latitude.toFixed(5)}, {job.address.longitude.toFixed(5)}
+              </span>
+            )}
         </div>
 
         <div className="tech-util-row">
@@ -318,8 +341,13 @@ export default function TechnicianPortalEntry({
             type="button"
             className="tech-util-btn"
             onClick={() => {
-              void navigator.clipboard?.writeText(job.location);
-              onNotify("Address copied.");
+              const coordSuffix =
+                typeof job.address?.latitude === "number" &&
+                typeof job.address?.longitude === "number"
+                  ? ` (GPS: ${job.address.latitude.toFixed(5)}, ${job.address.longitude.toFixed(5)})`
+                  : "";
+              void navigator.clipboard?.writeText(`${detailedAddress(job)}${coordSuffix}`);
+              onNotify("Detailed address copied.");
             }}
           >
             <span>Copy address</span>

@@ -36,6 +36,8 @@ const createBookingSchema = z.object({
       state: z.string().trim().max(80).optional(),
       pincode: z.string().trim().max(12).optional(),
       googleMapsLink: z.string().trim().max(500).optional(),
+      latitude: z.number().min(-90).max(90).nullable().optional(),
+      longitude: z.number().min(-180).max(180).nullable().optional(),
     })
     .optional(),
   date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD"),
@@ -141,6 +143,15 @@ router.post(
       throw new AppError(400, "INVALID_PHONE", "Address phone must be +91 followed by 10 digits");
     }
 
+    const normalizedAddress = address ? { ...address } : {};
+    if (
+      typeof normalizedAddress.latitude === "number" &&
+      typeof normalizedAddress.longitude === "number" &&
+      !normalizedAddress.googleMapsLink
+    ) {
+      normalizedAddress.googleMapsLink = `https://www.google.com/maps?q=${normalizedAddress.latitude},${normalizedAddress.longitude}`;
+    }
+
     // Price always comes strictly from server Service.price; paymentStatus starts "pending" until verified
     const booking = await Booking.create({
       user: req.user.id,
@@ -148,7 +159,7 @@ router.post(
       serviceName: service.name,
       category: service.category,
       location: resolvedLocation,
-      address: address || {},
+      address: normalizedAddress,
       date,
       time,
       price: service.price,

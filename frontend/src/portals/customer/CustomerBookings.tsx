@@ -282,7 +282,7 @@ export function CustomerBookings({
                       }
                     }}
                   >
-                    {payingBookingId === selectedBooking._id ? "Opening secure checkout..." : "Pay now with Razorpay"}
+                    {payingBookingId === selectedBooking._id ? "Opening secure checkout..." : "Pay now via UPI / Online"}
                   </button>
                 )}
               {selectedBooking.paymentStatus !== "paid" &&

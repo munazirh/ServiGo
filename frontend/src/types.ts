@@ -60,6 +60,8 @@ export interface BookingAddress {
   state?: string;
   pincode?: string;
   googleMapsLink?: string;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface BookingItem {
