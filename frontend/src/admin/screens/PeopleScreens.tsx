@@ -40,8 +40,8 @@ export function CustomersScreen({
   onRefresh,
   onNotify,
 }: CustomersScreenProps) {
-  const [roleFilter, setRoleFilter] = useState<"customers" | "all" | "blocked">(
-    "customers"
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "blocked">(
+    "all"
   );
   const [search, setSearch] = useState(params.search || "");
   const [selectedId, setSelectedId] = useState<string | null>(params.id || null);
@@ -80,18 +80,33 @@ export function CustomersScreen({
     return map;
   }, [bookings]);
 
+  const customerAccounts = useMemo(
+    () =>
+      users.filter((u) => {
+        const r = String(u.role || "").toLowerCase();
+        return r === "customer" || r === "user";
+      }),
+    [users]
+  );
+
+  const statusCounts = useMemo(
+    () => ({
+      all: customerAccounts.length,
+      active: customerAccounts.filter((u) => !u.isBlocked).length,
+      blocked: customerAccounts.filter((u) => Boolean(u.isBlocked)).length,
+    }),
+    [customerAccounts]
+  );
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return users.filter((u) => {
-      const r = String(u.role || "").toLowerCase();
-      if (roleFilter === "customers" && r !== "customer" && r !== "user") {
-        return false;
-      }
-      if (roleFilter === "blocked" && !u.isBlocked) return false;
+    return customerAccounts.filter((u) => {
+      if (statusFilter === "active" && u.isBlocked) return false;
+      if (statusFilter === "blocked" && !u.isBlocked) return false;
       if (!q) return true;
-      return [u.name, u.email, u.phone || "", r].join(" ").toLowerCase().includes(q);
+      return [u.name, u.email, u.phone || ""].join(" ").toLowerCase().includes(q);
     });
-  }, [users, roleFilter, search]);
+  }, [customerAccounts, statusFilter, search]);
 
   const pageSize = 20;
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -189,21 +204,22 @@ export function CustomersScreen({
         <div className="adm-status-chips">
           {(
             [
-              ["customers", "Customers"],
-              ["all", "All accounts"],
+              ["all", "All customers"],
+              ["active", "Active"],
               ["blocked", "Blocked"],
             ] as const
           ).map(([key, label]) => (
             <button
               key={key}
               type="button"
-              className={`adm-filter-chip ${roleFilter === key ? "is-active" : ""}`}
+              className={`adm-filter-chip ${statusFilter === key ? "is-active" : ""}`}
               onClick={() => {
-                setRoleFilter(key);
+                setStatusFilter(key);
                 setPage(0);
               }}
             >
               <span>{label}</span>
+              <strong className="tnum">{statusCounts[key]}</strong>
             </button>
           ))}
         </div>
@@ -211,11 +227,11 @@ export function CustomersScreen({
 
       {pagedRows.length === 0 ? (
         <AdminEmptyCard
-          title="No matching accounts"
+          title="No matching customers"
           description="Try adjusting your customer filter or search query."
           ctaLabel="Show all customers"
           onCta={() => {
-            setRoleFilter("customers");
+            setStatusFilter("all");
             setSearch("");
           }}
         />
