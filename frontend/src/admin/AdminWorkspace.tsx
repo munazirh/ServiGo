@@ -125,6 +125,8 @@ function AdminWorkspaceInner({
   const {
     route,
     params,
+    actionSeq,
+    clearActionParam,
     navigate,
     collapsed,
     toggleCollapsed,
@@ -384,6 +386,8 @@ function AdminWorkspaceInner({
           <ServicesScreen
             services={services}
             params={params}
+            actionSeq={actionSeq}
+            onConsumeAction={clearActionParam}
             onRefresh={onRefreshAll}
             onNotify={onNotify}
           />
@@ -394,6 +398,8 @@ function AdminWorkspaceInner({
           <ProductsScreen
             products={products}
             params={params}
+            actionSeq={actionSeq}
+            onConsumeAction={clearActionParam}
             onRefresh={onRefreshAll}
             onNotify={onNotify}
           />
@@ -405,6 +411,8 @@ function AdminWorkspaceInner({
             providers={providers}
             bookings={bookings}
             params={params}
+            actionSeq={actionSeq}
+            onConsumeAction={clearActionParam}
             onRefresh={onRefreshAll}
             onNotify={onNotify}
           />

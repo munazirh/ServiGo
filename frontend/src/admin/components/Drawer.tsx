@@ -28,14 +28,24 @@ export function Drawer({
   const dragStartYRef = useRef<number | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
+  const dirtyRef = useRef(dirty);
+  const confirmDiscardRef = useRef(confirmDiscard);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    dirtyRef.current = dirty;
+    confirmDiscardRef.current = confirmDiscard;
+    onCloseRef.current = onClose;
+  });
+
   const attemptClose = useCallback(() => {
-    if (dirty && !confirmDiscard) {
+    if (dirtyRef.current && !confirmDiscardRef.current) {
       setConfirmDiscard(true);
       return;
     }
     setConfirmDiscard(false);
-    onClose();
-  }, [dirty, confirmDiscard, onClose]);
+    onCloseRef.current();
+  }, []);
 
   useEffect(() => {
     if (!open) {
@@ -93,7 +103,7 @@ export function Drawer({
       window.cancelAnimationFrame(focusFirst);
       document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = prevOverflow;
-      if (previousFocusRef.current?.focus) {
+      if (previousFocusRef.current?.isConnected && previousFocusRef.current?.focus) {
         previousFocusRef.current.focus();
       }
     };

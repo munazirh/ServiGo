@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Icon } from "../../components/Icons";
 import { EmptyState } from "../../components/ui";
 import type { NotificationItem } from "../../types";
+import { formatDisplayDateTime } from "../../utils/date";
 
 interface CustomerNotificationsPanelProps {
   open: boolean;
@@ -60,12 +61,7 @@ export function CustomerNotificationsPanel({
                 <b>{item.title}</b>
                 <p>{item.message}</p>
                 <small className="cust-tnum">
-                  {new Date(item.createdAt).toLocaleString("en-IN", {
-                    day: "2-digit",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
+                  {formatDisplayDateTime(item.createdAt)}
                 </small>
               </div>
               <div className="cust-chip-row">

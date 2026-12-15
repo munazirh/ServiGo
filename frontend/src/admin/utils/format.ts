@@ -1,4 +1,7 @@
 import type { DatePreset, DateRangeState } from "../types";
+import { formatDisplayDate, formatDisplayDateTime } from "../../utils/date";
+
+export { formatDisplayDate, formatDisplayDateTime };
 
 export function formatINR(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
@@ -32,14 +35,7 @@ export function formatPercent(value: number, total?: number): string {
 }
 
 export function formatDate(input?: string | Date | null): string {
-  if (!input) return "—";
-  const d = input instanceof Date ? input : new Date(input);
-  if (Number.isNaN(d.getTime())) return String(input);
-  return d.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return formatDisplayDate(input);
 }
 
 export function imageUrl(
@@ -105,9 +101,7 @@ export function toLocalDateKey(d: Date): string {
 }
 
 export function formatDayAxisLabel(dateKey: string): string {
-  const parsed = new Date(`${dateKey}T12:00:00`);
-  if (Number.isNaN(parsed.getTime())) return dateKey;
-  return parsed.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return formatDisplayDate(dateKey);
 }
 
 export function buildDailyRangeDays(
@@ -231,20 +225,12 @@ export function formatRelativeTime(input?: string): string {
   if (diffSec < 86_400) return `${Math.floor(diffSec / 3600)}h ago`;
   const days = Math.floor(diffSec / 86_400);
   if (days < 30) return `${days}d ago`;
-  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return formatDisplayDate(d);
 }
 
 export function formatAbsoluteTime(input?: string): string {
   if (!input) return "";
-  const d = new Date(input);
-  if (Number.isNaN(d.getTime())) return input;
-  return d.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatDisplayDateTime(input);
 }
 
 export function exportRowsToCsv(

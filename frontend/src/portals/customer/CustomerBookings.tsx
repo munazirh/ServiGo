@@ -12,6 +12,7 @@ import { payBookingWithRazorpay } from "../../shared/services/razorpayCheckout";
 import { formatINR } from "../../shared/utils/media";
 import type { BookingItem } from "../../types";
 import { formatBookingStatus, statusToTone } from "../../utils/catalog";
+import { formatDisplayDate } from "../../utils/date";
 import { UPI_REF_REGEX } from "../../utils/passwordPolicy";
 
 function formatCustomerPaymentLabel(booking: BookingItem): string {
@@ -225,7 +226,7 @@ export function CustomerBookings({
             <div className="cust-card">
               <b>Visit schedule &amp; address</b>
               <p className="cust-tnum">
-                {selectedBooking.date} {selectedBooking.time ? `· ${selectedBooking.time}` : ""}
+                {formatDisplayDate(selectedBooking.date)} {selectedBooking.time ? `· ${selectedBooking.time}` : ""}
               </p>
               <p>{selectedBooking.location}</p>
             </div>
@@ -489,7 +490,7 @@ export function CustomerBookings({
               {renderStepper(b)}
 
               <p className="cust-tnum">
-                {b.date} {b.time ? `· ${b.time}` : ""} · {b.location}
+                {formatDisplayDate(b.date)} {b.time ? `· ${b.time}` : ""} · {b.location}
               </p>
 
               <div className="cust-service-foot">
@@ -537,7 +538,7 @@ export function CustomerBookings({
         <ConfirmDialog
           open={Boolean(cancelTarget)}
           title="Cancel booking?"
-          message={`Cancel ${cancelTarget.serviceName} scheduled for ${cancelTarget.date}?`}
+          message={`Cancel ${cancelTarget.serviceName} scheduled for ${formatDisplayDate(cancelTarget.date)}?`}
           confirmLabel={cancelling ? "Cancelling..." : "Yes, cancel booking"}
           danger
           busy={cancelling}

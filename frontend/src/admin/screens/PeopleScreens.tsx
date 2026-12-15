@@ -12,7 +12,7 @@ import { validateStrongPasswordClient } from "../../utils/passwordPolicy";
 import { AdminEmptyCard } from "../components/ErrorBoundary";
 import { SearchField, TextInput } from "../components/FormControls";
 import type { AdminNavParams, AdminRoute } from "../types";
-import { copyTextToClipboard, formatINRFull } from "../utils/format";
+import { copyTextToClipboard, formatDisplayDate, formatINRFull } from "../utils/format";
 
 function getUid(u: AuthUser): string {
   return u._id || u.id || u.email;
@@ -458,7 +458,7 @@ export function CustomersScreen({
                         {b.serviceName}
                       </button>
                       <small className="tnum">
-                        {b.date} · {formatINRFull(b.price)} · {b.status}
+                        {formatDisplayDate(b.date)} · {formatINRFull(b.price)} · {b.status}
                       </small>
                     </li>
                   ))}

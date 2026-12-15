@@ -39,6 +39,7 @@ import {
   copyTextToClipboard,
   exportRowsToCsv,
   formatAbsoluteTime,
+  formatDisplayDate,
   formatINRFull,
   formatRelativeTime,
   isWithinWindow,
@@ -394,7 +395,7 @@ export function BookingsScreen({
           cust.name,
           cust.phone,
           b.location || "",
-          b.date,
+          formatDisplayDate(b.date),
           b.time || "",
           b.technician?.name || "Unassigned",
           `${b.paymentMethod.toUpperCase()} (${b.paymentStatus})`,
@@ -468,7 +469,7 @@ export function BookingsScreen({
           const b = info.row.original;
           return (
             <div className="adm-cell-main tnum">
-              <span>{b.date}</span>
+              <span>{formatDisplayDate(b.date)}</span>
               <small>{b.time || "Slot flexible"}</small>
             </div>
           );
@@ -803,7 +804,7 @@ export function BookingsScreen({
                   </div>
                   <div className="adm-mc-meta tnum">
                     <span>{cust.name}</span>
-                    <span>{b.date} · {formatINRFull(b.price)}</span>
+                    <span>{formatDisplayDate(b.date)} · {formatINRFull(b.price)}</span>
                   </div>
                   <div className="adm-card-quick-row">
                     {cust.phone && (
@@ -930,13 +931,20 @@ export function BookingsScreen({
                           <div className="adm-kanban-meta">
                             <span>{cust.name}</span>
                             <span className="tnum">
-                              {b.date} · {formatINRFull(b.price)}
+                              {formatDisplayDate(b.date)} · {formatINRFull(b.price)}
                             </span>
                           </div>
                           <div className="adm-kanban-foot">
-                            <span className="adm-muted-sm">
-                              {b.technician?.name || "Unassigned"}
-                            </span>
+                            <div className="adm-kanban-tech-row">
+                              <span
+                                className={`adm-kanban-tech-name ${
+                                  b.technician?.name ? "adm-chip-subtle" : "adm-chip-warn"
+                                }`}
+                                title={b.technician?.name || "Unassigned"}
+                              >
+                                {b.technician?.name || "Unassigned"}
+                              </span>
+                            </div>
                             <SelectInput
                               aria-label={`Change status for ${b.serviceName}`}
                               controlSize="compact"
@@ -970,7 +978,9 @@ export function BookingsScreen({
             <div className="adm-panel-card" key={dateKey}>
               <div className="adm-panel-head">
                 <div>
-                  <h3 className="tnum">{dateKey}</h3>
+                  <h3 className="tnum">
+                    {dateKey === "Unscheduled" ? "Unscheduled" : formatDisplayDate(dateKey)}
+                  </h3>
                   <p>
                     {items.length} {items.length === 1 ? "booking" : "bookings"} scheduled
                   </p>
@@ -1076,7 +1086,7 @@ export function BookingsScreen({
               </div>
               <div className="adm-drawer-hero-meta tnum">
                 <span>
-                  <Icon name="calendar" size={14} /> {drawerBooking.date} ·{" "}
+                  <Icon name="calendar" size={14} /> {formatDisplayDate(drawerBooking.date)} ·{" "}
                   {drawerBooking.time || "Flexible"}
                 </span>
                 {drawerBooking.createdAt && (

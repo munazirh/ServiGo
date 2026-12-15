@@ -15,7 +15,7 @@ import {
   TextInput,
 } from "../components/FormControls";
 import type { AdminNavParams, AdminRoute } from "../types";
-import { formatINRFull } from "../utils/format";
+import { formatDisplayDate, formatINRFull } from "../utils/format";
 
 interface PhoneBookingScreenProps {
   services: ServiceItem[];
@@ -254,7 +254,7 @@ export function PhoneBookingScreen({
                     <li key={b._id}>
                       <span>{b.serviceName}</span>
                       <small className="tnum">
-                        {b.date} · {formatINRFull(b.price)} · {b.status}
+                        {formatDisplayDate(b.date)} · {formatINRFull(b.price)} · {b.status}
                       </small>
                     </li>
                   ))}

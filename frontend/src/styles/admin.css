@@ -799,13 +799,13 @@
   width: 100%;
   max-width: 1440px;
   margin: 0 auto;
-  padding: 20px 14px calc(92px + env(safe-area-inset-bottom, 0px));
+  padding: 20px 14px calc(144px + env(safe-area-inset-bottom, 0px));
   min-width: 0;
 }
 
 @media (min-width: 768px) {
   .adm-content {
-    padding: 24px 24px calc(92px + env(safe-area-inset-bottom, 0px));
+    padding: 24px 24px calc(144px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -2408,7 +2408,6 @@
 
 .adm-queue-item .adm-ctrl-field,
 .adm-bulk-controls .adm-ctrl-field,
-.adm-kanban-foot .adm-ctrl-field,
 .adm-status-action-row .adm-ctrl-field {
   min-width: 140px;
 }
@@ -2908,6 +2907,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
   box-shadow: var(--shadow-xs);
 }
 
@@ -2920,22 +2920,43 @@
   font-weight: 700;
   text-align: left;
   cursor: pointer;
+  line-height: 1.35;
 }
 
 .adm-kanban-meta {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   font-size: var(--fs-12);
   color: var(--muted);
 }
 
 .adm-kanban-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.adm-kanban-tech-row {
+  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  min-width: 0;
+}
+
+.adm-kanban-tech-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-kanban-foot .adm-ctrl-field {
+  width: 100%;
+  min-width: 0;
 }
 
 .adm-kanban-empty {
@@ -4596,7 +4617,7 @@
   position: fixed;
   right: 16px;
   bottom: calc(74px + env(safe-area-inset-bottom, 0px));
-  z-index: var(--z-sticky);
+  z-index: calc(var(--z-sticky) + 2);
   display: inline-flex;
   align-items: center;
   gap: 8px;

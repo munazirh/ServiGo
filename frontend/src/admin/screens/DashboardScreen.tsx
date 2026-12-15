@@ -41,6 +41,7 @@ import {
   exportRowsToCsv,
   formatAbsoluteTime,
   formatDayAxisLabel,
+  formatDisplayDate,
   formatINRCompact,
   formatINRFull,
   formatRelativeTime,
@@ -1248,8 +1249,8 @@ export function DashboardScreen({
                       {bk.serviceName}
                     </button>
                     <small className="tnum">
-                      {bk.date} {bk.time ? `· ${bk.time}` : ""} · {bk.location || "Godda"} ·{" "}
-                      {formatINRFull(bk.price || 0)}
+                      {formatDisplayDate(bk.date)} {bk.time ? `· ${bk.time}` : ""} ·{" "}
+                      {bk.location || "Godda"} · {formatINRFull(bk.price || 0)}
                     </small>
                   </div>
                   <SelectInput

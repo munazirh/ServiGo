@@ -10,6 +10,7 @@ import type { AdminNavParams, AdminRoute } from "../types";
 import {
   copyTextToClipboard,
   formatAbsoluteTime,
+  formatDisplayDate,
   formatINRFull,
   formatRelativeTime,
 } from "../utils/format";
@@ -360,7 +361,7 @@ export function TicketsScreen({
                           <div className="adm-kv-row">
                             <span>Schedule</span>
                             <span className="tnum">
-                              {linkedBooking.date} ·{" "}
+                              {formatDisplayDate(linkedBooking.date)} ·{" "}
                               {formatINRFull(linkedBooking.price)}
                             </span>
                           </div>

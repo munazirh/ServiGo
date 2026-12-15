@@ -27,6 +27,7 @@ import {
   computeDeltaPct,
   exportRowsToCsv,
   formatDayAxisLabel,
+  formatDisplayDate,
   formatINRCompact,
   formatINRFull,
   isWithinWindow,
@@ -438,7 +439,7 @@ export function ReportsScreen({
         ["Booking ID", "Date", "Service", "Category", "City", "Technician", "Payment", "Status", "Price"],
         currentBookings.map((b) => [
           b._id,
-          b.date,
+          formatDisplayDate(b.date),
           b.serviceName,
           b.category,
           b.address?.city || b.location || "",

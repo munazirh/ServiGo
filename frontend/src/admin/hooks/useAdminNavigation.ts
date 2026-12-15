@@ -66,6 +66,7 @@ export function useAdminNavigation(
   const [nav, setNav] = useState<{ route: AdminRoute; params: AdminNavParams }>(() =>
     parseHashRoute(prefix, defaultRoute)
   );
+  const [actionSeq, setActionSeq] = useState(0);
 
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -84,7 +85,11 @@ export function useAdminNavigation(
 
   useEffect(() => {
     const handleHashChange = () => {
-      setNav(parseHashRoute(prefix, defaultRoute));
+      const parsed = parseHashRoute(prefix, defaultRoute);
+      setNav(parsed);
+      if (parsed.params.action) {
+        setActionSeq((s) => s + 1);
+      }
     };
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
@@ -96,6 +101,22 @@ export function useAdminNavigation(
       window.location.hash = nextHash;
     }
     setNav({ route, params });
+    if (params.action) {
+      setActionSeq((s) => s + 1);
+    }
+  }, [prefix]);
+
+  const clearActionParam = useCallback(() => {
+    setNav((prev) => {
+      if (!prev.params.action) return prev;
+      const nextParams = { ...prev.params };
+      delete nextParams.action;
+      const nextHash = buildHashUrl(prefix, prev.route, nextParams);
+      if (typeof window !== "undefined" && window.location.hash !== nextHash) {
+        window.history.replaceState(null, "", nextHash);
+      }
+      return { route: prev.route, params: nextParams };
+    });
   }, [prefix]);
 
   const toggleCollapsed = useCallback(() => {
@@ -113,6 +134,8 @@ export function useAdminNavigation(
   return {
     route: nav.route,
     params: nav.params,
+    actionSeq,
+    clearActionParam,
     navigate,
     collapsed,
     toggleCollapsed,

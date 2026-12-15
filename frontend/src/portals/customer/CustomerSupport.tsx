@@ -13,6 +13,7 @@ import type {
   TicketPriority,
 } from "../../types";
 import { statusToTone } from "../../utils/catalog";
+import { formatDisplayDate } from "../../utils/date";
 
 const SUPPORT_FAQS = [
   {
@@ -87,7 +88,7 @@ export function CustomerSupport({
       setSubmitting(true);
       const linkedBk = bookings.find((b) => b._id === linkedBookingId);
       const finalDescription = linkedBk
-        ? `[Booking #${linkedBk._id.slice(-8)} · ${linkedBk.serviceName} on ${linkedBk.date}]\n${description.trim()}`
+        ? `[Booking #${linkedBk._id.slice(-8)} · ${linkedBk.serviceName} on ${formatDisplayDate(linkedBk.date)}]\n${description.trim()}`
         : description.trim();
 
       await createTicket({
@@ -158,7 +159,7 @@ export function CustomerSupport({
                 { value: "", label: "General inquiry (no specific booking)" },
                 ...bookings.map((b) => ({
                   value: b._id,
-                  label: `${b.serviceName} (${b.date})`,
+                  label: `${b.serviceName} (${formatDisplayDate(b.date)})`,
                   meta: `₹${b.price}`,
                 })),
               ]}
@@ -264,12 +265,7 @@ export function CustomerSupport({
                     </div>
                   )}
                   <small className="cust-tnum">
-                    {new Date(tk.createdAt).toLocaleDateString("en-IN", {
-                      day: "2-digit",
-                      month: "short",
-                      year: "numeric",
-                    })}{" "}
-                    · {tk.priority.toUpperCase()}
+                    {formatDisplayDate(tk.createdAt)} · {tk.priority.toUpperCase()}
                   </small>
                 </article>
               ))}
