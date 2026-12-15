@@ -252,15 +252,17 @@ test.describe("Exhaustive Field, Flow & Multi-Context E2E QA (servigo_test)", ()
     await page.locator("#bw-time-picker").fill("11:00");
     await page.getByRole("button", { name: /^Continue/i }).first().click();
 
-    // Step 4: Cash on Visit default priority + UPI button (no Razorpay label) + UTR + Confirm
+    // Verify top stepper pills navigate back to 1. Service & straight back to 4. Confirm only after completed
+    await page.getByRole("button", { name: "1. Service" }).click();
+    await expect(page.locator("#bw-srv")).toBeVisible();
+    await page.getByRole("button", { name: "4. Confirm" }).click();
+
+    // Step 4: Cash on Visit default priority + UPI button (Razorpay-only, no manual UTR input) + Confirm
     const cashBtn = page.getByRole("button", { name: /Cash on Visit/i });
     const upiBtn = page.getByRole("button", { name: /^UPI$/i });
     await expect(cashBtn).toHaveAttribute("aria-pressed", "true");
     await expect(upiBtn).toBeVisible();
-    await upiBtn.click();
-    const upiRef = page.locator("#bw-upi-ref");
-    await upiRef.waitFor({ state: "visible", timeout: 5000 });
-    await upiRef.fill("UTR2026QA9988");
+    await expect(page.locator("#bw-upi-ref")).toHaveCount(0);
     const confirmBtn = page.getByRole("button", { name: /Confirm booking/i }).first();
     await confirmBtn.dblclick();
     await expect(page.getByText(/CONFIRMED BOOKING/i).first()).toBeVisible({ timeout: 12000 });
