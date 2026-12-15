@@ -219,7 +219,14 @@ test.describe("Exhaustive Field, Flow & Multi-Context E2E QA (servigo_test)", ()
     await page.locator("#bw-pin").fill("814133");
 
     const useGpsCheck = page.locator("#bw-use-gps");
-    await expect(useGpsCheck).toBeChecked();
+    await expect(useGpsCheck).not.toBeChecked();
+
+    // Outside-area pincode/city must show "Sorry, we are not available here" and block advancing
+    await page.locator("#bw-pin").fill("110086");
+    await expect(page.getByText(/Sorry, we are not available here/i)).toBeVisible({ timeout: 5000 });
+    await page.getByRole("button", { name: /^Continue/i }).first().click();
+    await expect(page.locator("#bw-line1")).toBeVisible();
+    await page.locator("#bw-pin").fill("814133");
 
     await page.getByRole("button", { name: /Open Map & Pin|Adjust Map Pin/i }).click();
     await page.getByText(/Pin Visit Location on Map/i).waitFor({ state: "visible", timeout: 8000 });

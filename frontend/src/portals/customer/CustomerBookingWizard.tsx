@@ -3,7 +3,7 @@ import { Icon } from "../../components/Icons";
 import { GearLoader } from "../../components/loading";
 import { PhoneInput } from "../../components/PhoneInput";
 import { ThemedSelect } from "../../components/ThemedSelect";
-import { BUSINESS_CONFIG } from "../../config/business";
+import { BUSINESS_CONFIG, isServiceableLocation } from "../../config/business";
 import { createBooking } from "../../shared/services/api";
 import { payBookingWithRazorpay } from "../../shared/services/razorpayCheckout";
 import { formatINR } from "../../shared/utils/media";
@@ -281,7 +281,7 @@ export function CustomerBookingWizard({
   const [latitude, setLatitude] = useState<number | null>(null);
   const [longitude, setLongitude] = useState<number | null>(null);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
-  const [useCurrentGps, setUseCurrentGps] = useState(true);
+  const [useCurrentGps, setUseCurrentGps] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<"idle" | "locating" | "locked" | "unavailable">("idle");
   const [gpsStatusText, setGpsStatusText] = useState("");
   const [mapModalOpen, setMapModalOpen] = useState(false);
@@ -355,7 +355,7 @@ export function CustomerBookingWizard({
     setGpsStatusText(
       restoredLat !== null && restoredLng !== null ? "Location captured ✓" : ""
     );
-    setUseCurrentGps(true);
+    setUseCurrentGps(restoredLat !== null && restoredLng !== null);
     setIssueNotes(restored?.issueNotes || "");
     if (restored?.selectedDate && restored.selectedDate >= todayIso && restored.selectedDate <= maxMonthIso) {
       setSelectedDate(restored.selectedDate);
@@ -494,7 +494,18 @@ export function CustomerBookingWizard({
         if (rev) {
           applyReverseAddressToForm(rev, !silentIfDenied);
         }
-        if (!silentIfDenied) {
+        const areaCheck = isServiceableLocation({
+          latitude: fix.latitude,
+          longitude: fix.longitude,
+          city: rev?.city,
+          pincode: rev?.pincode,
+        });
+        if (!areaCheck.ok) {
+          setError(areaCheck.reason || "Sorry, we are not available here.");
+          if (!silentIfDenied) {
+            onNotify?.(areaCheck.reason || "Sorry, we are not available here.", true);
+          }
+        } else if (!silentIfDenied) {
           onNotify?.(rev?.addressLine1 ? "Location and address updated." : "Current location attached.");
         }
       } catch (err) {
@@ -536,6 +547,17 @@ export function CustomerBookingWizard({
   const scheduleValidation = useMemo(
     () => validateScheduleCriteria(selectedDate, selectedTime, todayIso, maxMonthIso, nowMs),
     [selectedDate, selectedTime, todayIso, maxMonthIso, nowMs]
+  );
+
+  const serviceabilityCheck = useMemo(
+    () =>
+      isServiceableLocation({
+        city,
+        pincode,
+        latitude,
+        longitude,
+      }),
+    [city, pincode, latitude, longitude]
   );
 
   const calendarCells = useMemo(() => getCalendarCells(calendarMonth), [calendarMonth]);
@@ -620,8 +642,22 @@ export function CustomerBookingWizard({
         setError("Please enter house / flat / street address.");
         return false;
       }
+      if (!city.trim()) {
+        setError("Please enter your city.");
+        return false;
+      }
       if (!/^\d{6}$/.test(pincode.trim())) {
         setError("Please enter a valid 6-digit pincode.");
+        return false;
+      }
+      const areaCheck = isServiceableLocation({
+        city,
+        pincode,
+        latitude,
+        longitude,
+      });
+      if (!areaCheck.ok) {
+        setError(areaCheck.reason || "Sorry, we are not available here.");
         return false;
       }
     }
@@ -668,6 +704,17 @@ export function CustomerBookingWizard({
   const handleConfirmBooking = async () => {
     if (!activeService || submitting) return;
     setError("");
+    const areaCheck = isServiceableLocation({
+      city,
+      pincode,
+      latitude,
+      longitude,
+    });
+    if (!areaCheck.ok) {
+      setError(areaCheck.reason || "Sorry, we are not available here.");
+      setStep(2);
+      return;
+    }
     const scheduleCheck = validateScheduleCriteria(
       selectedDate,
       selectedTime,
@@ -1102,10 +1149,17 @@ export function CustomerBookingWizard({
                             setUseCurrentGps(checked);
                             if (checked) {
                               void detectGpsLocation(false);
+                            } else {
+                              setLatitude(null);
+                              setLongitude(null);
+                              setGpsAccuracy(null);
+                              setGoogleMapsLink("");
+                              setGpsStatus("idle");
+                              setGpsStatusText("");
                             }
                           }}
                         />
-                        <span>Use current GPS location</span>
+                        <span>Use current GPS location (optional)</span>
                       </label>
                       {(geoBusy || gpsStatusText) && (
                         <span
@@ -1149,6 +1203,12 @@ export function CustomerBookingWizard({
                       </button>
                     </div>
                   </div>
+
+                  {!serviceabilityCheck.ok && (
+                    <div className="cust-err-banner" role="alert">
+                      {serviceabilityCheck.reason}
+                    </div>
+                  )}
 
                   <label className="cust-save-addr-row" htmlFor="bw-save-addr">
                     <input
@@ -1449,18 +1509,28 @@ export function CustomerBookingWizard({
           setGpsStatus("locked");
           setGpsStatusText("Location captured ✓");
           setMapModalOpen(false);
-          if (res.applyAddress) {
-            if (res.reverseAddress) {
-              applyReverseAddressToForm(res.reverseAddress, true);
-              onNotify?.("Map pin and address updated.");
-            } else {
-              void reverseGeocodePin(res.latitude, res.longitude).then((rev) => {
-                if (rev) applyReverseAddressToForm(rev, true);
-                onNotify?.(rev ? "Map pin and address updated." : "Doorstep pin saved.");
-              });
+          const applyAndCheck = (rev?: ReverseGeocodedAddress | null) => {
+            if (rev && res.applyAddress) {
+              applyReverseAddressToForm(rev, true);
             }
+            const areaCheck = isServiceableLocation({
+              latitude: res.latitude,
+              longitude: res.longitude,
+              city: rev?.city || city,
+              pincode: rev?.pincode || pincode,
+            });
+            if (!areaCheck.ok) {
+              const reason = areaCheck.reason || "Sorry, we are not available here.";
+              setError(reason);
+              onNotify?.(reason, true);
+              return;
+            }
+            onNotify?.(rev && res.applyAddress ? "Map pin and address updated." : "Doorstep pin saved.");
+          };
+          if (res.reverseAddress) {
+            applyAndCheck(res.reverseAddress);
           } else {
-            onNotify?.("Doorstep pin saved.");
+            void reverseGeocodePin(res.latitude, res.longitude).then(applyAndCheck);
           }
         }}
       />
