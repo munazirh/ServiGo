@@ -2679,6 +2679,18 @@
   background: var(--slate-50);
 }
 
+.adm-customers-table .adm-col-num,
+.adm-data-table thead th.adm-col-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.adm-customers-table .adm-col-end,
+.adm-data-table thead th.adm-col-end {
+  text-align: right;
+  width: 112px;
+}
+
 .adm-sort-btn {
   display: inline-flex;
   align-items: center;
