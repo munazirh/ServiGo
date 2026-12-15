@@ -787,4 +787,76 @@ describe("Final Verification Pass (Items 1-10)", () => {
     expect(adminListRes.status).toBe(200);
     expect(adminListRes.body.some((b) => String(b._id) === bookingId)).toBe(false);
   });
+
+  it("New customer and caller bookings start strictly unassigned until admin assigns a technician", async () => {
+    const custHash = await bcrypt.hash("UnassignCust1!", 12);
+    const cust = await Customer.create({
+      name: "Unassigned Booking Cust",
+      email: "unassign.cust@servigo.local",
+      phone: "+919333777888",
+      password: custHash,
+      role: "customer",
+      isApproved: true,
+      emailVerified: true,
+    });
+    const custToken = jwt.sign(
+      { id: String(cust._id), role: "customer", tv: 0 },
+      process.env.JWT_SECRET,
+      { expiresIn: "1d" }
+    );
+
+    const customerBkRes = await request(app)
+      .post("/api/bookings")
+      .set("Authorization", `Bearer ${custToken}`)
+      .set("Idempotency-Key", crypto.randomUUID())
+      .send({
+        serviceId: String(serviceDoc._id),
+        location: "Nahar Chowk, Godda",
+        date: "2027-04-15",
+        time: "11:00",
+        paymentMethod: "cash",
+      });
+    expect(customerBkRes.status).toBe(201);
+    expect(customerBkRes.body.status).toBe("pending");
+    expect(customerBkRes.body.technician).toBeUndefined();
+
+    const callerBkRes = await request(app)
+      .post("/api/admin/support/bookings/caller")
+      .set("Authorization", `Bearer ${supportToken}`)
+      .send({
+        customerPhone: "+919333777889",
+        customerName: "Caller Unassigned",
+        serviceId: String(serviceDoc._id),
+        date: "2027-04-16",
+        time: "12:00",
+        location: "Rautara, Godda",
+        paymentMethod: "cash",
+      });
+    expect(callerBkRes.status).toBe(201);
+    expect(callerBkRes.body.booking.status).toBe("pending");
+    expect(callerBkRes.body.booking.technician).toBeUndefined();
+
+    const techDashBefore = await request(app)
+      .get("/api/technician/dashboard")
+      .set("Authorization", `Bearer ${techToken}`);
+    expect(techDashBefore.status).toBe(200);
+    expect(
+      techDashBefore.body.assignedJobs.some(
+        (j) =>
+          String(j._id) === String(customerBkRes.body._id) ||
+          String(j._id) === String(callerBkRes.body.booking._id)
+      )
+    ).toBe(false);
+
+    const adminList = await request(app)
+      .get("/api/admin/bookings")
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(adminList.status).toBe(200);
+    const listedCustomerBk = adminList.body.find(
+      (b) => String(b._id) === String(customerBkRes.body._id)
+    );
+    expect(listedCustomerBk).toBeTruthy();
+    expect(listedCustomerBk.technician).toBeFalsy();
+    expect(listedCustomerBk.status).toBe("pending");
+  });
 });
