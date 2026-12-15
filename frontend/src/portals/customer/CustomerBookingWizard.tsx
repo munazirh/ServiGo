@@ -10,7 +10,6 @@ import type { AuthUser, BookingItem, SavedAddress, ServiceItem } from "../../typ
 import {
   CATEGORY_PRESETS,
   getCategoryPreset,
-  TIME_SLOTS,
 } from "../../utils/catalog";
 import {
   extract10Digits,
@@ -550,15 +549,19 @@ export function CustomerBookingWizard({
       setCalendarMonth(new Date(dt.getFullYear(), dt.getMonth(), 1));
     }
     let nextTime = selectedTime;
-    const validSlot = TIME_SLOTS.find((s) => !isSlotDisabled(nextIso, s.value, currentMs));
     if (
-      validSlot &&
       nextIso >= todayIso &&
       nextIso <= maxMonthIso &&
       isSlotDisabled(nextIso, selectedTime, currentMs)
     ) {
-      nextTime = validSlot.value;
-      setSelectedTime(nextTime);
+      for (let h = 9; h <= 20; h++) {
+        const candidate = `${String(h).padStart(2, "0")}:00`;
+        if (!isSlotDisabled(nextIso, candidate, currentMs)) {
+          nextTime = candidate;
+          setSelectedTime(candidate);
+          break;
+        }
+      }
     }
     const check = validateScheduleCriteria(nextIso, nextTime, todayIso, maxMonthIso, currentMs);
     if (!check.valid) {
@@ -1166,48 +1169,12 @@ export function CustomerBookingWizard({
                         );
                       })}
                     </div>
-
-                    <div className="cust-field">
-                      <label htmlFor="bw-date-picker">Or pick date directly</label>
-                      <input
-                        id="bw-date-picker"
-                        type="date"
-                        className="cust-input cust-tnum"
-                        value={selectedDate}
-                        onChange={(e) => handleDateSelect(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="cust-schedule-head">
-                      <small>Pick visit time slot</small>
-                      <small className="cust-tnum">Working hours: 9:00 AM – 8:00 PM</small>
-                    </div>
-                    <div className="cust-slot-grid cust-slot-grid-times">
-                      {TIME_SLOTS.map((slot) => {
-                        const disabled = isSlotDisabled(selectedDate, slot.value, nowMs);
-                        return (
-                          <button
-                            type="button"
-                            key={slot.value}
-                            disabled={disabled}
-                            className={`cust-slot-btn cust-tnum ${
-                              selectedTime === slot.value && !disabled ? "is-active" : ""
-                            }`}
-                            onClick={() => handleTimeSelect(slot.value)}
-                          >
-                            {slot.label}
-                          </button>
-                        );
-                      })}
-                    </div>
                   </div>
 
                   <div className="cust-clock-card">
                     <div className="cust-field">
                       <label htmlFor="bw-time-picker">
-                        <Icon name="clock" size={15} /> Exact clock time (9:00 AM – 8:00 PM)
+                        <Icon name="clock" size={15} /> Visit time (9:00 AM – 8:00 PM)
                       </label>
                       <input
                         id="bw-time-picker"

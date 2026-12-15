@@ -234,10 +234,9 @@ test.describe("Exhaustive Field, Flow & Multi-Context E2E QA (servigo_test)", ()
 
     // Step 3: Calendar + Clock + 1-Month Max & 9 AM-8 PM Working Hours Popup Validation
     await page.locator(".cust-cal-days").waitFor({ state: "visible", timeout: 5000 });
-    const twoMonthsAhead = new Date();
-    twoMonthsAhead.setMonth(twoMonthsAhead.getMonth() + 2);
-    const farIso = twoMonthsAhead.toISOString().slice(0, 10);
-    await page.locator("#bw-date-picker").fill(farIso);
+    await page.getByRole("button", { name: "Next calendar month" }).click();
+    await page.getByRole("button", { name: "Next calendar month" }).click();
+    await page.locator(".cust-cal-days .cust-cal-day.is-out-range").last().click();
     await expect(page.locator("#bw-schedule-alert-title")).toContainText(/1 Month/i);
     await page.getByRole("button", { name: /Got it/i }).click();
     await page.getByRole("button", { name: /^Continue/i }).first().click();
@@ -245,13 +244,12 @@ test.describe("Exhaustive Field, Flow & Multi-Context E2E QA (servigo_test)", ()
     await page.getByRole("button", { name: /Got it/i }).click();
 
     // Select tomorrow cleanly and test out-of-hours clock input (9:30 PM)
-    const tomorrow = new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
-    await page.locator("#bw-date-picker").fill(tomorrow);
+    await page.getByRole("button", { name: /Tomorrow/i }).first().click();
     await page.locator("#bw-time-picker").fill("21:30");
     await expect(page.locator("#bw-schedule-alert-title")).toContainText(/Working Hours/i);
     await page.getByRole("button", { name: /Got it/i }).click();
 
-    await page.locator(".cust-slot-grid-times .cust-slot-btn:not(:disabled)").first().click();
+    await page.locator("#bw-time-picker").fill("11:00");
     await page.getByRole("button", { name: /^Continue/i }).first().click();
 
     // Step 4: Cash on Visit default priority + UPI button (no Razorpay label) + UTR + Confirm
