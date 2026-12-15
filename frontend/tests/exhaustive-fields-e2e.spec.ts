@@ -224,7 +224,7 @@ test.describe("Exhaustive Field, Flow & Multi-Context E2E QA (servigo_test)", ()
     await page.getByRole("button", { name: /Open Map & Pin|Adjust Map Pin/i }).click();
     await page.getByText(/Pin Visit Location on Map/i).waitFor({ state: "visible", timeout: 8000 });
     await page.getByRole("button", { name: /Confirm Pin Location/i }).click();
-    await expect(page.getByText(/Map pin locked/i)).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole("button", { name: /Adjust Map Pin/i })).toBeVisible({ timeout: 5000 });
 
     const saveAddrLabel = page.locator("label[for='bw-save-addr']");
     await saveAddrLabel.scrollIntoViewIfNeeded();

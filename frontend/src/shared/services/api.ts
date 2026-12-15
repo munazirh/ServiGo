@@ -1074,13 +1074,13 @@ export async function reverseGeocodeCoordinates(
 ): Promise<ReverseGeocodedLocation | null> {
   try {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 4500);
+    const timer = window.setTimeout(() => controller.abort(), 5000);
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
       lat
     )}&lon=${encodeURIComponent(lng)}&zoom=18&addressdetails=1`;
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", "Accept-Language": "en" },
     });
     window.clearTimeout(timer);
     if (!res.ok) return null;
@@ -1089,17 +1089,26 @@ export async function reverseGeocodeCoordinates(
       address?: Record<string, string>;
     };
     const a = data.address || {};
-    const house = [a.house_number, a.building, a.road || a.pedestrian || a.residential]
+    const roadPart = [a.house_number, a.building, a.road || a.pedestrian || a.residential]
       .filter(Boolean)
       .join(", ");
-    const area = a.neighbourhood || a.suburb || a.village || a.town || "";
-    const city = a.city || a.county || a.state_district || fallbackCity;
+    const areaPart = a.neighbourhood || a.suburb || a.quarter || a.locality || a.village || a.town || "";
+    const fallbackDisplay = (data.display_name || "")
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .slice(0, 3)
+      .join(", ");
+    const streetCombined = [roadPart, areaPart && areaPart !== roadPart ? areaPart : ""]
+      .filter(Boolean)
+      .join(", ");
+    const city = a.city || a.town || a.village || a.county || a.state_district || fallbackCity;
     const state = a.state || fallbackState;
     const pincode = (a.postcode || "").replace(/\D/g, "").slice(0, 6);
-    const landmark = a.amenity || a.shop || a.landmark || area || "";
+    const landmark = a.amenity || a.shop || a.landmark || areaPart || "";
     return {
-      addressLine1: house || area || data.display_name?.split(",").slice(0, 2).join(", ") || "",
-      addressLine2: area && house !== area ? area : "",
+      addressLine1: streetCombined || fallbackDisplay || "",
+      addressLine2: areaPart,
       landmark,
       city,
       state,
