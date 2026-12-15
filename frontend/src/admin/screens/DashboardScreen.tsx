@@ -505,7 +505,10 @@ export function DashboardScreen({
   }, [bookings]);
 
   const approvedTechList = useMemo(
-    () => providers.filter((p) => p.isApproved !== false),
+    () =>
+      providers.filter(
+        (p) => p.isApproved !== false && p.isBlocked !== true && Boolean(p._id || p.id)
+      ),
     [providers]
   );
 
@@ -1250,6 +1253,7 @@ export function DashboardScreen({
                     </small>
                   </div>
                   <SelectInput
+                    key={bk._id}
                     aria-label={`Assign technician for ${bk.serviceName}`}
                     controlSize="compact"
                     defaultValue=""

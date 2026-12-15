@@ -140,7 +140,10 @@ export function BookingsScreen({
 
   const windowInfo = useMemo(() => resolveDateWindow(dateRange), [dateRange]);
   const approvedTechs = useMemo(
-    () => providers.filter((p) => p.isApproved !== false),
+    () =>
+      providers.filter(
+        (p) => p.isApproved !== false && p.isBlocked !== true && Boolean(p._id || p.id)
+      ),
     [providers]
   );
 
@@ -1151,14 +1154,19 @@ export function BookingsScreen({
                     {drawerBooking.technician?.technicianProfile?.city ||
                       (drawerBooking.technician
                         ? "Assigned expert"
-                        : "Pick a verified technician below")}
+                        : "Select a verified technician when ready to dispatch")}
                   </small>
                 </div>
               </div>
 
               <Combobox
+                key={drawerBooking._id}
                 label="Assign or change technician"
-                disabled={busyAction}
+                disabled={
+                  busyAction ||
+                  drawerBooking.status === "completed" ||
+                  drawerBooking.status === "cancelled"
+                }
                 value={drawerBooking.technician?._id || ""}
                 options={techComboOptions}
                 placeholder="Select verified technician..."
@@ -1166,26 +1174,6 @@ export function BookingsScreen({
                 emptyText="No available technicians match."
                 onChange={(techId) => handleAssignTech(drawerBooking._id, techId)}
               />
-
-              {approvedTechs.length > 0 && (
-                <div className="adm-quick-tech-row">
-                  {approvedTechs.slice(0, 4).map((tech) => {
-                    const tid = tech._id || tech.id || "";
-                    const active = drawerBooking.technician?._id === tid;
-                    return (
-                      <button
-                        type="button"
-                        key={tid}
-                        disabled={busyAction || active}
-                        className={`adm-quick-tech-pill ${active ? "is-active" : ""}`}
-                        onClick={() => handleAssignTech(drawerBooking._id, tid)}
-                      >
-                        {active ? `✓ ${tech.name}` : `+ ${tech.name}`}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
             </div>
 
             {/* Customer & Doorstep Location */}
