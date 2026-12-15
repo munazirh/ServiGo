@@ -5,6 +5,10 @@ export interface BusinessConfig {
   regionShort: string;
   defaultPincode: string;
   subcities: string[];
+  serviceableCities: string[];
+  serviceablePincodePrefixes: string[];
+  serviceAreaCenter: { latitude: number; longitude: number };
+  maxServiceRadiusKm: number;
   helplineDisplay: string;
   helplineTel: string;
   whatsappNumber: string;
@@ -42,6 +46,24 @@ export const BUSINESS_CONFIG: BusinessConfig = {
     "Lalmatia",
     "Urjanagar",
   ],
+  serviceableCities: [
+    "godda",
+    "mahagama",
+    "poriyahat",
+    "poreyahat",
+    "pathargama",
+    "basantrai",
+    "lalmatia",
+    "urjanagar",
+    "boarijor",
+    "boarijore",
+    "meherma",
+    "thakurgangti",
+    "sundarpahari",
+  ],
+  serviceablePincodePrefixes: ["8141"],
+  serviceAreaCenter: { latitude: 24.8255, longitude: 87.2135 },
+  maxServiceRadiusKm: 45,
   helplineDisplay: "+91 79705 03756",
   helplineTel: "+917970503756",
   whatsappNumber: "917970503756",
@@ -58,3 +80,51 @@ export const BUSINESS_CONFIG: BusinessConfig = {
   },
   offers: [],
 };
+
+export const NOT_AVAILABLE_HERE_MSG =
+  "Sorry, we are not available here. ServiGo currently serves Godda & nearby areas (Godda Town, Mahagama, Poriyahat, Pathargama, Basantrai, Lalmatia, Urjanagar).";
+
+function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const earthRadiusKm = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function isServiceableLocation(input: {
+  city?: string;
+  pincode?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+}): { ok: boolean; reason?: string } {
+  const pin = String(input.pincode || "").trim();
+  if (
+    /^\d{6}$/.test(pin) &&
+    !BUSINESS_CONFIG.serviceablePincodePrefixes.some((p) => pin.startsWith(p))
+  ) {
+    return { ok: false, reason: NOT_AVAILABLE_HERE_MSG };
+  }
+  const cityNorm = String(input.city || "").trim().toLowerCase();
+  if (
+    cityNorm &&
+    !BUSINESS_CONFIG.serviceableCities.some((allowed) => cityNorm.includes(allowed))
+  ) {
+    return { ok: false, reason: NOT_AVAILABLE_HERE_MSG };
+  }
+  if (typeof input.latitude === "number" && typeof input.longitude === "number") {
+    const km = distanceKm(
+      input.latitude,
+      input.longitude,
+      BUSINESS_CONFIG.serviceAreaCenter.latitude,
+      BUSINESS_CONFIG.serviceAreaCenter.longitude
+    );
+    if (km > BUSINESS_CONFIG.maxServiceRadiusKm) {
+      return { ok: false, reason: NOT_AVAILABLE_HERE_MSG };
+    }
+  }
+  return { ok: true };
+}

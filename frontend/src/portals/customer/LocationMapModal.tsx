@@ -3,7 +3,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Icon } from "../../components/Icons";
 import { GearLoader } from "../../components/loading";
-import { BUSINESS_CONFIG } from "../../config/business";
+import { BUSINESS_CONFIG, isServiceableLocation } from "../../config/business";
 import {
   reverseGeocodeCoordinates,
   type ReverseGeocodedLocation,
@@ -289,6 +289,12 @@ export function LocationMapModal({
   if (!open) return null;
 
   const mapsLink = buildGoogleMapsLink(lat, lng);
+  const pinServiceable = isServiceableLocation({
+    latitude: lat,
+    longitude: lng,
+    city: reverseAddr?.city,
+    pincode: reverseAddr?.pincode,
+  });
 
   return (
     <div
@@ -339,9 +345,9 @@ export function LocationMapModal({
             </span>
           </div>
 
-          {geoErr && (
+          {(geoErr || !pinServiceable.ok) && (
             <p className="cust-inline-error" role="alert">
-              {geoErr}
+              {geoErr || pinServiceable.reason}
             </p>
           )}
 
