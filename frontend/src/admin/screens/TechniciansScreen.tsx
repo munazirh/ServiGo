@@ -29,6 +29,8 @@ interface TechniciansScreenProps {
   providers: AuthUser[];
   bookings: BookingItem[];
   params: AdminNavParams;
+  actionSeq?: number;
+  onConsumeAction?: () => void;
   readOnly?: boolean;
   onRefresh: () => Promise<void> | void;
   onNotify: (msg: string, isError?: boolean) => void;
@@ -57,6 +59,8 @@ export function TechniciansScreen({
   providers,
   bookings,
   params,
+  actionSeq = 0,
+  onConsumeAction,
   readOnly = false,
   onRefresh,
   onNotify,
@@ -112,8 +116,11 @@ export function TechniciansScreen({
   }, [params.search]);
 
   useEffect(() => {
-    if (params.action === "new") openWizard();
-  }, [params.action]);
+    if (params.action === "new" && !readOnly) {
+      openWizard();
+      onConsumeAction?.();
+    }
+  }, [params.action, actionSeq, readOnly, onConsumeAction]);
 
   // Compute live performance stats per technician
   const techStatsMap = useMemo(() => {

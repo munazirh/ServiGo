@@ -20,6 +20,7 @@ import type {
   TechnicianDashboardData,
 } from "../../types";
 import { formatBookingStatus, getInitials } from "../../utils/catalog";
+import { formatDisplayDate } from "../../utils/date";
 
 interface TechnicianPortalEntryProps {
   session: SessionState | null;
@@ -294,7 +295,7 @@ export default function TechnicianPortalEntry({
             <div className="tech-job-title">
               <b>{job.serviceName}</b>
               <small className="tnum">
-                #{job._id.slice(-6).toUpperCase()} · {job.date} {job.time || ""}
+                #{job._id.slice(-6).toUpperCase()} · {formatDisplayDate(job.date)} {job.time || ""}
               </small>
             </div>
           </div>
@@ -615,7 +616,7 @@ export default function TechnicianPortalEntry({
                             {job.serviceName} · {customerName(job)}
                           </b>
                           <small className="tnum">
-                            #{job._id.slice(-6).toUpperCase()} · {job.date} · {job.location}
+                            #{job._id.slice(-6).toUpperCase()} · {formatDisplayDate(job.date)} · {job.location}
                           </small>
                           <div>
                             <span
@@ -758,7 +759,7 @@ export default function TechnicianPortalEntry({
                       <div>
                         <b>{job.serviceName}</b>
                         <small className="tnum">
-                          {job.date} · {job.paymentMethod.toUpperCase()} ·{" "}
+                          {formatDisplayDate(job.date)} · {job.paymentMethod.toUpperCase()} ·{" "}
                           {job.paymentStatus === "paid" ? "Settled" : "Pending check"}
                         </small>
                       </div>

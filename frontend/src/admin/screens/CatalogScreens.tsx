@@ -31,6 +31,8 @@ import { formatINRFull } from "../utils/format";
 interface ServicesScreenProps {
   services: ServiceItem[];
   params: AdminNavParams;
+  actionSeq?: number;
+  onConsumeAction?: () => void;
   onRefresh: () => Promise<void> | void;
   onNotify: (msg: string, isError?: boolean) => void;
 }
@@ -38,6 +40,8 @@ interface ServicesScreenProps {
 export function ServicesScreen({
   services,
   params,
+  actionSeq = 0,
+  onConsumeAction,
   onRefresh,
   onNotify,
 }: ServicesScreenProps) {
@@ -83,8 +87,9 @@ export function ServicesScreen({
   useEffect(() => {
     if (params.action === "new") {
       openNewDrawer();
+      onConsumeAction?.();
     }
-  }, [params.action]);
+  }, [params.action, actionSeq, onConsumeAction]);
 
   const categories = useMemo(() => {
     const map = new Map<string, number>();
@@ -692,6 +697,8 @@ export function ServicesScreen({
 interface ProductsScreenProps {
   products: ProductItem[];
   params: AdminNavParams;
+  actionSeq?: number;
+  onConsumeAction?: () => void;
   onRefresh: () => Promise<void> | void;
   onNotify: (msg: string, isError?: boolean) => void;
 }
@@ -699,6 +706,8 @@ interface ProductsScreenProps {
 export function ProductsScreen({
   products,
   params,
+  actionSeq = 0,
+  onConsumeAction,
   onRefresh,
   onNotify,
 }: ProductsScreenProps) {
@@ -740,8 +749,11 @@ export function ProductsScreen({
   }, [params.status]);
 
   useEffect(() => {
-    if (params.action === "new") openNewDrawer();
-  }, [params.action]);
+    if (params.action === "new") {
+      openNewDrawer();
+      onConsumeAction?.();
+    }
+  }, [params.action, actionSeq, onConsumeAction]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

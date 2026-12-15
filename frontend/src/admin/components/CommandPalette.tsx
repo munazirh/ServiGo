@@ -9,7 +9,7 @@ import type {
 } from "../../types";
 import { adminApi } from "../services/adminApiClient";
 import type { AdminNavParams, AdminRoute } from "../types";
-import { formatINRFull } from "../utils/format";
+import { formatDisplayDate, formatINRFull } from "../utils/format";
 import { getStaffCapabilities, type StaffCapabilities } from "../../shared/config/capabilities";
 
 interface PaletteItem {
@@ -95,7 +95,7 @@ export function CommandPalette({
             id: `bk-${b._id}`,
             group: "Bookings" as const,
             label: `${b.serviceName} · ${typeof b.user === "object" ? b.user?.name || "Customer" : "Customer"}`,
-            sublabel: `#${b._id.slice(-6).toUpperCase()} · ${b.date} · ${formatINRFull(b.price)} · ${b.status}`,
+            sublabel: `#${b._id.slice(-6).toUpperCase()} · ${formatDisplayDate(b.date)} · ${formatINRFull(b.price)} · ${b.status}`,
             icon: "calendar" as const,
             route: "bookings" as const,
             params: { id: b._id, search: trimmed },
@@ -243,7 +243,7 @@ export function CommandPalette({
         id: `bk-${b._id}`,
         group: "Bookings",
         label: `${b.serviceName} · ${custName}`,
-        sublabel: `#${b._id.slice(-6).toUpperCase()} · ${b.date} · ${formatINRFull(b.price)} · ${b.status}`,
+        sublabel: `#${b._id.slice(-6).toUpperCase()} · ${formatDisplayDate(b.date)} · ${formatINRFull(b.price)} · ${b.status}`,
         icon: "calendar",
         route: "bookings",
         params: { id: b._id, search: b._id.slice(-6) },

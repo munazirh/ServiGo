@@ -12,6 +12,7 @@ import {
   CATEGORY_PRESETS,
   getCategoryPreset,
 } from "../../utils/catalog";
+import { formatDisplayDate as formatSharedDisplayDate } from "../../utils/date";
 import {
   extract10Digits,
   getSavedAddresses,
@@ -73,9 +74,7 @@ function getMaxOneMonthDate(base = new Date()): string {
 }
 
 function formatDisplayDate(iso: string): string {
-  const dt = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(dt.getTime())) return iso;
-  return dt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  return formatSharedDisplayDate(iso);
 }
 
 function formatTime12h(hhmm: string): string {
@@ -197,7 +196,7 @@ function getUpcomingDays(count = 6) {
           : i === 1
             ? "Tomorrow"
             : d.toLocaleDateString("en-IN", { weekday: "short" }),
-      sub: `${day} ${d.toLocaleDateString("en-IN", { month: "short" })}`,
+      sub: `${day}-${mo}-${yr}`,
       iso: `${yr}-${mo}-${day}`,
     });
   }
@@ -919,7 +918,7 @@ export function CustomerBookingWizard({
               <p>
                 Slot:{" "}
                 <strong className="cust-tnum">
-                  {confirmedBooking.date} · {confirmedBooking.time}
+                  {formatDisplayDate(confirmedBooking.date)} · {confirmedBooking.time}
                 </strong>
               </p>
               <p>Address: {confirmedBooking.location}</p>
