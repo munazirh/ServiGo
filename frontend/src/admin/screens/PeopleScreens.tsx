@@ -61,7 +61,7 @@ export function CustomersScreen({
   const metricsMap = useMemo(() => {
     const map = new Map<
       string,
-      { orders: BookingItem[]; spend: number; lastDate: string }
+      { orders: BookingItem[]; spend: number; lastDate: string; lastService: string }
     >();
     bookings.forEach((b) => {
       const uid =
@@ -69,11 +69,17 @@ export function CustomersScreen({
           ? b.user
           : b.user?._id || b.user?.email || b.address?.phone || "";
       if (!uid) return;
-      const entry = map.get(uid) || { orders: [], spend: 0, lastDate: "" };
+      const entry = map.get(uid) || {
+        orders: [],
+        spend: 0,
+        lastDate: "",
+        lastService: "",
+      };
       entry.orders.push(b);
       if (b.status !== "cancelled") entry.spend += Number(b.price || 0);
       if (!entry.lastDate || String(b.date) > entry.lastDate) {
         entry.lastDate = String(b.date);
+        entry.lastService = b.serviceName || "";
       }
       map.set(uid, entry);
     });
@@ -238,14 +244,15 @@ export function CustomersScreen({
       ) : (
         <section className="adm-table-card has-mobile-cards">
           <div className="adm-table-scroll">
-            <table className="adm-data-table tnum">
+            <table className="adm-data-table adm-customers-table tnum">
               <thead>
                 <tr>
                   <th>Customer</th>
                   <th>Contact</th>
-                  <th>Orders</th>
-                  <th>Lifetime spend</th>
-                  <th>Access</th>
+                  <th>Last booking</th>
+                  <th className="adm-col-num">Orders</th>
+                  <th className="adm-col-num">Lifetime spend</th>
+                  <th className="adm-col-end">Access</th>
                 </tr>
               </thead>
               <tbody>
@@ -255,6 +262,7 @@ export function CustomersScreen({
                     orders: [],
                     spend: 0,
                     lastDate: "",
+                    lastService: "",
                   };
                   return (
                     <tr
@@ -271,9 +279,19 @@ export function CustomersScreen({
                           <small>{u.email}</small>
                         </div>
                       </td>
-                      <td>{m.orders.length}</td>
-                      <td>{formatINRFull(m.spend)}</td>
                       <td>
+                        {m.lastDate ? (
+                          <div className="adm-cell-main">
+                            <span className="tnum">{formatDisplayDate(m.lastDate)}</span>
+                            {m.lastService && <small>{m.lastService}</small>}
+                          </div>
+                        ) : (
+                          <span className="adm-muted-sm">No bookings</span>
+                        )}
+                      </td>
+                      <td className="adm-col-num">{m.orders.length}</td>
+                      <td className="adm-col-num">{formatINRFull(m.spend)}</td>
+                      <td className="adm-col-end">
                         <span
                           className={`adm-status-pill ${
                             u.isBlocked ? "st-cancelled" : "st-completed"
