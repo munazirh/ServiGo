@@ -19,8 +19,8 @@ import {
 } from "../../utils/session";
 import {
   buildGoogleMapsLink,
-  formatCoordPair,
   LocationMapModal,
+  type ReverseGeocodedAddress,
   reverseGeocodePin,
   sampleHighAccuracyLocation,
 } from "./LocationMapModal";
@@ -353,9 +353,7 @@ export function CustomerBookingWizard({
     setLongitude(restoredLng);
     setGpsStatus(restoredLat !== null && restoredLng !== null ? "locked" : "idle");
     setGpsStatusText(
-      restoredLat !== null && restoredLng !== null
-        ? `Pinned (${formatCoordPair(restoredLat, restoredLng)})`
-        : ""
+      restoredLat !== null && restoredLng !== null ? "Location captured ✓" : ""
     );
     setUseCurrentGps(true);
     setIssueNotes(restored?.issueNotes || "");
@@ -443,11 +441,43 @@ export function CustomerBookingWizard({
     paymentMethod,
   ]);
 
+  const applyReverseAddressToForm = useCallback(
+    (rev: ReverseGeocodedAddress, forceOverwrite: boolean) => {
+      if (rev.addressLine1) {
+        setAddressLine1((prev) => (forceOverwrite || !prev.trim() ? rev.addressLine1 || "" : prev));
+      }
+      if (rev.landmark) {
+        setLandmark((prev) => (forceOverwrite || !prev.trim() ? rev.landmark || "" : prev));
+      }
+      if (rev.city) {
+        setCity((prev) => (forceOverwrite || !prev.trim() || prev === "Godda" ? rev.city || prev : prev));
+      }
+      if (rev.state) {
+        setStateName((prev) =>
+          forceOverwrite || !prev.trim() || prev === "Jharkhand" ? rev.state || prev : prev
+        );
+      }
+      if (rev.pincode && /^\d{6}$/.test(rev.pincode)) {
+        setPincode((prev) =>
+          forceOverwrite || !prev.trim() || prev === "814133" ? rev.pincode || prev : prev
+        );
+      }
+      const haystack = `${rev.addressLine2 || ""} ${rev.displayName || ""}`.toLowerCase();
+      const matchedSubcity = BUSINESS_CONFIG.subcities.find((area) =>
+        haystack.includes(area.toLowerCase())
+      );
+      if (matchedSubcity) {
+        setSubcity(matchedSubcity);
+      }
+    },
+    []
+  );
+
   const detectGpsLocation = useCallback(
     async (silentIfDenied: boolean) => {
       setGeoBusy(true);
       setGpsStatus("locating");
-      setGpsStatusText("Detecting accurate GPS pin...");
+      setGpsStatusText("Detecting location...");
       try {
         const fix = await sampleHighAccuracyLocation({
           timeoutMs: silentIfDenied ? 4000 : 7000,
@@ -458,34 +488,22 @@ export function CustomerBookingWizard({
         setGpsAccuracy(fix.accuracyMeters);
         setGoogleMapsLink(buildGoogleMapsLink(fix.latitude, fix.longitude));
         setGpsStatus("locked");
-        setGpsStatusText(
-          `GPS locked (${formatCoordPair(fix.latitude, fix.longitude)})${
-            fix.accuracyMeters ? ` · ±${fix.accuracyMeters}m` : ""
-          }`
-        );
+        setGpsStatusText("Location captured ✓");
 
         const rev = await reverseGeocodePin(fix.latitude, fix.longitude);
         if (rev) {
-          setAddressLine1((prev) => (prev.trim() ? prev : rev.addressLine1 || ""));
-          setLandmark((prev) => (prev.trim() ? prev : rev.landmark || ""));
-          if (rev.pincode && /^\d{6}$/.test(rev.pincode)) {
-            setPincode((prev) => (prev && prev !== "814133" ? prev : rev.pincode || prev));
-          }
+          applyReverseAddressToForm(rev, !silentIfDenied);
         }
         if (!silentIfDenied) {
-          onNotify?.("Accurate GPS coordinates attached.");
+          onNotify?.(rev?.addressLine1 ? "Location and address updated." : "Current location attached.");
         }
       } catch (err) {
         const msg =
           err instanceof Error
             ? err.message
-            : "GPS unavailable. Open the map to drop your doorstep pin.";
+            : "Location unavailable. Use Open Map to set your pin.";
         setGpsStatus("unavailable");
-        setGpsStatusText(
-          silentIfDenied
-            ? "Location unavailable automatically — use Open Map to pin your doorstep."
-            : msg
-        );
+        setGpsStatusText("Tap Open Map to set pin");
         if (!silentIfDenied) {
           onNotify?.(msg, true);
         }
@@ -493,7 +511,7 @@ export function CustomerBookingWizard({
         setGeoBusy(false);
       }
     },
-    [onNotify]
+    [applyReverseAddressToForm, onNotify]
   );
 
   // Auto-detect GPS when entering Step 2 with Use Current GPS enabled by default
@@ -680,13 +698,19 @@ export function CustomerBookingWizard({
           ? buildGoogleMapsLink(latitude, longitude)
           : undefined);
 
+      const locationParts = [
+        addressLine1.trim(),
+        city.toLowerCase().includes("godda") ? subcity : "",
+        city.trim(),
+      ].filter(Boolean);
+
       const created = await createBooking({
         serviceId: activeService._id,
         date: selectedDate,
         time: selectedTime,
         paymentMethod,
         idempotencyKey: attemptKey,
-        location: `${addressLine1.trim()}, ${subcity}, ${city.trim()}`,
+        location: locationParts.join(", "),
         address: {
           fullName: fullName.trim(),
           phone: formattedPhone,
@@ -1024,6 +1048,20 @@ export function CustomerBookingWizard({
                         />
                       </div>
                       <div className="cust-field">
+                        <label htmlFor="bw-city">City</label>
+                        <input
+                          id="bw-city"
+                          type="text"
+                          className="cust-input"
+                          placeholder="Godda"
+                          value={city}
+                          onChange={(e) => setCity(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="cust-form-grid cust-form-grid-2">
+                      <div className="cust-field">
                         <label htmlFor="bw-pin">Pincode</label>
                         <input
                           id="bw-pin"
@@ -1038,23 +1076,22 @@ export function CustomerBookingWizard({
                           }
                         />
                       </div>
-                    </div>
-
-                    <div className="cust-field">
-                      <label htmlFor="bw-landmark">Landmark (optional)</label>
-                      <input
-                        id="bw-landmark"
-                        type="text"
-                        className="cust-input"
-                        placeholder="Near school, temple, main chowk..."
-                        value={landmark}
-                        onChange={(e) => setLandmark(e.target.value)}
-                      />
+                      <div className="cust-field">
+                        <label htmlFor="bw-landmark">Landmark (optional)</label>
+                        <input
+                          id="bw-landmark"
+                          type="text"
+                          className="cust-input"
+                          placeholder="Near school, temple, main chowk..."
+                          value={landmark}
+                          onChange={(e) => setLandmark(e.target.value)}
+                        />
+                      </div>
                     </div>
                   </div>
 
                   <div className="cust-gps-panel">
-                    <div className="cust-gps-top-row">
+                    <div className="cust-gps-left">
                       <label className="cust-gps-check-inline" htmlFor="bw-use-gps">
                         <input
                           id="bw-use-gps"
@@ -1070,45 +1107,45 @@ export function CustomerBookingWizard({
                         />
                         <span>Use current GPS location</span>
                       </label>
+                      {(geoBusy || gpsStatusText) && (
+                        <span
+                          className={`cust-gps-status ${
+                            gpsStatus === "locked"
+                              ? "is-locked"
+                              : gpsStatus === "unavailable"
+                                ? "is-warn"
+                                : ""
+                          }`}
+                        >
+                          {geoBusy ? (
+                            <>
+                              <GearLoader size="sm" inline /> Detecting...
+                            </>
+                          ) : (
+                            gpsStatusText
+                          )}
+                        </span>
+                      )}
+                    </div>
 
+                    <div className="cust-gps-actions">
                       <button
                         type="button"
-                        className="cust-btn cust-btn-soft cust-gps-open-btn"
+                        className="cust-btn cust-btn-secondary cust-gps-action-btn"
+                        disabled={geoBusy}
+                        onClick={() => void detectGpsLocation(false)}
+                      >
+                        Refresh GPS
+                      </button>
+                      <button
+                        type="button"
+                        className="cust-btn cust-btn-soft cust-gps-action-btn"
                         onClick={() => setMapModalOpen(true)}
                       >
                         <Icon name="location" size={16} />
                         {latitude !== null && longitude !== null
                           ? "Adjust Map Pin"
                           : "Open Map & Pin"}
-                      </button>
-                    </div>
-
-                    <div className="cust-gps-meta">
-                      <span
-                        className={`cust-gps-status ${
-                          gpsStatus === "locked"
-                            ? "is-locked"
-                            : gpsStatus === "unavailable"
-                              ? "is-warn"
-                              : ""
-                        }`}
-                      >
-                        {geoBusy ? (
-                          <>
-                            <GearLoader size="sm" inline />{" "}
-                            {gpsStatusText || "Locking GPS coordinates..."}
-                          </>
-                        ) : (
-                          gpsStatusText || "Pin doorstep on map for accurate arrival"
-                        )}
-                      </span>
-                      <button
-                        type="button"
-                        className="cust-link-btn"
-                        disabled={geoBusy}
-                        onClick={() => void detectGpsLocation(false)}
-                      >
-                        Refresh GPS
                       </button>
                     </div>
                   </div>
@@ -1261,15 +1298,16 @@ export function CustomerBookingWizard({
                     <div className="cust-summary-row">
                       <span>Address</span>
                       <b>
-                        {addressLine1}, {subcity}, {city} - {pincode}
+                        {[
+                          addressLine1,
+                          city.toLowerCase().includes("godda") ? subcity : "",
+                          city,
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}{" "}
+                        - {pincode}
                       </b>
                     </div>
-                    {latitude !== null && longitude !== null && (
-                      <div className="cust-summary-row">
-                        <span>GPS Pin</span>
-                        <b className="cust-tnum">{formatCoordPair(latitude, longitude)}</b>
-                      </div>
-                    )}
                     <div className="cust-summary-row">
                       <span>Visit Slot</span>
                       <b className="cust-tnum">
@@ -1409,22 +1447,21 @@ export function CustomerBookingWizard({
           setGoogleMapsLink(res.googleMapsLink);
           setUseCurrentGps(true);
           setGpsStatus("locked");
-          setGpsStatusText(
-            `Map pin locked (${formatCoordPair(res.latitude, res.longitude)})${
-              res.accuracyMeters ? ` · ±${res.accuracyMeters}m` : ""
-            }`
-          );
-          if (res.applyAddress && res.reverseAddress) {
-            setAddressLine1((prev) => prev.trim() || res.reverseAddress?.addressLine1 || "");
-            setLandmark((prev) => prev.trim() || res.reverseAddress?.landmark || "");
-            if (res.reverseAddress.city) setCity(res.reverseAddress.city);
-            if (res.reverseAddress.state) setStateName(res.reverseAddress.state);
-            if (res.reverseAddress.pincode && /^\d{6}$/.test(res.reverseAddress.pincode)) {
-              setPincode(res.reverseAddress.pincode);
-            }
-          }
+          setGpsStatusText("Location captured ✓");
           setMapModalOpen(false);
-          onNotify?.("Exact doorstep pin saved to booking.");
+          if (res.applyAddress) {
+            if (res.reverseAddress) {
+              applyReverseAddressToForm(res.reverseAddress, true);
+              onNotify?.("Map pin and address updated.");
+            } else {
+              void reverseGeocodePin(res.latitude, res.longitude).then((rev) => {
+                if (rev) applyReverseAddressToForm(rev, true);
+                onNotify?.(rev ? "Map pin and address updated." : "Doorstep pin saved.");
+              });
+            }
+          } else {
+            onNotify?.("Doorstep pin saved.");
+          }
         }}
       />
     </div>

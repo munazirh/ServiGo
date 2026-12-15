@@ -334,9 +334,8 @@ export function LocationMapModal({
                 </>
               )}
             </button>
-            <span className="cust-coord-pill cust-tnum">
-              {formatCoordPair(lat, lng)}
-              {accuracy !== null ? ` (±${accuracy}m)` : ""}
+            <span className="cust-coord-pill">
+              {reverseBusy ? "Updating address..." : "Pin placed ✓"}
             </span>
           </div>
 
@@ -377,7 +376,7 @@ export function LocationMapModal({
                 checked={applyAddress}
                 onChange={(e) => setApplyAddress(e.target.checked)}
               />
-              <span>Auto-fill empty street, landmark &amp; pincode fields from this pin</span>
+              <span>Update address fields from this pin</span>
             </label>
           </div>
         </div>
