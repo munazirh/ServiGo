@@ -199,58 +199,63 @@ router.post(
       }
     }
 
-    // Post-commit notifications (strictly non-fatal)
-    try {
-      const customer = populatedBooking?.user;
-      if (customer) {
-        sendBookingConfirmation({
-          customerEmail: customer.email,
-          customerName: customer.name,
-          customerPhone: customer.phone,
-          serviceName: service.name,
-          date,
-          time,
-          location: resolvedLocation,
-          price: service.price,
-          bookingId: booking._id,
-        }).catch(() => {});
-      }
+    const isOnlineAwaitingCheckout =
+      paymentMethod !== "cash" && !String(paymentReference || "").trim();
 
-      void Promise.all([
-        notifyUser({
-          recipientId: req.user.id,
-          title: "Booking Confirmed",
-          message: `Your ${service.name} visit is scheduled for ${date} at ${time}.`,
-          type: "booking",
-          entity: { kind: "booking", id: String(booking._id) },
-          deepLink: `#/customer/bookings/${booking._id}`,
-          meta: { bookingId: String(booking._id) },
-          socketEvent: "booking:updated",
-          socketPayload: { booking: populatedBooking },
-        }),
-        notifyRoles({
-          roles: ["admin", "support"],
-          title: "New Booking Placed",
-          message: `${customer?.name || "Customer"} booked ${service.name} (${date} · ${time}).`,
-          type: "booking",
-          entity: { kind: "booking", id: String(booking._id) },
-          deepLink: `#/admin/bookings`,
-          meta: { bookingId: String(booking._id) },
-          excludeUserId: req.user.id,
-          domainEvent: "booking:updated",
-          domainPayload: {
-            bookingId: String(booking._id),
-            status: "pending",
+    // Post-commit notifications (strictly non-fatal; defer online UPI confirmations until payment verifies)
+    if (!isOnlineAwaitingCheckout) {
+      try {
+        const customer = populatedBooking?.user;
+        if (customer) {
+          sendBookingConfirmation({
+            customerEmail: customer.email,
+            customerName: customer.name,
+            customerPhone: customer.phone,
             serviceName: service.name,
-            category: service.category,
             date,
             time,
+            location: resolvedLocation,
             price: service.price,
-          },
-        }),
-      ]).catch(() => {});
-    } catch {
-      // Never fail a committed booking because of notification dispatch
+            bookingId: booking._id,
+          }).catch(() => {});
+        }
+
+        void Promise.all([
+          notifyUser({
+            recipientId: req.user.id,
+            title: "Booking Confirmed",
+            message: `Your ${service.name} visit is scheduled for ${date} at ${time}.`,
+            type: "booking",
+            entity: { kind: "booking", id: String(booking._id) },
+            deepLink: `#/customer/bookings/${booking._id}`,
+            meta: { bookingId: String(booking._id) },
+            socketEvent: "booking:updated",
+            socketPayload: { booking: populatedBooking },
+          }),
+          notifyRoles({
+            roles: ["admin", "support"],
+            title: "New Booking Placed",
+            message: `${customer?.name || "Customer"} booked ${service.name} (${date} · ${time}).`,
+            type: "booking",
+            entity: { kind: "booking", id: String(booking._id) },
+            deepLink: `#/admin/bookings`,
+            meta: { bookingId: String(booking._id) },
+            excludeUserId: req.user.id,
+            domainEvent: "booking:updated",
+            domainPayload: {
+              bookingId: String(booking._id),
+              status: "pending",
+              serviceName: service.name,
+              category: service.category,
+              date,
+              time,
+              price: service.price,
+            },
+          }),
+        ]).catch(() => {});
+      } catch {
+        // Never fail a committed booking because of notification dispatch
+      }
     }
 
     res.status(201).json(populatedBooking);
@@ -273,8 +278,10 @@ router.get(
       req.query.paginated === "true" ||
       req.query.paginated === "1";
 
+    const baseFilter = { user: req.user.id, paymentStatus: { $ne: "failed" } };
+
     if (!usePaginated) {
-      const bookings = await Booking.find({ user: req.user.id })
+      const bookings = await Booking.find(baseFilter)
         .populate("service")
         .populate("technician", "name phone")
         .sort({ createdAt: -1 })
@@ -288,14 +295,14 @@ router.get(
     const limit = req.validatedQuery?.limit || 20;
 
     const [data, total] = await Promise.all([
-      Booking.find({ user: req.user.id })
+      Booking.find(baseFilter)
         .populate("service")
         .populate("technician", "name phone")
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
-      Booking.countDocuments({ user: req.user.id }),
+      Booking.countDocuments(baseFilter),
     ]);
 
     res.json({

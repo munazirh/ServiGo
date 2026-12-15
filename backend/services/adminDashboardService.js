@@ -54,7 +54,7 @@ function buildDateBuckets(start, end) {
 
 async function aggregateBookingWindow(start, end) {
   const [facetRes] = await Booking.aggregate([
-    { $match: { createdAt: { $gte: start, $lte: end } } },
+    { $match: { createdAt: { $gte: start, $lte: end }, paymentStatus: { $ne: "failed" } } },
     {
       $facet: {
         totals: [
@@ -284,10 +284,10 @@ async function computeDashboardPayload({ from, to, compare = true, ttl, cacheKey
     Customer.countDocuments({ role: "technician", isApproved: true, isBlocked: false }),
     Customer.countDocuments({ role: "technician", isApproved: false }),
     Customer.countDocuments({ role: "technician" }),
-    Booking.countDocuments({ status: "pending" }),
+    Booking.countDocuments({ status: "pending", paymentStatus: { $ne: "failed" } }),
     Ticket.countDocuments({ status: { $in: ["open", "in_progress"] } }),
     Product.countDocuments({ isDeleted: { $ne: true }, stock: { $lte: 5 } }),
-    Booking.find({ status: "pending" })
+    Booking.find({ status: "pending", paymentStatus: { $ne: "failed" } })
       .select("serviceName category location date time price createdAt")
       .sort({ createdAt: -1 })
       .limit(8)

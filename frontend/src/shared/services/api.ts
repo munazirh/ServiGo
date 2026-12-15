@@ -560,6 +560,17 @@ export function verifyRazorpayPayment(
   );
 }
 
+export function abandonRazorpayPayment(bookingId: string, reason?: string) {
+  return apiRequest<{ abandoned: boolean; bookingId: string }>(
+    `/payments/razorpay/bookings/${bookingId}/abandon`,
+    {
+      method: "POST",
+      body: { reason: reason || "Online payment failed or was cancelled." },
+      auth: true,
+    }
+  );
+}
+
 export function updateBookingPaymentReference(
   bookingId: string,
   paymentReference: string

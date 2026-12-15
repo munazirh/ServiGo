@@ -220,7 +220,7 @@ export function CustomersScreen({
           }}
         />
       ) : (
-        <section className="adm-table-card">
+        <section className="adm-table-card has-mobile-cards">
           <div className="adm-table-scroll">
             <table className="adm-data-table tnum">
               <thead>
@@ -273,6 +273,54 @@ export function CustomersScreen({
                 })}
               </tbody>
             </table>
+          </div>
+
+          <div className="adm-mobile-cards">
+            {pagedRows.map((u) => {
+              const uid = getUid(u);
+              const m = metricsMap.get(uid) || {
+                orders: [],
+                spend: 0,
+                lastDate: "",
+              };
+              return (
+                <article
+                  key={uid}
+                  className={`adm-mobile-card ${selectedId === uid ? "is-selected" : ""}`}
+                  onClick={() => setSelectedId(uid)}
+                >
+                  <div className="adm-mc-top">
+                    <b>{u.name}</b>
+                    <span
+                      className={`adm-status-pill ${
+                        u.isBlocked ? "st-cancelled" : "st-completed"
+                      }`}
+                    >
+                      {u.isBlocked ? "Blocked" : "Active"}
+                    </span>
+                  </div>
+                  <div className="adm-mc-meta tnum">
+                    <span>{u.phone || u.email}</span>
+                    <span>{String(u.role).toUpperCase()}</span>
+                  </div>
+                  <div className="adm-mc-foot tnum">
+                    <span>
+                      {m.orders.length} orders · {formatINRFull(m.spend)}
+                    </span>
+                    <button
+                      type="button"
+                      className="adm-mini-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedId(uid);
+                      }}
+                    >
+                      View 360
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
 
           <div className="adm-pagination">
@@ -574,7 +622,7 @@ export function StaffScreen({ users, onRefresh, onNotify }: StaffScreenProps) {
           </div>
         </section>
       ) : (
-        <section className="adm-table-card">
+        <section className="adm-table-card has-mobile-cards">
           <div className="adm-table-scroll">
             <table className="adm-data-table tnum">
               <thead>
@@ -624,6 +672,39 @@ export function StaffScreen({ users, onRefresh, onNotify }: StaffScreenProps) {
                 ))}
               </tbody>
             </table>
+          </div>
+
+          <div className="adm-mobile-cards">
+            {staffList.map((st) => (
+              <article key={getUid(st)} className="adm-mobile-card">
+                <div className="adm-mc-top">
+                  <b>{st.name}</b>
+                  <span
+                    className={`adm-status-pill ${
+                      st.isBlocked ? "st-cancelled" : "st-completed"
+                    }`}
+                  >
+                    {st.isBlocked ? "Blocked" : "Active"}
+                  </span>
+                </div>
+                <div className="adm-mc-meta tnum">
+                  <span>{st.phone || "—"}</span>
+                  <span>{String(st.role).toUpperCase()}</span>
+                </div>
+                <div className="adm-mc-foot">
+                  <span className="adm-muted-sm">{st.email}</span>
+                  {String(st.role).toLowerCase() !== "admin" && (
+                    <button
+                      type="button"
+                      className="adm-secondary-btn"
+                      onClick={() => setConfirmToggle(st)}
+                    >
+                      {st.isBlocked ? "Restore" : "Block"}
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))}
           </div>
         </section>
       )}

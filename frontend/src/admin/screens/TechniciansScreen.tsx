@@ -459,7 +459,7 @@ export function TechniciansScreen({
           })}
         </div>
       ) : (
-        <section className="adm-table-card">
+        <section className="adm-table-card has-mobile-cards">
           <div className="adm-table-scroll">
             <table className="adm-data-table tnum">
               <thead>
@@ -515,6 +515,62 @@ export function TechniciansScreen({
                 })}
               </tbody>
             </table>
+          </div>
+
+          <div className="adm-mobile-cards">
+            {filtered.map((tech) => {
+              const tid = getTechId(tech);
+              const st = getTechStatus(tech);
+              const stats = techStatsMap.get(tid) || {
+                jobsDone: 0,
+                activeJobs: 0,
+                earnings: 0,
+                ratings: [],
+              };
+              return (
+                <article
+                  key={tid}
+                  className="adm-mobile-card"
+                  onClick={() => setSelectedTechId(tid)}
+                >
+                  <div className="adm-mc-top">
+                    <b>{tech.name}</b>
+                    <span
+                      className={`adm-status-pill st-${
+                        st === "approved"
+                          ? "completed"
+                          : st === "pending"
+                            ? "pending"
+                            : "cancelled"
+                      }`}
+                    >
+                      {st}
+                    </span>
+                  </div>
+                  <div className="adm-mc-meta tnum">
+                    <span>{tech.phone || tech.email}</span>
+                    <span>
+                      {tech.technicianProfile?.city || "—"} ({tech.technicianProfile?.experienceYears || 1}y)
+                    </span>
+                  </div>
+                  <div className="adm-mc-foot tnum">
+                    <span>
+                      {stats.jobsDone} jobs · {formatINRFull(stats.earnings)}
+                    </span>
+                    <button
+                      type="button"
+                      className="adm-mini-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedTechId(tid);
+                      }}
+                    >
+                      Inspect
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
       )}

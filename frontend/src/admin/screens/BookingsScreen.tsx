@@ -17,7 +17,7 @@ import {
   verifyAdminBookingPayment,
 } from "../../shared/services/api";
 import type { AuthUser, BookingItem } from "../../types";
-import { formatBookingStatus } from "../../utils/catalog";
+import { formatBookingStatus, getInitials } from "../../utils/catalog";
 import { AdminPageHeader } from "../components/AdminShell";
 import { Drawer } from "../components/Drawer";
 import { AdminEmptyCard } from "../components/ErrorBoundary";
@@ -719,7 +719,7 @@ export function BookingsScreen({
           }}
         />
       ) : viewMode === "table" ? (
-        <section className="adm-table-card">
+        <section className="adm-table-card has-mobile-cards">
           {/* Desktop / Tablet Sticky-Col Table */}
           <div className="adm-table-scroll">
             <table className="adm-data-table tnum">
@@ -1048,8 +1048,44 @@ export function BookingsScreen({
       >
         {drawerBooking && (
           <div className="adm-drawer-stack">
-            {/* Timeline */}
-            <div className="adm-detail-block">
+            {/* Forest-Green Hero Summary */}
+            <div className="adm-drawer-hero">
+              <div className="adm-drawer-hero-top">
+                <div>
+                  <span className="adm-drawer-hero-kicker">
+                    #{drawerBooking._id.slice(-8).toUpperCase()} · {drawerBooking.category}
+                  </span>
+                  <h3 className="adm-drawer-hero-title">{drawerBooking.serviceName}</h3>
+                </div>
+                <div className="adm-drawer-hero-price tnum">
+                  <strong>{formatINRFull(drawerBooking.price)}</strong>
+                  <span>
+                    {drawerBooking.paymentMethod.toUpperCase()} ·{" "}
+                    {drawerBooking.paymentStatus === "paid"
+                      ? drawerBooking.paymentVerifiedAt
+                        ? "Paid ✓"
+                        : "Unverified"
+                      : drawerBooking.paymentStatus === "failed"
+                        ? "Failed"
+                        : "Pending"}
+                  </span>
+                </div>
+              </div>
+              <div className="adm-drawer-hero-meta tnum">
+                <span>
+                  <Icon name="calendar" size={14} /> {drawerBooking.date} ·{" "}
+                  {drawerBooking.time || "Flexible"}
+                </span>
+                {drawerBooking.createdAt && (
+                  <time title={formatAbsoluteTime(drawerBooking.createdAt)}>
+                    Placed {formatRelativeTime(drawerBooking.createdAt)}
+                  </time>
+                )}
+              </div>
+            </div>
+
+            {/* Workflow Status */}
+            <div className="adm-detail-block has-picker">
               <h4>Workflow status</h4>
               <div className="adm-timeline">
                 {(["pending", "assigned", "completed"] as const).map((step, i) => {
@@ -1092,229 +1128,280 @@ export function BookingsScreen({
               </div>
             </div>
 
-            {/* Customer Card */}
+            {/* Prominent Technician Dispatch */}
+            <div className="adm-detail-block adm-dispatch-card has-picker">
+              <div className="adm-dispatch-head">
+                <h4>Technician dispatch</h4>
+                {drawerBooking.technician ? (
+                  <span className="adm-status-pill st-assigned">Assigned</span>
+                ) : (
+                  <span className="adm-status-pill st-pending">Needs dispatch</span>
+                )}
+              </div>
+
+              <div className="adm-tech-current-row">
+                <span className="adm-tech-avatar">
+                  {drawerBooking.technician
+                    ? getInitials(drawerBooking.technician.name)
+                    : "?"}
+                </span>
+                <div className="adm-tech-current-copy">
+                  <b>{drawerBooking.technician?.name || "No technician assigned yet"}</b>
+                  <small>
+                    {drawerBooking.technician?.technicianProfile?.city ||
+                      (drawerBooking.technician
+                        ? "Assigned expert"
+                        : "Pick a verified technician below")}
+                  </small>
+                </div>
+              </div>
+
+              <Combobox
+                label="Assign or change technician"
+                disabled={busyAction}
+                value={drawerBooking.technician?._id || ""}
+                options={techComboOptions}
+                placeholder="Select verified technician..."
+                searchPlaceholder="Search by name, city, or skill..."
+                emptyText="No available technicians match."
+                onChange={(techId) => handleAssignTech(drawerBooking._id, techId)}
+              />
+
+              {approvedTechs.length > 0 && (
+                <div className="adm-quick-tech-row">
+                  {approvedTechs.slice(0, 4).map((tech) => {
+                    const tid = tech._id || tech.id || "";
+                    const active = drawerBooking.technician?._id === tid;
+                    return (
+                      <button
+                        type="button"
+                        key={tid}
+                        disabled={busyAction || active}
+                        className={`adm-quick-tech-pill ${active ? "is-active" : ""}`}
+                        onClick={() => handleAssignTech(drawerBooking._id, tid)}
+                      >
+                        {active ? `✓ ${tech.name}` : `+ ${tech.name}`}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Customer & Doorstep Location */}
             {(() => {
               const cust = getCustomerInfo(drawerBooking);
               const addr = getFullAddress(drawerBooking);
+              const hasCoords =
+                typeof drawerBooking.address?.latitude === "number" &&
+                typeof drawerBooking.address?.longitude === "number";
               return (
                 <div className="adm-detail-block">
-                  <h4>Customer &amp; service address</h4>
-                  <div className="adm-kv-list">
-                    <div className="adm-kv-row">
-                      <span>Customer</span>
+                  <h4>Customer &amp; service location</h4>
+
+                  <div className="adm-cust-banner">
+                    <span className="adm-cust-avatar">{getInitials(cust.name)}</span>
+                    <div className="adm-cust-copy">
                       <b>{cust.name}</b>
+                      <small className="tnum">
+                        {cust.phone || cust.email || "No phone attached"}
+                      </small>
                     </div>
-                    {cust.phone && (
-                      <div className="adm-kv-row">
-                        <span>Phone</span>
-                        <div className="adm-copy-row">
-                          <span className="tnum">{cust.phone}</span>
-                          <button
-                            type="button"
-                            className="adm-mini-btn"
-                            onClick={async () => {
-                              await copyTextToClipboard(cust.phone);
-                              onNotify("Phone number copied.");
-                            }}
-                          >
-                            Copy
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                    <div className="adm-kv-row">
-                      <span>Address</span>
-                      <div className="adm-copy-row">
-                        <span>{addr}</span>
+                  </div>
+
+                  {cust.phone && (
+                    <div className="adm-action-bar">
+                      <a
+                        href={`tel:${cust.phone.replace(/\s+/g, "")}`}
+                        className="adm-mini-btn"
+                      >
+                        <Icon name="phone" size={14} />
+                        <span>Call</span>
+                      </a>
+                      <a
+                        href={`https://wa.me/${cust.phone.replace(/\D/g, "")}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="adm-mini-btn"
+                      >
+                        <span>WhatsApp</span>
+                      </a>
+                      <button
+                        type="button"
+                        className="adm-mini-btn"
+                        onClick={async () => {
+                          await copyTextToClipboard(cust.phone);
+                          onNotify("Phone number copied.");
+                        }}
+                      >
+                        <span>Copy phone</span>
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="adm-address-well">
+                    <small>Doorstep address</small>
+                    <p>{addr}</p>
+                    <div className="adm-action-bar">
+                      <button
+                        type="button"
+                        className="adm-mini-btn"
+                        onClick={async () => {
+                          await copyTextToClipboard(addr);
+                          onNotify("Address copied.");
+                        }}
+                      >
+                        <span>Copy address</span>
+                      </button>
+                      <a
+                        href={getBookingMapsUrl(drawerBooking)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="adm-mini-btn adm-mini-btn-accent"
+                      >
+                        <Icon name="location" size={14} />
+                        <span>Open Maps</span>
+                      </a>
+                      {(hasCoords || drawerBooking.address?.googleMapsLink) && (
                         <button
                           type="button"
                           className="adm-mini-btn"
                           onClick={async () => {
-                            await copyTextToClipboard(addr);
-                            onNotify("Address copied.");
+                            const coords = hasCoords
+                              ? `${drawerBooking.address?.latitude},${drawerBooking.address?.longitude}`
+                              : drawerBooking.address?.googleMapsLink || addr;
+                            await copyTextToClipboard(coords);
+                            onNotify("Coordinates copied.");
                           }}
                         >
-                          Copy
+                          <span>Copy GPS</span>
                         </button>
-                        <a
-                          href={getBookingMapsUrl(drawerBooking)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="adm-mini-btn"
-                        >
-                          Open Maps
-                        </a>
-                      </div>
+                      )}
                     </div>
-                    {(typeof drawerBooking.address?.latitude === "number" &&
-                      typeof drawerBooking.address?.longitude === "number") ||
-                    drawerBooking.address?.googleMapsLink ? (
-                      <div className="adm-kv-row">
-                        <span>GPS Pin</span>
-                        <div className="adm-copy-row">
-                          {typeof drawerBooking.address?.latitude === "number" &&
-                          typeof drawerBooking.address?.longitude === "number" ? (
-                            <span className="tnum">
-                              {drawerBooking.address.latitude.toFixed(5)},{" "}
-                              {drawerBooking.address.longitude.toFixed(5)}
-                            </span>
-                          ) : (
-                            <span>Map link attached</span>
-                          )}
-                          <button
-                            type="button"
-                            className="adm-mini-btn"
-                            onClick={async () => {
-                              const coords =
-                                typeof drawerBooking.address?.latitude === "number" &&
-                                typeof drawerBooking.address?.longitude === "number"
-                                  ? `${drawerBooking.address.latitude},${drawerBooking.address.longitude}`
-                                  : drawerBooking.address?.googleMapsLink || addr;
-                              await copyTextToClipboard(coords);
-                              onNotify("Coordinates copied.");
-                            }}
-                          >
-                            Copy GPS
-                          </button>
-                        </div>
-                      </div>
-                    ) : null}
-                    <div className="adm-kv-row">
-                      <span>Schedule</span>
-                      <span className="tnum">
-                        {drawerBooking.date} · {drawerBooking.time || "Flexible"}
-                      </span>
-                    </div>
-                    <div className="adm-kv-row">
-                      <span>Amount &amp; mode</span>
-                      <span className="tnum">
-                        {formatINRFull(drawerBooking.price)} ·{" "}
-                        {drawerBooking.paymentMethod.toUpperCase()} (
-                        {drawerBooking.paymentStatus === "paid"
-                          ? drawerBooking.paymentVerifiedAt
-                            ? "verified"
-                            : "marked paid - unverified"
-                          : drawerBooking.paymentStatus}
-                        )
-                      </span>
-                    </div>
-                    {drawerBooking.paymentReference && (
-                      <div className="adm-kv-row">
-                        <span>{drawerBooking.paymentVerificationMethod === "razorpay" ? "Razorpay payment ID" : "UPI Ref / UTR"}</span>
-                        <div className="adm-copy-row">
-                          <span className="tnum">{drawerBooking.paymentReference}</span>
-                          <button
-                            type="button"
-                            className="adm-mini-btn"
-                            onClick={async () => {
-                              await copyTextToClipboard(drawerBooking.paymentReference || "");
-                              onNotify("Payment reference copied.");
-                            }}
-                          >
-                            Copy
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                    {drawerBooking.razorpayOrderId && (
-                      <div className="adm-kv-row">
-                        <span>Payment gateway</span>
-                        <span>Razorpay {drawerBooking.razorpayMethod ? `· ${drawerBooking.razorpayMethod.toUpperCase()}` : "· awaiting payment"}</span>
-                      </div>
-                    )}
-                    {drawerBooking.declineReason && (
-                      <div className="adm-kv-row">
-                        <span>Last decline reason</span>
-                        <span>{drawerBooking.declineReason}</span>
-                      </div>
-                    )}
-                    <div className="adm-kv-row">
-                      <span>Payment verification</span>
-                      <div className="adm-copy-row">
-                        <button
-                          type="button"
-                          className="adm-mini-btn"
-                          disabled={busyAction || (drawerBooking.paymentStatus === "paid" && Boolean(drawerBooking.paymentVerifiedAt))}
-                          onClick={async () => {
-                            setBusyAction(true);
-                            try {
-                              await verifyAdminBookingPayment(drawerBooking._id, {
-                                paymentStatus: "paid",
-                              });
-                              onNotify("Payment verified.");
-                              await onRefresh();
-                            } catch (err) {
-                              onNotify(
-                                err instanceof Error ? err.message : "Failed to verify payment",
-                                true
-                              );
-                            } finally {
-                              setBusyAction(false);
-                            }
-                          }}
-                        >
-                          {drawerBooking.paymentStatus === "paid" && drawerBooking.paymentVerifiedAt
-                            ? "Verified ✓"
-                            : "Verify paid"}
-                        </button>
-                        {drawerBooking.paymentStatus === "paid" && (
-                          <button
-                            type="button"
-                            className="adm-mini-btn"
-                            disabled={busyAction}
-                            onClick={async () => {
-                              setBusyAction(true);
-                              try {
-                                await verifyAdminBookingPayment(drawerBooking._id, {
-                                  paymentStatus: "pending",
-                                });
-                                onNotify("Payment marked pending.");
-                                await onRefresh();
-                              } catch (err) {
-                                onNotify(
-                                  err instanceof Error ? err.message : "Failed to update payment",
-                                  true
-                                );
-                              } finally {
-                                setBusyAction(false);
-                              }
-                            }}
-                          >
-                            Reset pending
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    {drawerBooking.createdAt && (
-                      <div className="adm-kv-row">
-                        <span>Created</span>
-                        <time title={formatAbsoluteTime(drawerBooking.createdAt)}>
-                          {formatRelativeTime(drawerBooking.createdAt)}
-                        </time>
-                      </div>
-                    )}
                   </div>
                 </div>
               );
             })()}
 
-            {/* Assign Technician */}
+            {/* Payment & Gateway */}
             <div className="adm-detail-block">
-              <h4>Technician assignment</h4>
-              <p className="adm-muted-sm">
-                Current:{" "}
-                <b>{drawerBooking.technician?.name || "Unassigned"}</b>
-              </p>
-              <Combobox
-                label="Assign verified technician"
-                disabled={busyAction}
-                value={drawerBooking.technician?._id || ""}
-                options={techComboOptions}
-                placeholder="Search technician by name, city, or skill..."
-                searchPlaceholder="Type name, city, or skill..."
-                emptyText="No available technicians match."
-                onChange={(techId) => handleAssignTech(drawerBooking._id, techId)}
-              />
+              <h4>Payment &amp; verification</h4>
+              <div className="adm-kv-list">
+                <div className="adm-kv-row">
+                  <span>Amount &amp; mode</span>
+                  <span className="tnum">
+                    {formatINRFull(drawerBooking.price)} ·{" "}
+                    {drawerBooking.paymentMethod.toUpperCase()} (
+                    {drawerBooking.paymentStatus === "paid"
+                      ? drawerBooking.paymentVerifiedAt
+                        ? "verified"
+                        : "marked paid - unverified"
+                      : drawerBooking.paymentStatus}
+                    )
+                  </span>
+                </div>
+                {drawerBooking.paymentReference && (
+                  <div className="adm-kv-row">
+                    <span>
+                      {drawerBooking.paymentVerificationMethod === "razorpay"
+                        ? "Razorpay payment ID"
+                        : "UPI Ref / UTR"}
+                    </span>
+                    <div className="adm-copy-row">
+                      <span className="tnum">{drawerBooking.paymentReference}</span>
+                      <button
+                        type="button"
+                        className="adm-mini-btn"
+                        onClick={async () => {
+                          await copyTextToClipboard(drawerBooking.paymentReference || "");
+                          onNotify("Payment reference copied.");
+                        }}
+                      >
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {drawerBooking.razorpayOrderId && (
+                  <div className="adm-kv-row">
+                    <span>Gateway</span>
+                    <span>
+                      Razorpay{" "}
+                      {drawerBooking.razorpayMethod
+                        ? `· ${drawerBooking.razorpayMethod.toUpperCase()}`
+                        : "· awaiting capture"}
+                    </span>
+                  </div>
+                )}
+                {drawerBooking.declineReason && (
+                  <div className="adm-kv-row">
+                    <span>Last decline reason</span>
+                    <span>{drawerBooking.declineReason}</span>
+                  </div>
+                )}
+                <div className="adm-kv-row">
+                  <span>Verification</span>
+                  <div className="adm-copy-row">
+                    <button
+                      type="button"
+                      className="adm-mini-btn"
+                      disabled={
+                        busyAction ||
+                        (drawerBooking.paymentStatus === "paid" &&
+                          Boolean(drawerBooking.paymentVerifiedAt))
+                      }
+                      onClick={async () => {
+                        setBusyAction(true);
+                        try {
+                          await verifyAdminBookingPayment(drawerBooking._id, {
+                            paymentStatus: "paid",
+                          });
+                          onNotify("Payment verified.");
+                          await onRefresh();
+                        } catch (err) {
+                          onNotify(
+                            err instanceof Error ? err.message : "Failed to verify payment",
+                            true
+                          );
+                        } finally {
+                          setBusyAction(false);
+                        }
+                      }}
+                    >
+                      {drawerBooking.paymentStatus === "paid" &&
+                      drawerBooking.paymentVerifiedAt
+                        ? "Verified ✓"
+                        : "Verify paid"}
+                    </button>
+                    {drawerBooking.paymentStatus === "paid" && (
+                      <button
+                        type="button"
+                        className="adm-mini-btn"
+                        disabled={busyAction}
+                        onClick={async () => {
+                          setBusyAction(true);
+                          try {
+                            await verifyAdminBookingPayment(drawerBooking._id, {
+                              paymentStatus: "pending",
+                            });
+                            onNotify("Payment marked pending.");
+                            await onRefresh();
+                          } catch (err) {
+                            onNotify(
+                              err instanceof Error ? err.message : "Failed to update payment",
+                              true
+                            );
+                          } finally {
+                            setBusyAction(false);
+                          }
+                        }}
+                      >
+                        Reset pending
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Persistent Dispatcher Notes */}
