@@ -2181,3 +2181,332 @@
   background: #d9f14d;
   border: 2px solid #073d35;
 }
+
+/* Booking Wizard Reform: Compact Header Pill, Cards, Two-Column Slot & Summary */
+.cust-wizard-head-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  flex: 1;
+  min-width: 0;
+}
+
+.cust-head-service-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--soft-green);
+  border: 1px solid var(--status-success-bd);
+  color: var(--brand-dark);
+  font-size: 12px;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.cust-head-srv-cat {
+  font-weight: 700;
+  color: var(--brand);
+  flex-shrink: 0;
+}
+
+.cust-head-srv-sep {
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.cust-head-srv-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cust-head-srv-price {
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--brand-dark);
+  padding-left: 4px;
+  border-left: 1px solid var(--status-success-bd);
+}
+
+.cust-step-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cust-srv-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--soft-green);
+  border: 1px solid var(--status-success-bd);
+}
+
+.cust-srv-preview b {
+  display: block;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.cust-srv-preview small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.cust-srv-preview-price {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--brand-dark);
+  flex-shrink: 0;
+}
+
+.cust-field-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cust-field-label-row small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cust-saved-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cust-saved-bar small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cust-gps-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cust-gps-check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.cust-gps-check-inline input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+
+.cust-gps-top-row .cust-gps-open-btn {
+  width: auto;
+  flex-shrink: 0;
+}
+
+.cust-slot-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+@media (min-width: 680px) {
+  .cust-slot-split {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr);
+    align-items: start;
+  }
+}
+
+.cust-quick-days-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cust-quick-day-pill {
+  min-height: 44px;
+  padding: 5px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--slate-50, #f4f7f5);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  transition: border-color 140ms ease-out, background-color 140ms ease-out, color 140ms ease-out;
+}
+
+.cust-quick-day-pill small {
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.cust-quick-day-pill.is-active {
+  background: var(--brand-dark);
+  color: var(--lime);
+  border-color: var(--brand-dark);
+}
+
+.cust-time-card {
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cust-time-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cust-time-card-head b {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.cust-hours-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--soft-green);
+  color: var(--brand-dark);
+  border: 1px solid var(--status-success-bd);
+}
+
+.cust-slot-preview-box {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--brand-dark);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cust-slot-preview-box small {
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.cust-slot-preview-box strong {
+  font-size: 16px;
+  color: var(--lime);
+}
+
+.cust-slot-limit-note {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.82);
+  margin-top: 2px;
+}
+
+.cust-summary-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 6px 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+.cust-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 14px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.cust-summary-row:last-child {
+  border-bottom: 0;
+}
+
+.cust-summary-row span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cust-summary-row b {
+  color: var(--ink);
+  word-break: break-word;
+}
+
+@media (min-width: 560px) {
+  .cust-summary-row b {
+    text-align: right;
+  }
+}
+
+.cust-pay-note-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--soft-green);
+  border: 1px solid var(--status-success-bd);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cust-pay-note-card b {
+  font-size: 14px;
+  color: var(--brand-dark);
+}
+
+.cust-pay-note-card p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+}

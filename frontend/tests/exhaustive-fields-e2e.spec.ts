@@ -196,7 +196,8 @@ test.describe("Exhaustive Field, Flow & Multi-Context E2E QA (servigo_test)", ()
 
     await page.goto("/#/customer/services", { waitUntil: "domcontentloaded" });
     await page.locator("#cust-cat-search").fill("Geyser");
-    await page.locator("#cust-cat-sort").selectOption({ index: 1 });
+    await page.locator("#cust-cat-sort").click();
+    await page.getByRole("option", { name: /Price: Low to High/i }).click();
 
     // Open Booking Wizard
     await page.locator("button:has-text('Book now')").first().click();

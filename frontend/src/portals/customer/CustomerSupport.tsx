@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon, StatusPill } from "../../components/Icons";
+import { ThemedSelect } from "../../components/ThemedSelect";
 import { TableSkeleton } from "../../components/loading";
 import { EmptyState } from "../../components/ui";
 import { BUSINESS_CONFIG } from "../../config/business";
@@ -149,51 +150,54 @@ export function CustomerSupport({
 
           <div className="cust-field">
             <label htmlFor="cs-bk">Related booking (optional)</label>
-            <select
+            <ThemedSelect
               id="cs-bk"
-              className="cust-select"
+              label="Related booking (optional)"
               value={linkedBookingId}
-              onChange={(e) => setLinkedBookingId(e.target.value)}
-            >
-              <option value="">General inquiry (no specific booking)</option>
-              {bookings.map((b) => (
-                <option key={b._id} value={b._id}>
-                  {b.serviceName} ({b.date}) — ₹{b.price}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: "General inquiry (no specific booking)" },
+                ...bookings.map((b) => ({
+                  value: b._id,
+                  label: `${b.serviceName} (${b.date})`,
+                  meta: `₹${b.price}`,
+                })),
+              ]}
+              onChange={(val) => setLinkedBookingId(val)}
+            />
           </div>
 
           <div className="cust-form-grid cust-form-grid-2">
             <div className="cust-field">
               <label htmlFor="cs-cat">Topic</label>
-              <select
+              <ThemedSelect
                 id="cs-cat"
-                className="cust-select"
+                label="Topic"
                 value={category}
-                onChange={(e) => setCategory(e.target.value as TicketCategory)}
-              >
-                <option value="service">Service &amp; Visit</option>
-                <option value="billing">Billing &amp; Refund</option>
-                <option value="technical">Warranty Claim</option>
-                <option value="feedback">Feedback</option>
-                <option value="complaint">Complaint</option>
-                <option value="other">Other</option>
-              </select>
+                options={[
+                  { value: "service", label: "Service & Visit" },
+                  { value: "billing", label: "Billing & Refund" },
+                  { value: "technical", label: "Warranty Claim" },
+                  { value: "feedback", label: "Feedback" },
+                  { value: "complaint", label: "Complaint" },
+                  { value: "other", label: "Other" },
+                ]}
+                onChange={(val) => setCategory(val as TicketCategory)}
+              />
             </div>
             <div className="cust-field">
               <label htmlFor="cs-prio">Urgency</label>
-              <select
+              <ThemedSelect
                 id="cs-prio"
-                className="cust-select"
+                label="Urgency"
                 value={priority}
-                onChange={(e) => setPriority(e.target.value as TicketPriority)}
-              >
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-                <option value="urgent">Urgent</option>
-              </select>
+                options={[
+                  { value: "low", label: "Low" },
+                  { value: "medium", label: "Medium" },
+                  { value: "high", label: "High" },
+                  { value: "urgent", label: "Urgent" },
+                ]}
+                onChange={(val) => setPriority(val as TicketPriority)}
+              />
             </div>
           </div>
 

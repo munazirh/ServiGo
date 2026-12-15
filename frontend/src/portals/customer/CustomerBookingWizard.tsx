@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { Icon } from "../../components/Icons";
 import { GearLoader } from "../../components/loading";
 import { PhoneInput } from "../../components/PhoneInput";
+import { ThemedSelect } from "../../components/ThemedSelect";
 import { BUSINESS_CONFIG } from "../../config/business";
 import { createBooking } from "../../shared/services/api";
 import { payBookingWithRazorpay } from "../../shared/services/razorpayCheckout";
@@ -762,9 +763,28 @@ export function CustomerBookingWizard({
         aria-labelledby={titleId}
       >
         <div className="cust-wizard-head">
-          <h2 id={titleId}>
-            {confirmedBooking ? "Booking Confirmed!" : "Schedule Doorstep Visit"}
-          </h2>
+          <div className="cust-wizard-head-main">
+            <h2 id={titleId}>
+              {confirmedBooking ? "Booking Confirmed!" : "Schedule Doorstep Visit"}
+            </h2>
+            {!confirmedBooking && activeService && (
+              <div
+                className="cust-head-service-pill"
+                title={`${activeService.name} — ${formatINR(activeService.price)}`}
+              >
+                <span className="cust-head-srv-cat">
+                  {getCategoryPreset(activeService.category).name}
+                </span>
+                <span className="cust-head-srv-sep" aria-hidden="true">
+                  ·
+                </span>
+                <span className="cust-head-srv-name">{activeService.name}</span>
+                <strong className="cust-head-srv-price cust-tnum">
+                  {formatINR(activeService.price)}
+                </strong>
+              </div>
+            )}
+          </div>
           <button
             type="button"
             className="cust-icon-btn"
@@ -852,68 +872,70 @@ export function CustomerBookingWizard({
             </div>
           ) : (
             <>
-              {/* Always-visible live price summary */}
-              {activeService && (
-                <div className="cust-price-summary-box">
-                  <div>
-                    <small>{getCategoryPreset(activeService.category).name}</small>
-                    <div>
-                      <b>{activeService.name}</b>
-                    </div>
-                  </div>
-                  <div>
-                    <small>Upfront total</small>
-                    <div className="cust-price-tag cust-tnum">
-                      {formatINR(activeService.price)}
-                    </div>
-                  </div>
-                </div>
-              )}
-
               {step === 1 && (
-                <div className="cust-form-grid">
-                  <div className="cust-field">
-                    <label htmlFor="bw-cat">Appliance category</label>
-                    <select
-                      id="bw-cat"
-                      className="cust-select"
-                      value={catFilter}
-                      onChange={(e) => {
-                        const nextCat = e.target.value;
-                        setCatFilter(nextCat);
-                        const match = services.find(
-                          (s) => nextCat === "all" || s.category.toLowerCase() === nextCat
-                        );
-                        if (match) setServiceId(match._id);
-                      }}
-                    >
-                      <option value="all">All appliances</option>
-                      {CATEGORY_PRESETS.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                <div className="cust-step-card">
+                  <div className="cust-form-grid cust-form-grid-2">
+                    <div className="cust-field">
+                      <label htmlFor="bw-cat">Appliance category</label>
+                      <ThemedSelect
+                        id="bw-cat"
+                        label="Appliance category"
+                        value={catFilter}
+                        options={[
+                          { value: "all", label: "All appliances" },
+                          ...CATEGORY_PRESETS.map((c) => ({
+                            value: c.id,
+                            label: c.name,
+                          })),
+                        ]}
+                        onChange={(nextCat) => {
+                          setCatFilter(nextCat);
+                          const match = services.find(
+                            (s) => nextCat === "all" || s.category.toLowerCase() === nextCat
+                          );
+                          if (match) setServiceId(match._id);
+                        }}
+                      />
+                    </div>
+
+                    <div className="cust-field">
+                      <label htmlFor="bw-srv">Select service</label>
+                      <ThemedSelect
+                        id="bw-srv"
+                        label="Select service"
+                        value={activeService?._id || ""}
+                        options={filteredServices.map((s) => ({
+                          value: s._id,
+                          label: s.name,
+                          meta: formatINR(s.price),
+                        }))}
+                        onChange={(val) => setServiceId(val)}
+                      />
+                    </div>
                   </div>
 
-                  <div className="cust-field">
-                    <label htmlFor="bw-srv">Select service</label>
-                    <select
-                      id="bw-srv"
-                      className="cust-select"
-                      value={activeService?._id || ""}
-                      onChange={(e) => setServiceId(e.target.value)}
-                    >
-                      {filteredServices.map((s) => (
-                        <option key={s._id} value={s._id}>
-                          {s.name} — ₹{s.price}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  {activeService && (
+                    <div className="cust-srv-preview">
+                      <div>
+                        <b>{activeService.name}</b>
+                        <small>
+                          {getCategoryPreset(activeService.category).name}
+                          {activeService.etaMinutes
+                            ? ` · ~${activeService.etaMinutes} min visit`
+                            : ""}
+                        </small>
+                      </div>
+                      <strong className="cust-srv-preview-price cust-tnum">
+                        {formatINR(activeService.price)}
+                      </strong>
+                    </div>
+                  )}
 
                   <div className="cust-field">
-                    <label htmlFor="bw-notes">Issue description (optional)</label>
+                    <div className="cust-field-label-row">
+                      <label htmlFor="bw-notes">Issue description (optional)</label>
+                      <small className="cust-tnum">{issueNotes.length}/140</small>
+                    </div>
                     <textarea
                       id="bw-notes"
                       rows={3}
@@ -930,7 +952,7 @@ export function CustomerBookingWizard({
               {step === 2 && (
                 <div className="cust-form-grid">
                   {savedAddrs.length > 0 && (
-                    <div>
+                    <div className="cust-saved-bar">
                       <small>Saved addresses</small>
                       <div className="cust-chip-row">
                         {savedAddrs.map((addr) => (
@@ -947,118 +969,119 @@ export function CustomerBookingWizard({
                     </div>
                   )}
 
-                  <div className="cust-form-grid cust-form-grid-2">
+                  <div className="cust-step-card">
+                    <div className="cust-form-grid cust-form-grid-2">
+                      <div className="cust-field">
+                        <label htmlFor="bw-name">Full name</label>
+                        <input
+                          id="bw-name"
+                          type="text"
+                          className="cust-input"
+                          autoComplete="name"
+                          placeholder="Customer name"
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                        />
+                      </div>
+                      <div className="cust-field">
+                        <PhoneInput
+                          id="bw-phone"
+                          label="Mobile number (+91)"
+                          required
+                          value={phoneDigits}
+                          onChange={setPhoneDigits}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="cust-step-card">
                     <div className="cust-field">
-                      <label htmlFor="bw-name">Full name</label>
+                      <label htmlFor="bw-line1">House / Flat / Street address</label>
                       <input
-                        id="bw-name"
+                        id="bw-line1"
                         type="text"
                         className="cust-input"
-                        autoComplete="name"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
+                        autoComplete="street-address"
+                        placeholder="House no, mohalla, road name"
+                        value={addressLine1}
+                        onChange={(e) => setAddressLine1(e.target.value)}
                       />
                     </div>
-                    <div className="cust-field">
-                      <PhoneInput
-                        id="bw-phone"
-                        label="Mobile number (+91)"
-                        required
-                        value={phoneDigits}
-                        onChange={setPhoneDigits}
-                      />
-                    </div>
-                  </div>
 
-                  <div className="cust-field">
-                    <label htmlFor="bw-line1">House / Flat / Street address</label>
-                    <input
-                      id="bw-line1"
-                      type="text"
-                      className="cust-input"
-                      autoComplete="street-address"
-                      placeholder="House no, mohalla, road name"
-                      value={addressLine1}
-                      onChange={(e) => setAddressLine1(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="cust-form-grid cust-form-grid-2">
-                    <div className="cust-field">
-                      <label htmlFor="bw-subcity">Service area</label>
-                      <select
-                        id="bw-subcity"
-                        className="cust-select"
-                        value={subcity}
-                        onChange={(e) => setSubcity(e.target.value)}
-                      >
-                        {BUSINESS_CONFIG.subcities.map((area) => (
-                          <option key={area} value={area}>
-                            {area}
-                          </option>
-                        ))}
-                      </select>
+                    <div className="cust-form-grid cust-form-grid-2">
+                      <div className="cust-field">
+                        <label htmlFor="bw-subcity">Service area</label>
+                        <ThemedSelect
+                          id="bw-subcity"
+                          label="Service area"
+                          value={subcity}
+                          options={BUSINESS_CONFIG.subcities.map((area) => ({
+                            value: area,
+                            label: area,
+                          }))}
+                          onChange={(val) => setSubcity(val)}
+                        />
+                      </div>
+                      <div className="cust-field">
+                        <label htmlFor="bw-pin">Pincode</label>
+                        <input
+                          id="bw-pin"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          className="cust-input cust-tnum"
+                          placeholder="814133"
+                          value={pincode}
+                          onChange={(e) =>
+                            setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                          }
+                        />
+                      </div>
                     </div>
-                    <div className="cust-field">
-                      <label htmlFor="bw-pin">Pincode</label>
-                      <input
-                        id="bw-pin"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        className="cust-input cust-tnum"
-                        value={pincode}
-                        onChange={(e) =>
-                          setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))
-                        }
-                      />
-                    </div>
-                  </div>
 
-                  <div className="cust-form-grid cust-form-grid-2">
                     <div className="cust-field">
                       <label htmlFor="bw-landmark">Landmark (optional)</label>
                       <input
                         id="bw-landmark"
                         type="text"
                         className="cust-input"
+                        placeholder="Near school, temple, main chowk..."
                         value={landmark}
                         onChange={(e) => setLandmark(e.target.value)}
                       />
                     </div>
-                    <div className="cust-field">
-                      <label>Precise map pin</label>
-                      <div className="cust-gps-btn-row">
-                        <button
-                          type="button"
-                          className="cust-btn cust-btn-secondary cust-gps-open-btn"
-                          onClick={() => setMapModalOpen(true)}
-                        >
-                          <Icon name="location" size={16} />
-                          {latitude !== null && longitude !== null
-                            ? "Adjust Map Pin"
-                            : "Open Map & Pin"}
-                        </button>
-                      </div>
-                    </div>
                   </div>
 
                   <div className="cust-gps-panel">
-                    <label className="cust-save-addr-row" htmlFor="bw-use-gps">
-                      <input
-                        id="bw-use-gps"
-                        type="checkbox"
-                        checked={useCurrentGps}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setUseCurrentGps(checked);
-                          if (checked) {
-                            void detectGpsLocation(false);
-                          }
-                        }}
-                      />
-                      <span>Use current GPS location (shared with technician &amp; admin)</span>
-                    </label>
+                    <div className="cust-gps-top-row">
+                      <label className="cust-gps-check-inline" htmlFor="bw-use-gps">
+                        <input
+                          id="bw-use-gps"
+                          type="checkbox"
+                          checked={useCurrentGps}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setUseCurrentGps(checked);
+                            if (checked) {
+                              void detectGpsLocation(false);
+                            }
+                          }}
+                        />
+                        <span>Use current GPS location</span>
+                      </label>
+
+                      <button
+                        type="button"
+                        className="cust-btn cust-btn-soft cust-gps-open-btn"
+                        onClick={() => setMapModalOpen(true)}
+                      >
+                        <Icon name="location" size={16} />
+                        {latitude !== null && longitude !== null
+                          ? "Adjust Map Pin"
+                          : "Open Map & Pin"}
+                      </button>
+                    </div>
 
                     <div className="cust-gps-meta">
                       <span
@@ -1072,11 +1095,11 @@ export function CustomerBookingWizard({
                       >
                         {geoBusy ? (
                           <>
-                            <GearLoader size="sm" inline /> {gpsStatusText || "Locking GPS coordinates..."}
+                            <GearLoader size="sm" inline />{" "}
+                            {gpsStatusText || "Locking GPS coordinates..."}
                           </>
                         ) : (
-                          gpsStatusText ||
-                          "GPS enabled by default — open map to refine your exact gate pin."
+                          gpsStatusText || "Pin doorstep on map for accurate arrival"
                         )}
                       </span>
                       <button
@@ -1104,112 +1127,119 @@ export function CustomerBookingWizard({
 
               {step === 3 && (
                 <div className="cust-form-grid">
-                  <div>
-                    <div className="cust-schedule-head">
-                      <small>Quick visit days</small>
-                      <small className="cust-tnum">
-                        Allowed: Today – {formatDisplayDate(maxMonthIso)} (1 month max)
-                      </small>
-                    </div>
-                    <div className="cust-slot-grid">
-                      {days.map((d) => (
-                        <button
-                          type="button"
-                          key={d.iso}
-                          className={`cust-slot-btn ${selectedDate === d.iso ? "is-active" : ""}`}
-                          onClick={() => handleDateSelect(d.iso)}
-                        >
-                          <span>{d.label}</span>
-                          <small className="cust-tnum">{d.sub}</small>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  <div className="cust-slot-split">
+                    <div className="cust-calendar-card">
+                      <div className="cust-quick-days-row">
+                        {days.slice(0, 4).map((d) => (
+                          <button
+                            type="button"
+                            key={d.iso}
+                            className={`cust-quick-day-pill ${
+                              selectedDate === d.iso ? "is-active" : ""
+                            }`}
+                            onClick={() => handleDateSelect(d.iso)}
+                          >
+                            <span>{d.label}</span>
+                            <small className="cust-tnum">{d.sub}</small>
+                          </button>
+                        ))}
+                      </div>
 
-                  <div className="cust-calendar-card">
-                    <div className="cust-calendar-head">
-                      <b>
-                        <Icon name="calendar" size={16} />{" "}
-                        {calendarMonth.toLocaleDateString("en-IN", {
-                          month: "long",
-                          year: "numeric",
+                      <div className="cust-calendar-head">
+                        <b>
+                          <Icon name="calendar" size={16} />{" "}
+                          {calendarMonth.toLocaleDateString("en-IN", {
+                            month: "long",
+                            year: "numeric",
+                          })}
+                        </b>
+                        <div className="cust-cal-nav">
+                          <button
+                            type="button"
+                            className="cust-icon-btn"
+                            aria-label="Previous calendar month"
+                            onClick={() =>
+                              setCalendarMonth(
+                                (prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1)
+                              )
+                            }
+                          >
+                            <Icon name="back" size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="cust-icon-btn"
+                            aria-label="Next calendar month"
+                            onClick={() =>
+                              setCalendarMonth(
+                                (prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1)
+                              )
+                            }
+                          >
+                            <Icon name="arrow" size={15} />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="cust-cal-weekdays" aria-hidden="true">
+                        {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((w) => (
+                          <span key={w}>{w}</span>
+                        ))}
+                      </div>
+
+                      <div className="cust-cal-days" role="grid" aria-label="Visit calendar">
+                        {calendarCells.map((cell) => {
+                          const isOut = cell.iso < todayIso || cell.iso > maxMonthIso;
+                          const isSelected = cell.iso === selectedDate;
+                          const isToday = cell.iso === todayIso;
+                          return (
+                            <button
+                              type="button"
+                              key={cell.iso}
+                              aria-label={`Select ${formatDisplayDate(cell.iso)}`}
+                              aria-pressed={isSelected}
+                              className={`cust-cal-day cust-tnum ${
+                                !cell.inMonth ? "is-dim" : ""
+                              } ${isSelected ? "is-active" : ""} ${
+                                isToday ? "is-today" : ""
+                              } ${isOut ? "is-out-range" : ""}`}
+                              onClick={() => handleDateSelect(cell.iso)}
+                            >
+                              {cell.dayNum}
+                            </button>
+                          );
                         })}
-                      </b>
-                      <div className="cust-cal-nav">
-                        <button
-                          type="button"
-                          className="cust-icon-btn"
-                          aria-label="Previous calendar month"
-                          onClick={() =>
-                            setCalendarMonth(
-                              (prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1)
-                            )
-                          }
-                        >
-                          <Icon name="back" size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="cust-icon-btn"
-                          aria-label="Next calendar month"
-                          onClick={() =>
-                            setCalendarMonth(
-                              (prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1)
-                            )
-                          }
-                        >
-                          <Icon name="arrow" size={15} />
-                        </button>
                       </div>
                     </div>
 
-                    <div className="cust-cal-weekdays" aria-hidden="true">
-                      {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((w) => (
-                        <span key={w}>{w}</span>
-                      ))}
-                    </div>
+                    <div className="cust-time-card">
+                      <div className="cust-time-card-head">
+                        <b>
+                          <Icon name="clock" size={16} /> Visit time
+                        </b>
+                        <span className="cust-hours-badge cust-tnum">9:00 AM – 8:00 PM</span>
+                      </div>
 
-                    <div className="cust-cal-days" role="grid" aria-label="Visit calendar">
-                      {calendarCells.map((cell) => {
-                        const isOut = cell.iso < todayIso || cell.iso > maxMonthIso;
-                        const isSelected = cell.iso === selectedDate;
-                        const isToday = cell.iso === todayIso;
-                        return (
-                          <button
-                            type="button"
-                            key={cell.iso}
-                            aria-label={`Select ${formatDisplayDate(cell.iso)}`}
-                            aria-pressed={isSelected}
-                            className={`cust-cal-day cust-tnum ${
-                              !cell.inMonth ? "is-dim" : ""
-                            } ${isSelected ? "is-active" : ""} ${
-                              isToday ? "is-today" : ""
-                            } ${isOut ? "is-out-range" : ""}`}
-                            onClick={() => handleDateSelect(cell.iso)}
-                          >
-                            {cell.dayNum}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                      <div className="cust-field">
+                        <label htmlFor="bw-time-picker">Choose arrival time</label>
+                        <input
+                          id="bw-time-picker"
+                          type="time"
+                          className="cust-input cust-tnum"
+                          value={selectedTime}
+                          onChange={(e) => handleTimeSelect(e.target.value)}
+                        />
+                      </div>
 
-                  <div className="cust-clock-card">
-                    <div className="cust-field">
-                      <label htmlFor="bw-time-picker">
-                        <Icon name="clock" size={15} /> Visit time (9:00 AM – 8:00 PM)
-                      </label>
-                      <input
-                        id="bw-time-picker"
-                        type="time"
-                        className="cust-input cust-tnum"
-                        value={selectedTime}
-                        onChange={(e) => handleTimeSelect(e.target.value)}
-                      />
-                    </div>
-                    <div className="cust-clock-summary">
-                      <small>Selected visit time</small>
-                      <strong className="cust-tnum">{formatTime12h(selectedTime)}</strong>
+                      <div className="cust-slot-preview-box">
+                        <small>Selected appointment</small>
+                        <strong className="cust-tnum">
+                          {formatDisplayDate(selectedDate)} · {formatTime12h(selectedTime)}
+                        </strong>
+                        <span className="cust-slot-limit-note cust-tnum">
+                          Bookable up to {formatDisplayDate(maxMonthIso)}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -1223,48 +1253,29 @@ export function CustomerBookingWizard({
 
               {step === 4 && (
                 <div className="cust-form-grid">
-                  <div className="cust-card">
-                    <div className="cust-section-head">
-                      <b>Review booking summary</b>
+                  <div className="cust-summary-card">
+                    <div className="cust-summary-row">
+                      <span>Service</span>
+                      <b>{activeService?.name}</b>
                     </div>
-                    <p>
-                      Service: <b>{activeService?.name}</b>{" "}
-                      <button
-                        type="button"
-                        className="cust-link-btn"
-                        onClick={() => setStep(1)}
-                      >
-                        Edit
-                      </button>
-                    </p>
-                    <p>
-                      Address: <b>{addressLine1}, {subcity}, {city} - {pincode}</b>{" "}
-                      <button
-                        type="button"
-                        className="cust-link-btn"
-                        onClick={() => setStep(2)}
-                      >
-                        Edit
-                      </button>
-                    </p>
+                    <div className="cust-summary-row">
+                      <span>Address</span>
+                      <b>
+                        {addressLine1}, {subcity}, {city} - {pincode}
+                      </b>
+                    </div>
                     {latitude !== null && longitude !== null && (
-                      <p className="cust-tnum">
-                        GPS Pin: <b>{formatCoordPair(latitude, longitude)}</b>
-                      </p>
+                      <div className="cust-summary-row">
+                        <span>GPS Pin</span>
+                        <b className="cust-tnum">{formatCoordPair(latitude, longitude)}</b>
+                      </div>
                     )}
-                    <p>
-                      Slot:{" "}
+                    <div className="cust-summary-row">
+                      <span>Visit Slot</span>
                       <b className="cust-tnum">
                         {formatDisplayDate(selectedDate)} · {formatTime12h(selectedTime)}
-                      </b>{" "}
-                      <button
-                        type="button"
-                        className="cust-link-btn"
-                        onClick={() => setStep(3)}
-                      >
-                        Edit
-                      </button>
-                    </p>
+                      </b>
+                    </div>
                   </div>
 
                   <div className="cust-field">
@@ -1292,19 +1303,19 @@ export function CustomerBookingWizard({
                   </div>
 
                   {paymentMethod === "cash" && (
-                    <div className="cust-card">
-                      <b>Cash on Visit selected</b>
+                    <div className="cust-pay-note-card">
+                      <b>Cash on Visit</b>
                       <p>
-                        Pay <strong className="cust-tnum">{formatINR(activeService?.price || 0)}</strong> directly after your technician inspects and completes the job.
+                        Pay <strong className="cust-tnum">{formatINR(activeService?.price || 0)}</strong> after your technician completes the job.
                       </p>
                     </div>
                   )}
 
                   {paymentMethod === "upi" && (
-                    <div className="cust-card">
+                    <div className="cust-pay-note-card">
                       <b>Pay via UPI</b>
                       <p>
-                        Online UPI checkout opens automatically when you confirm. Amount:{" "}
+                        Secure UPI checkout opens automatically on confirmation. Amount:{" "}
                         <strong className="cust-tnum">{formatINR(activeService?.price || 0)}</strong>
                       </p>
                     </div>

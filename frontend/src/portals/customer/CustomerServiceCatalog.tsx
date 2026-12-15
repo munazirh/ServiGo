@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Icon, LazyImage } from "../../components/Icons";
+import { ThemedSelect } from "../../components/ThemedSelect";
 import { CardsSkeleton } from "../../components/loading";
 import { EmptyState } from "../../components/ui";
 import { BUSINESS_CONFIG } from "../../config/business";
@@ -191,19 +192,20 @@ export function CustomerServiceCatalog({
         </div>
         <div className="cust-field">
           <label htmlFor="cust-cat-sort">Sort by</label>
-          <select
+          <ThemedSelect
             id="cust-cat-sort"
-            className="cust-select"
+            label="Sort by"
             value={sortBy}
-            onChange={(e) =>
-              setSortBy(e.target.value as "default" | "price-asc" | "price-desc" | "eta")
+            options={[
+              { value: "default", label: "Default order" },
+              { value: "price-asc", label: "Price: Low to High" },
+              { value: "price-desc", label: "Price: High to Low" },
+              { value: "eta", label: "Fastest ETA" },
+            ]}
+            onChange={(val) =>
+              setSortBy(val as "default" | "price-asc" | "price-desc" | "eta")
             }
-          >
-            <option value="default">Default order</option>
-            <option value="price-asc">Price: Low to High</option>
-            <option value="price-desc">Price: High to Low</option>
-            <option value="eta">Fastest ETA</option>
-          </select>
+          />
         </div>
       </div>
 
