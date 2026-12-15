@@ -241,9 +241,8 @@ export function CustomersScreen({
             <table className="adm-data-table tnum">
               <thead>
                 <tr>
-                  <th>User</th>
+                  <th>Customer</th>
                   <th>Contact</th>
-                  <th>Role</th>
                   <th>Orders</th>
                   <th>Lifetime spend</th>
                   <th>Access</th>
@@ -272,7 +271,6 @@ export function CustomersScreen({
                           <small>{u.email}</small>
                         </div>
                       </td>
-                      <td>{String(u.role).toUpperCase()}</td>
                       <td>{m.orders.length}</td>
                       <td>{formatINRFull(m.spend)}</td>
                       <td>
@@ -316,8 +314,8 @@ export function CustomersScreen({
                     </span>
                   </div>
                   <div className="adm-mc-meta tnum">
-                    <span>{u.phone || u.email}</span>
-                    <span>{String(u.role).toUpperCase()}</span>
+                    <span>{u.phone || "—"}</span>
+                    <span>{u.email}</span>
                   </div>
                   <div className="adm-mc-foot tnum">
                     <span>
@@ -341,7 +339,7 @@ export function CustomersScreen({
 
           <div className="adm-pagination">
             <span className="adm-muted-sm tnum">
-              Page {page + 1} of {pageCount} · {filtered.length} users
+              Page {page + 1} of {pageCount} · {filtered.length} customers
             </span>
             <div className="adm-page-btns">
               <button
@@ -372,7 +370,7 @@ export function CustomersScreen({
         title={selectedCustomer?.name || "Customer 360"}
         subtitle={
           selectedCustomer
-            ? `${String(selectedCustomer.role).toUpperCase()} · ${selectedCustomer.email}`
+            ? selectedCustomer.email || selectedCustomer.phone || "Customer profile"
             : undefined
         }
         size="lg"
