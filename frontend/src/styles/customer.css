@@ -1283,14 +1283,35 @@
 }
 
 .cust-step-pill {
+  min-height: 44px;
   padding: 6px 8px;
   border-radius: 10px;
+  font: inherit;
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
   text-align: center;
   background: var(--surface);
   border: 1px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 140ms ease-out, background-color 140ms ease-out, color 140ms ease-out;
+}
+
+.cust-step-pill:not(:disabled):hover {
+  border-color: var(--brand);
+}
+
+.cust-step-pill:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.cust-step-pill:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 .cust-step-pill.is-active {

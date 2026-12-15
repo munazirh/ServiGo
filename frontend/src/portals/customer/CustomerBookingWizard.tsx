@@ -297,7 +297,7 @@ export function CustomerBookingWizard({
     null
   );
   const [paymentMethod, setPaymentMethod] = useState<"upi" | "card" | "cash">("cash");
-  const [upiReference, setUpiReference] = useState("");
+  const [furthestStep, setFurthestStep] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [confirmedBooking, setConfirmedBooking] = useState<BookingItem | null>(null);
@@ -367,7 +367,6 @@ export function CustomerBookingWizard({
     }
     if (restored?.selectedTime) setSelectedTime(restored.selectedTime);
     setPaymentMethod("cash");
-    setUpiReference("");
 
     if (initialCategoryOrServiceId) {
       const match = services.find((s) => s._id === initialCategoryOrServiceId);
@@ -381,9 +380,13 @@ export function CustomerBookingWizard({
         setServiceId(first?._id || services[0]?._id || "");
       }
       setStep(1);
+      setFurthestStep(1);
     } else {
       setServiceId(restored?.serviceId || services[0]?._id || "");
-      setStep(restored?.step && restored.step >= 1 && restored.step <= 4 ? restored.step : 1);
+      const restoredStep =
+        restored?.step && restored.step >= 1 && restored.step <= 4 ? restored.step : 1;
+      setStep(restoredStep);
+      setFurthestStep(restoredStep);
     }
   }, [open, initialCategoryOrServiceId, services, user, draftKey, days, todayIso, maxMonthIso]);
 
@@ -580,31 +583,30 @@ export function CustomerBookingWizard({
     }
   };
 
-  const goNext = () => {
-    setError("");
-    if (step === 1 && !activeService) {
+  const validateStepAndShowError = (stepNum: number): boolean => {
+    if (stepNum === 1 && !activeService) {
       setError("Please pick a service to continue.");
-      return;
+      return false;
     }
-    if (step === 2) {
+    if (stepNum === 2) {
       if (fullName.trim().length < 2) {
         setError("Please enter contact full name.");
-        return;
+        return false;
       }
       if (!/^\d{10}$/.test(phoneDigits)) {
         setError("Please enter a valid 10-digit mobile number.");
-        return;
+        return false;
       }
       if (addressLine1.trim().length < 4) {
         setError("Please enter house / flat / street address.");
-        return;
+        return false;
       }
       if (!/^\d{6}$/.test(pincode.trim())) {
         setError("Please enter a valid 6-digit pincode.");
-        return;
+        return false;
       }
     }
-    if (step === 3) {
+    if (stepNum === 3) {
       const check = validateScheduleCriteria(
         selectedDate,
         selectedTime,
@@ -614,10 +616,34 @@ export function CustomerBookingWizard({
       );
       if (!check.valid) {
         triggerScheduleRejection(check);
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const navigateToStep = (targetStep: number) => {
+    if (targetStep === step || targetStep < 1 || targetStep > furthestStep) return;
+    setError("");
+    if (targetStep < step) {
+      setStep(targetStep);
+      return;
+    }
+    for (let s = 1; s < targetStep; s += 1) {
+      if (!validateStepAndShowError(s)) {
+        setStep(s);
         return;
       }
     }
-    setStep((s) => Math.min(4, s + 1));
+    setStep(targetStep);
+  };
+
+  const goNext = () => {
+    setError("");
+    if (!validateStepAndShowError(step)) return;
+    const next = Math.min(4, step + 1);
+    setFurthestStep((prev) => Math.max(prev, next));
+    setStep(next);
   };
 
   const handleConfirmBooking = async () => {
@@ -633,11 +659,6 @@ export function CustomerBookingWizard({
     if (!scheduleCheck.valid) {
       triggerScheduleRejection(scheduleCheck);
       setStep(3);
-      return;
-    }
-    const cleanedUpiRef = upiReference.trim().toUpperCase();
-    if (paymentMethod === "upi" && cleanedUpiRef && !/^[A-Z0-9]{8,30}$/.test(cleanedUpiRef)) {
-      setError("UPI transaction ID / UTR must be 8-30 letters or digits (or leave blank to pay online).");
       return;
     }
     try {
@@ -663,7 +684,6 @@ export function CustomerBookingWizard({
         date: selectedDate,
         time: selectedTime,
         paymentMethod,
-        paymentReference: paymentMethod === "upi" && cleanedUpiRef ? cleanedUpiRef : undefined,
         idempotencyKey: attemptKey,
         location: `${addressLine1.trim()}, ${subcity}, ${city.trim()}`,
         address: {
@@ -699,7 +719,7 @@ export function CustomerBookingWizard({
       }
 
       let completedBooking = created;
-      if (paymentMethod !== "cash" && !cleanedUpiRef) {
+      if (paymentMethod !== "cash") {
         onBooked(created);
         completedBooking = await payBookingWithRazorpay(created, (orderId) =>
           onBooked({ ...created, razorpayOrderId: orderId })
@@ -716,9 +736,7 @@ export function CustomerBookingWizard({
       onNotify?.(
         paymentMethod === "cash"
           ? "Booking confirmed. Pay cash on visit."
-          : cleanedUpiRef
-            ? "Booking placed! Our team will confirm your UPI reference."
-            : "Payment verified and booking confirmed!"
+          : "Payment verified and booking confirmed!"
       );
     } catch (err) {
       setError(
@@ -761,15 +779,20 @@ export function CustomerBookingWizard({
           <div className="cust-wizard-steps" aria-label="Booking progress">
             {["1. Service", "2. Address", "3. Slot", "4. Confirm"].map((lbl, i) => {
               const num = i + 1;
+              const locked = num > furthestStep;
               return (
-                <div
+                <button
+                  type="button"
                   key={lbl}
+                  disabled={locked}
+                  aria-current={step === num ? "step" : undefined}
                   className={`cust-step-pill ${
-                    step === num ? "is-active" : step > num ? "is-done" : ""
+                    step === num ? "is-active" : num <= furthestStep ? "is-done" : ""
                   }`}
+                  onClick={() => navigateToStep(num)}
                 >
                   {lbl}
-                </div>
+                </button>
               );
             })}
           </div>
@@ -1249,10 +1272,10 @@ export function CustomerBookingWizard({
                     <div className="cust-chip-row">
                       {(
                         [
-                          { mode: "cash", label: "Cash on Visit", badge: "Priority · Default" },
-                          { mode: "upi", label: "UPI", badge: "" },
+                          { mode: "cash", label: "Cash on Visit" },
+                          { mode: "upi", label: "UPI" },
                         ] as const
-                      ).map(({ mode, label, badge }) => (
+                      ).map(({ mode, label }) => (
                         <button
                           type="button"
                           key={mode}
@@ -1263,7 +1286,6 @@ export function CustomerBookingWizard({
                           onClick={() => setPaymentMethod(mode)}
                         >
                           <span>{label}</span>
-                          {badge && <small className="cust-pay-badge">{badge}</small>}
                         </button>
                       ))}
                     </div>
@@ -1282,23 +1304,8 @@ export function CustomerBookingWizard({
                     <div className="cust-card">
                       <b>Pay via UPI</b>
                       <p>
-                        You can pay online right after confirmation or enter your 8–30 digit UPI Transaction ID / UTR below if you already transferred to{" "}
-                        <strong className="cust-tnum">{BUSINESS_CONFIG.upiId}</strong>.
-                      </p>
-                      <div className="cust-field">
-                        <label htmlFor="bw-upi-ref">UPI Transaction ID / UTR (optional)</label>
-                        <input
-                          id="bw-upi-ref"
-                          type="text"
-                          maxLength={30}
-                          className="cust-input cust-tnum"
-                          placeholder="e.g., UTR202612159988"
-                          value={upiReference}
-                          onChange={(e) => setUpiReference(e.target.value.toUpperCase())}
-                        />
-                      </div>
-                      <p>
-                        Amount: <strong className="cust-tnum">{formatINR(activeService?.price || 0)}</strong>
+                        Online UPI checkout opens automatically when you confirm. Amount:{" "}
+                        <strong className="cust-tnum">{formatINR(activeService?.price || 0)}</strong>
                       </p>
                     </div>
                   )}
