@@ -1055,3 +1055,58 @@ export function createSupportCallerBooking(input: {
     }
   );
 }
+
+export interface ReverseGeocodedLocation {
+  addressLine1?: string;
+  addressLine2?: string;
+  landmark?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  displayName?: string;
+}
+
+export async function reverseGeocodeCoordinates(
+  lat: number,
+  lng: number,
+  fallbackCity = "Godda",
+  fallbackState = "Jharkhand"
+): Promise<ReverseGeocodedLocation | null> {
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 4500);
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+      lat
+    )}&lon=${encodeURIComponent(lng)}&zoom=18&addressdetails=1`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    window.clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      display_name?: string;
+      address?: Record<string, string>;
+    };
+    const a = data.address || {};
+    const house = [a.house_number, a.building, a.road || a.pedestrian || a.residential]
+      .filter(Boolean)
+      .join(", ");
+    const area = a.neighbourhood || a.suburb || a.village || a.town || "";
+    const city = a.city || a.county || a.state_district || fallbackCity;
+    const state = a.state || fallbackState;
+    const pincode = (a.postcode || "").replace(/\D/g, "").slice(0, 6);
+    const landmark = a.amenity || a.shop || a.landmark || area || "";
+    return {
+      addressLine1: house || area || data.display_name?.split(",").slice(0, 2).join(", ") || "",
+      addressLine2: area && house !== area ? area : "",
+      landmark,
+      city,
+      state,
+      pincode,
+      displayName: data.display_name || "",
+    };
+  } catch {
+    return null;
+  }
+}

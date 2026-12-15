@@ -450,6 +450,20 @@
   word-break: break-word;
 }
 
+.tech-coord-chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--soft-green);
+  color: var(--brand-dark);
+  border: 1px solid var(--status-success-bd, #bfe3d2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .tech-util-row {
   display: flex;
   flex-wrap: wrap;
