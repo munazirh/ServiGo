@@ -732,4 +732,59 @@ describe("Final Verification Pass (Items 1-10)", () => {
       .set("Authorization", `Bearer ${supportToken}`);
     expect(supportDocUrl.status).toBe(403);
   });
+
+  it("UPI online checkout abandon marks order failed/cancelled and excludes it from admin & customer feeds", async () => {
+    const custHash = await bcrypt.hash("FailCust123!", 12);
+    const cust = await Customer.create({
+      name: "Failed UPI Cust",
+      email: "fail.upi@servigo.local",
+      phone: "+919333555666",
+      password: custHash,
+      role: "customer",
+      isApproved: true,
+      emailVerified: true,
+    });
+    const custToken = jwt.sign(
+      { id: String(cust._id), role: "customer", tv: 0 },
+      process.env.JWT_SECRET,
+      { expiresIn: "1d" }
+    );
+
+    const createRes = await request(app)
+      .post("/api/bookings")
+      .set("Authorization", `Bearer ${custToken}`)
+      .set("Idempotency-Key", crypto.randomUUID())
+      .send({
+        serviceId: String(serviceDoc._id),
+        location: "Main Chowk, Godda",
+        date: "2027-04-12",
+        time: "15:00",
+        paymentMethod: "upi",
+      });
+    expect(createRes.status).toBe(201);
+    const bookingId = String(createRes.body._id);
+
+    const abandonRes = await request(app)
+      .post(`/api/payments/razorpay/bookings/${bookingId}/abandon`)
+      .set("Authorization", `Bearer ${custToken}`)
+      .send({ reason: "Customer cancelled Razorpay UPI checkout." });
+    expect(abandonRes.status).toBe(200);
+    expect(abandonRes.body.abandoned).toBe(true);
+
+    const dbBooking = await Booking.findById(bookingId).lean();
+    expect(dbBooking.paymentStatus).toBe("failed");
+    expect(dbBooking.status).toBe("cancelled");
+
+    const meRes = await request(app)
+      .get("/api/bookings/me")
+      .set("Authorization", `Bearer ${custToken}`);
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.some((b) => String(b._id) === bookingId)).toBe(false);
+
+    const adminListRes = await request(app)
+      .get("/api/admin/bookings")
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(adminListRes.status).toBe(200);
+    expect(adminListRes.body.some((b) => String(b._id) === bookingId)).toBe(false);
+  });
 });

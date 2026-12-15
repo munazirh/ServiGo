@@ -5,7 +5,10 @@ const auth = require("../middleware/auth");
 const { AppError, asyncHandler } = require("../middleware/resilience");
 const { validate, objectIdSchema } = require("../middleware/validate");
 const Booking = require("../models/Booking");
-const { notifyRoles, notifyUser } = require("../services/notify");
+const Customer = require("../models/Customer");
+const { sendBookingConfirmation } = require("../services/mailer");
+const { clearDashboardCache } = require("../services/adminDashboardService");
+const { notifyRoles, notifyUser, safeEmit } = require("../services/notify");
 
 const router = express.Router();
 const SUPPORTED_RAZORPAY_METHODS = ["upi", "card", "netbanking", "wallet", "emi", "paylater"];
@@ -13,32 +16,53 @@ const SUPPORTED_RAZORPAY_METHODS = ["upi", "card", "netbanking", "wallet", "emi"
 function notifyVerifiedPayment(booking) {
   const bookingId = String(booking._id);
   const method = String(booking.razorpayMethod || booking.paymentMethod).toUpperCase();
-  void Promise.all([
-    notifyUser({
-      recipientId: booking.user,
-      title: "Payment received",
-      message: `Your ${method} payment for ${booking.serviceName} has been verified.`,
-      type: "payment",
-      entity: { kind: "booking", id: bookingId },
-      deepLink: `#/customer/bookings/${bookingId}`,
-      meta: { bookingId, paymentStatus: "paid", paymentMethod: method },
-      socketEvent: "booking:updated",
-      socketPayload: { bookingId, paymentStatus: "paid", paymentMethod: method },
-    }),
-    notifyRoles({
-      roles: ["admin", "support"],
-      title: "Booking payment received",
-      message: `${booking.serviceName} booking received a verified ${method} payment.`,
-      type: "payment",
-      entity: { kind: "booking", id: bookingId },
-      deepLink: "#/admin/bookings",
-      meta: { bookingId, paymentStatus: "paid", paymentMethod: method },
-      domainEvent: "booking:updated",
-      domainPayload: { bookingId, paymentStatus: "paid", paymentMethod: method },
-    }),
-  ]).catch(() => {});
+  clearDashboardCache();
+  void Promise.resolve(Customer.findById(booking.user).select("name email phone").lean())
+    .then((customer) => {
+      if (customer) {
+        sendBookingConfirmation({
+          customerEmail: customer.email,
+          customerName: customer.name,
+          customerPhone: customer.phone,
+          serviceName: booking.serviceName,
+          date: booking.date,
+          time: booking.time,
+          location: booking.location,
+          price: booking.price,
+          bookingId: booking._id,
+        }).catch(() => {});
+      }
+      return Promise.all([
+        notifyUser({
+          recipientId: booking.user,
+          title: "Booking & Payment Confirmed",
+          message: `Your ${method} payment for ${booking.serviceName} has been verified.`,
+          type: "payment",
+          entity: { kind: "booking", id: bookingId },
+          deepLink: `#/customer/bookings/${bookingId}`,
+          meta: { bookingId, paymentStatus: "paid", paymentMethod: method },
+          socketEvent: "booking:updated",
+          socketPayload: { bookingId, paymentStatus: "paid", paymentMethod: method },
+        }),
+        notifyRoles({
+          roles: ["admin", "support"],
+          title: "New Paid Booking",
+          message: `${customer?.name || "Customer"} paid via ${method} for ${booking.serviceName} (${booking.date}).`,
+          type: "payment",
+          entity: { kind: "booking", id: bookingId },
+          deepLink: "#/admin/bookings",
+          meta: { bookingId, paymentStatus: "paid", paymentMethod: method },
+          domainEvent: "booking:updated",
+          domainPayload: { bookingId, paymentStatus: "paid", paymentMethod: method },
+        }),
+      ]);
+    })
+    .catch(() => {});
 }
 const paymentIdSchema = z.object({ bookingId: objectIdSchema });
+const abandonPaymentSchema = z.object({
+  reason: z.string().trim().max(200).optional().default(""),
+});
 const verifyPaymentSchema = z.object({
   razorpay_order_id: z.string().trim().min(1).max(100),
   razorpay_payment_id: z.string().trim().min(1).max(100),
@@ -119,6 +143,14 @@ router.post(
       const updateResult = await Booking.updateOne(
         { _id: booking._id, paymentStatus: { $ne: "paid" } },
         { $set: {
+          status:
+            booking.status === "cancelled" && booking.paymentStatus === "failed"
+              ? "pending"
+              : booking.status,
+          cancelReason:
+            booking.status === "cancelled" && booking.paymentStatus === "failed"
+              ? ""
+              : booking.cancelReason,
           paymentMethod: payment.method,
           paymentStatus: "paid",
           paymentVerificationMethod: "razorpay",
@@ -140,8 +172,20 @@ router.post(
     } else if (event === "payment.failed") {
       await Booking.updateOne(
         { _id: booking._id, paymentStatus: "pending" },
-        { $set: { paymentStatus: "failed", paymentNote: "Razorpay reported a failed payment attempt." } }
+        {
+          $set: {
+            paymentStatus: "failed",
+            status: booking.status === "pending" ? "cancelled" : booking.status,
+            cancelReason: "Online payment failed at Razorpay gateway.",
+            paymentNote: "Razorpay reported a failed payment attempt.",
+          },
+        }
       );
+      clearDashboardCache();
+      const bookingId = String(booking._id);
+      safeEmit(`user:${String(booking.user)}`, "booking:updated", { bookingId, paymentStatus: "failed", status: "cancelled" });
+      safeEmit("role:admin", "booking:updated", { bookingId, paymentStatus: "failed", status: "cancelled" });
+      safeEmit("role:support", "booking:updated", { bookingId, paymentStatus: "failed", status: "cancelled" });
     }
     res.json({ received: true });
   })
@@ -240,6 +284,14 @@ router.post(
     const updated = await Booking.findOneAndUpdate(
       { _id: booking._id, user: req.user.id, razorpayOrderId: orderId, paymentStatus: { $ne: "paid" } },
       { $set: {
+        status:
+          booking.status === "cancelled" && booking.paymentStatus === "failed"
+            ? "pending"
+            : booking.status,
+        cancelReason:
+          booking.status === "cancelled" && booking.paymentStatus === "failed"
+            ? ""
+            : booking.cancelReason,
         paymentMethod: payment.method,
         paymentStatus: "paid",
         paymentVerificationMethod: "razorpay",
@@ -258,6 +310,41 @@ router.post(
     }
     if (updated) notifyVerifiedPayment(result);
     res.json({ message: "Payment verified and booking updated.", booking: result });
+  })
+);
+
+router.post(
+  "/payments/razorpay/bookings/:bookingId/abandon",
+  auth,
+  validate({ params: paymentIdSchema, body: abandonPaymentSchema }),
+  asyncHandler(async (req, res) => {
+    const booking = await Booking.findOne({ _id: req.params.bookingId, user: req.user.id });
+    if (!booking) throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found.");
+    if (booking.paymentStatus === "paid") {
+      throw new AppError(409, "PAYMENT_ALREADY_VERIFIED", "This booking is already paid.");
+    }
+    if (booking.paymentMethod === "cash") {
+      throw new AppError(409, "CASH_BOOKING", "Cash bookings cannot be abandoned via online payment.");
+    }
+    const reason =
+      req.body?.reason || "Online payment failed or was cancelled before completion.";
+    await Booking.updateOne(
+      { _id: booking._id, user: req.user.id, paymentStatus: { $ne: "paid" } },
+      {
+        $set: {
+          paymentStatus: "failed",
+          status: booking.status === "pending" ? "cancelled" : booking.status,
+          cancelReason: reason,
+          paymentNote: reason,
+        },
+      }
+    );
+    clearDashboardCache();
+    const bookingId = String(booking._id);
+    safeEmit(`user:${String(booking.user)}`, "booking:updated", { bookingId, paymentStatus: "failed", status: "cancelled" });
+    safeEmit("role:admin", "booking:updated", { bookingId, paymentStatus: "failed", status: "cancelled" });
+    safeEmit("role:support", "booking:updated", { bookingId, paymentStatus: "failed", status: "cancelled" });
+    res.json({ abandoned: true, bookingId });
   })
 );
 

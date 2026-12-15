@@ -11,7 +11,9 @@ const bookingsQuerySchema = paginationQuerySchema.partial().extend({
 });
 
 function buildBookingFilter(q) {
-  const filter = {};
+  const filter = {
+    paymentStatus: { $ne: "failed" },
+  };
   if (q.status && q.status !== "all") filter.status = q.status;
   if (q.technician === "unassigned") {
     filter.technician = null;
@@ -70,6 +72,7 @@ router.get(
         .lean(),
       Booking.countDocuments(filter),
       Booking.aggregate([
+        { $match: { paymentStatus: { $ne: "failed" } } },
         { $group: { _id: "$status", count: { $sum: 1 } } },
       ]).option({ maxTimeMS: 5000 }),
     ]);

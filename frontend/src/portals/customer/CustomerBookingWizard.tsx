@@ -4,7 +4,7 @@ import { GearLoader } from "../../components/loading";
 import { PhoneInput } from "../../components/PhoneInput";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { BUSINESS_CONFIG, isServiceableLocation } from "../../config/business";
-import { createBooking } from "../../shared/services/api";
+import { abandonRazorpayPayment, createBooking } from "../../shared/services/api";
 import { payBookingWithRazorpay } from "../../shared/services/razorpayCheckout";
 import { formatINR } from "../../shared/utils/media";
 import type { AuthUser, BookingItem, SavedAddress, ServiceItem } from "../../types";
@@ -727,6 +727,7 @@ export function CustomerBookingWizard({
       setStep(3);
       return;
     }
+    let createdOnlineBookingId: string | null = null;
     try {
       setSubmitting(true);
       const formattedPhone = `+91${phoneDigits}`;
@@ -792,10 +793,8 @@ export function CustomerBookingWizard({
 
       let completedBooking = created;
       if (paymentMethod !== "cash") {
-        onBooked(created);
-        completedBooking = await payBookingWithRazorpay(created, (orderId) =>
-          onBooked({ ...created, razorpayOrderId: orderId })
-        );
+        createdOnlineBookingId = created._id;
+        completedBooking = await payBookingWithRazorpay(created);
       }
 
       try {
@@ -811,9 +810,21 @@ export function CustomerBookingWizard({
           : "Payment verified and booking confirmed!"
       );
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not place booking. Please try again."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Could not place booking. Please try again.";
+      if (createdOnlineBookingId) {
+        await abandonRazorpayPayment(createdOnlineBookingId, msg).catch(() => {});
+        setAttemptKey(
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `bk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+        );
+        setError(
+          "Payment was not completed, so your order was cancelled. Retry UPI or switch to Cash on Visit."
+        );
+      } else {
+        setError(msg);
+      }
     } finally {
       setSubmitting(false);
     }
