@@ -91,6 +91,14 @@ const PAY_COLORS: Record<string, string> = {
 
 interface ServerReportPayload {
   type?: ReportTab;
+  summary?: {
+    completedValue?: number;
+    collectedVerified?: number;
+    markedPaidUnverified?: number;
+    pendingDues?: number;
+    cashWithTechnicians?: number;
+    refundedRevenue?: number;
+  };
   series?: Array<{
     date: string;
     revenue: number;
@@ -493,6 +501,42 @@ export function ReportsScreen({
 
       {tab === "revenue" && (
         <SectionErrorBoundary scope="Revenue Reports" key={`rev-${reportQuery.dataUpdatedAt}`}>
+        {reportQuery.data?.summary && (
+          <div className="adm-kpi-strip">
+            <div className="adm-kpi-mini">
+              <span>Completed value</span>
+              <strong className="num">
+                {formatINRFull(reportQuery.data.summary.completedValue || 0)}
+              </strong>
+            </div>
+            <div className="adm-kpi-mini">
+              <span>Collected (verified)</span>
+              <strong className="num">
+                {formatINRFull(reportQuery.data.summary.collectedVerified || 0)}
+              </strong>
+            </div>
+            <div className="adm-kpi-mini">
+              <span>Pending dues</span>
+              <strong className="num">
+                {formatINRFull(reportQuery.data.summary.pendingDues || 0)}
+              </strong>
+            </div>
+            <div className="adm-kpi-mini">
+              <span>Cash with technicians</span>
+              <strong className="num">
+                {formatINRFull(reportQuery.data.summary.cashWithTechnicians || 0)}
+              </strong>
+            </div>
+            {(reportQuery.data.summary.refundedRevenue || 0) > 0 && (
+              <div className="adm-kpi-mini">
+                <span>Refunded</span>
+                <strong className="num">
+                  {formatINRFull(reportQuery.data.summary.refundedRevenue || 0)}
+                </strong>
+              </div>
+            )}
+          </div>
+        )}
         <div className="adm-grid-2">
           <ChartCard
             title="Scheduled order value trajectory"

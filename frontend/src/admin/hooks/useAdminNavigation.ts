@@ -4,6 +4,7 @@ import type { AdminNavParams, AdminRoute, DateRangeState } from "../types";
 const VALID_ROUTES = new Set<AdminRoute>([
   "dashboard",
   "bookings",
+  "payments",
   "phone-booking",
   "services",
   "products",

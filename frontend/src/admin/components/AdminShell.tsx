@@ -29,6 +29,7 @@ interface NavGroup {
 const ROUTE_BREADCRUMBS: Record<AdminRoute, [string, string]> = {
   dashboard: ["Overview", "Dashboard"],
   bookings: ["Operations", "Bookings"],
+  payments: ["Operations", "Payments & Ledger"],
   "phone-booking": ["Operations", "Phone booking"],
   services: ["Catalog", "Services"],
   products: ["Catalog", "Products"],
@@ -152,6 +153,9 @@ export function AdminShell({
           icon: "calendar",
           badge: counts.pendingBookings || undefined,
         },
+        ...(capabilities.canViewPayments
+          ? [{ route: "payments" as AdminRoute, label: "Payments", icon: "wallet" as IconName }]
+          : []),
         { route: "phone-booking", label: "Phone booking", icon: "phone" },
       ],
     },

@@ -1,6 +1,10 @@
 import type {
   AuthUser,
   BookingItem,
+  BookingPaymentSummary,
+  CashLedgerTechnician,
+  CashSettlementItem,
+  PaymentLedgerItem,
   ProductItem,
   ServiceItem,
   TicketItem,
@@ -328,6 +332,9 @@ export interface BackendDashboardPayload {
     markedPaidUnverified?: number;
     paidRevenue: number;
     pendingRevenue: number;
+    pendingDues?: number;
+    cashWithTechnicians?: number;
+    refundedRevenue?: number;
     completed: number;
     assigned: number;
     pending: number;
@@ -497,6 +504,142 @@ export const adminApi = {
     a.click();
     URL.revokeObjectURL(url);
   },
+
+  // ==================== PAYMENTS, CHARGES & CASH SETTLEMENTS ====================
+
+  getBookingPaymentSummary: (bookingId: string, signal?: AbortSignal) =>
+    adminFetch<BookingPaymentSummary>(`/bookings/${bookingId}/payment-summary`, { signal }),
+
+  addBookingCharge: (
+    bookingId: string,
+    body: {
+      type: "extra_service" | "part" | "custom" | "discount" | "adjustment";
+      name: string;
+      serviceId?: string | null;
+      productId?: string | null;
+      amountPaise?: number;
+      amountInr?: number;
+      reason: string;
+    }
+  ) =>
+    adminFetch<{ message: string; totals: BookingPaymentSummary["totals"]; paymentState: string }>(
+      `/bookings/${bookingId}/charges`,
+      { method: "POST", body }
+    ),
+
+  removeBookingCharge: (bookingId: string, chargeId: string) =>
+    adminFetch<{ message: string; totals: BookingPaymentSummary["totals"]; paymentState: string }>(
+      `/bookings/${bookingId}/charges/${encodeURIComponent(chargeId)}`,
+      { method: "DELETE" }
+    ),
+
+  confirmBookingFinalAmount: (bookingId: string) =>
+    adminFetch<{ message: string; totals: BookingPaymentSummary["totals"]; paymentState: string }>(
+      `/bookings/${bookingId}/final-amount/confirm`,
+      { method: "POST", body: {} }
+    ),
+
+  recordManualBookingPayment: (
+    bookingId: string,
+    body: { amountPaise?: number; amountInr?: number; method?: "cash" | "manual"; reference?: string; reason: string }
+  ) =>
+    adminFetch<{ message: string; payment: PaymentLedgerItem; totals: BookingPaymentSummary["totals"] }>(
+      `/admin/bookings/${bookingId}/payments/manual`,
+      { method: "POST", body }
+    ),
+
+  updateBookingStatusWithOverride: (
+    bookingId: string,
+    body: { status: BookingItem["status"]; reason?: string; overrideReason?: string }
+  ) => adminFetch<{ booking: BookingItem }>(`/admin/bookings/${bookingId}/status`, { method: "PATCH", body }),
+
+  getPayments: (
+    params: {
+      page?: number;
+      limit?: number;
+      status?: string;
+      method?: string;
+      needsReview?: "all" | "true" | "false";
+      search?: string;
+      from?: string;
+      to?: string;
+      signal?: AbortSignal;
+    } = {}
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.page) qs.set("page", String(params.page));
+    if (params.limit) qs.set("limit", String(params.limit));
+    if (params.status && params.status !== "all") qs.set("status", params.status);
+    if (params.method && params.method !== "all") qs.set("method", params.method);
+    if (params.needsReview && params.needsReview !== "all") qs.set("needsReview", params.needsReview);
+    if (params.search) qs.set("search", params.search);
+    if (params.from) qs.set("from", params.from);
+    if (params.to) qs.set("to", params.to);
+    return adminFetch<{
+      items: PaymentLedgerItem[];
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    }>(`/admin/payments?${qs.toString()}`, { signal: params.signal });
+  },
+
+  getPaymentReconciliation: (signal?: AbortSignal) =>
+    adminFetch<{
+      gateway: { configured: boolean; webhookConfigured: boolean; qrEnabled: boolean };
+      summaryByStatus: Array<{ status: string; count: number; amountPaise: number }>;
+      flagged: PaymentLedgerItem[];
+      pendingOnline: PaymentLedgerItem[];
+      recentWebhooks: Array<{
+        id: string;
+        eventId: string;
+        type: string;
+        status: string;
+        errorMessage?: string;
+        receivedAt: string;
+        processedAt?: string;
+      }>;
+    }>("/admin/payments/reconciliation", { signal }),
+
+  getPaymentDetail: (id: string, signal?: AbortSignal) =>
+    adminFetch<PaymentLedgerItem>(`/admin/payments/${id}`, { signal }),
+
+  recheckPayment: (id: string) =>
+    adminFetch<{ message: string; state: string; payment: PaymentLedgerItem }>(
+      `/admin/payments/${id}/recheck`,
+      { method: "POST", body: {} }
+    ),
+
+  refundPayment: (id: string, body: { amountPaise?: number; reason: string }) =>
+    adminFetch<{ message: string; payment: PaymentLedgerItem; paymentState: string }>(
+      `/admin/payments/${id}/refund`,
+      { method: "POST", body }
+    ),
+
+  overridePayment: (
+    id: string,
+    body: { decision: "mark_succeeded" | "mark_failed" | "resolve_hold"; reason: string }
+  ) =>
+    adminFetch<{ message: string; payment: PaymentLedgerItem; paymentState: string }>(
+      `/admin/payments/${id}/override`,
+      { method: "POST", body }
+    ),
+
+  getTechnicianCashLedger: (signal?: AbortSignal) =>
+    adminFetch<{
+      items: CashLedgerTechnician[];
+      totalCashInHandPaise: number;
+      settlements: CashSettlementItem[];
+    }>("/admin/technicians/cash-ledger", { signal }),
+
+  createCashSettlement: (
+    technicianId: string,
+    body: { amountPaise?: number; amountInr?: number; note?: string; date?: string }
+  ) =>
+    adminFetch<{ message: string; settlement: CashSettlementItem }>(
+      `/admin/technicians/${technicianId}/cash-settlements`,
+      { method: "POST", body }
+    ),
 };
 
 export interface PaginatedResult<T> {

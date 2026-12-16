@@ -4,8 +4,14 @@ import { GearLoader } from "../../components/loading";
 import { PhoneInput } from "../../components/PhoneInput";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { BUSINESS_CONFIG, isServiceableLocation } from "../../config/business";
-import { abandonRazorpayPayment, createBooking } from "../../shared/services/api";
-import { payBookingWithRazorpay } from "../../shared/services/razorpayCheckout";
+import {
+  abandonRazorpayPayment,
+  createBooking,
+  createBookingOnlinePayment,
+  fetchPaymentsConfig,
+  verifyLedgerPayment,
+} from "../../shared/services/api";
+import { openRazorpayCheckoutSheet } from "../../shared/services/razorpayCheckout";
 import { formatINR } from "../../shared/utils/media";
 import type { AuthUser, BookingItem, SavedAddress, ServiceItem } from "../../types";
 import {
@@ -297,7 +303,25 @@ export function CustomerBookingWizard({
     null
   );
   const [paymentMethod, setPaymentMethod] = useState<"upi" | "card" | "cash">("cash");
+  const [onlinePaymentAvailable, setOnlinePaymentAvailable] = useState(true);
   const [furthestStep, setFurthestStep] = useState(1);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPaymentsConfig()
+      .then((cfg) => {
+        if (!active) return;
+        const available = Boolean(cfg?.configured ?? cfg?.enabled);
+        setOnlinePaymentAvailable(available);
+        if (!available) setPaymentMethod("cash");
+      })
+      .catch(() => {
+        // leave online choice optimistic on transient network lag
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [confirmedBooking, setConfirmedBooking] = useState<BookingItem | null>(null);
@@ -791,9 +815,32 @@ export function CustomerBookingWizard({
       }
 
       let completedBooking = created;
+      let onlineVerifyingPending = false;
       if (paymentMethod !== "cash") {
         createdOnlineBookingId = created._id;
-        completedBooking = await payBookingWithRazorpay(created);
+        const order = await createBookingOnlinePayment(created._id, {
+          purpose: "prepaid",
+          method: paymentMethod === "card" ? "online_other" : "online_upi",
+        });
+        const outcome = await openRazorpayCheckoutSheet({
+          keyId: order.keyId,
+          orderId: order.orderId,
+          amountPaise: order.amountPaise,
+          description: `${activeService.name} booking`,
+          prefill: {
+            name: fullName.trim(),
+            email: user?.email || "",
+            contact: formattedPhone,
+          },
+        });
+        if ("cancelled" in outcome) {
+          throw new Error(outcome.reason || "Online checkout was cancelled.");
+        }
+        const verified = await verifyLedgerPayment(order.payment.id, outcome);
+        if (verified.booking) {
+          completedBooking = verified.booking;
+        }
+        onlineVerifyingPending = verified.state === "verifying" || verified.state === "on_hold";
       }
 
       try {
@@ -806,7 +853,9 @@ export function CustomerBookingWizard({
       onNotify?.(
         paymentMethod === "cash"
           ? "Booking confirmed. Pay cash on visit."
-          : "Payment verified and booking confirmed!"
+          : onlineVerifyingPending
+            ? "Booking confirmed — confirming online payment with Razorpay."
+            : "Payment verified and booking confirmed!"
       );
     } catch (err) {
       const msg =
@@ -1391,23 +1440,29 @@ export function CustomerBookingWizard({
                     <div className="cust-chip-row">
                       {(
                         [
-                          { mode: "cash", label: "Cash on Visit" },
-                          { mode: "upi", label: "UPI" },
+                          { mode: "cash", label: "Cash on Visit", disabled: false },
+                          { mode: "upi", label: "UPI / Online", disabled: !onlinePaymentAvailable },
                         ] as const
-                      ).map(({ mode, label }) => (
+                      ).map(({ mode, label, disabled }) => (
                         <button
                           type="button"
                           key={mode}
+                          disabled={disabled}
                           aria-pressed={paymentMethod === mode}
                           className={`cust-btn cust-pay-choice-btn ${
                             paymentMethod === mode ? "cust-btn-primary" : "cust-btn-secondary"
                           }`}
-                          onClick={() => setPaymentMethod(mode)}
+                          onClick={() => !disabled && setPaymentMethod(mode)}
                         >
                           <span>{label}</span>
                         </button>
                       ))}
                     </div>
+                    {!onlinePaymentAvailable && (
+                      <small className="cust-helper-copy">
+                        Online payment is currently unavailable. Cash on visit is active.
+                      </small>
+                    )}
                   </div>
 
                   {paymentMethod === "cash" && (

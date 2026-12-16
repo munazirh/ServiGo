@@ -94,3 +94,70 @@ export async function payBookingWithRazorpay(
     checkout.open();
   });
 }
+
+export async function openRazorpayCheckoutSheet(input: {
+  keyId: string;
+  orderId: string;
+  amountPaise: number;
+  description: string;
+  prefill?: { name?: string; email?: string; contact?: string };
+}): Promise<
+  | {
+      razorpay_order_id: string;
+      razorpay_payment_id: string;
+      razorpay_signature: string;
+    }
+  | { cancelled: true; reason: string }
+> {
+  await loadRazorpayCheckout();
+  if (!window.Razorpay) {
+    throw new Error("Razorpay checkout script could not start. Please retry.");
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const checkout = new window.Razorpay!({
+      key: input.keyId,
+      amount: input.amountPaise,
+      currency: "INR",
+      name: "ServiGo",
+      description: input.description,
+      order_id: input.orderId,
+      prefill: {
+        name: input.prefill?.name || "",
+        email: input.prefill?.email || "",
+        contact: input.prefill?.contact || "",
+      },
+      theme: { color: "#0a6c5b" },
+      handler: (response: {
+        razorpay_order_id?: string;
+        razorpay_payment_id: string;
+        razorpay_signature: string;
+      }) => {
+        if (settled) return;
+        settled = true;
+        resolve({
+          razorpay_order_id: response.razorpay_order_id || input.orderId,
+          razorpay_payment_id: response.razorpay_payment_id,
+          razorpay_signature: response.razorpay_signature,
+        });
+      },
+      modal: {
+        ondismiss: () => {
+          if (settled) return;
+          settled = true;
+          resolve({ cancelled: true, reason: "Checkout dismissed before completion." });
+        },
+      },
+    });
+    checkout.on?.("payment.failed", (evt: { error?: { description?: string } }) => {
+      if (settled) return;
+      settled = true;
+      resolve({
+        cancelled: true,
+        reason: evt?.error?.description || "Payment was declined at Razorpay.",
+      });
+    });
+    checkout.open();
+  });
+}

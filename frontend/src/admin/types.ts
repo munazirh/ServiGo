@@ -1,6 +1,7 @@
 export type AdminRoute =
   | "dashboard"
   | "bookings"
+  | "payments"
   | "phone-booking"
   | "services"
   | "products"

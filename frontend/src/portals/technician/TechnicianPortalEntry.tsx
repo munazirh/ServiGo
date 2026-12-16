@@ -1,11 +1,12 @@
 import "../../styles/technician.css";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { BUSINESS_CONFIG } from "../../config/business";
 import { COPY } from "../../copy";
 import { Icon } from "../../components/Icons";
 import { GearLoader } from "../../components/loading";
 import { ConfirmDialog, EmptyState } from "../../components/ui";
 import {
+  fetchTechnicianCashSummary,
   markNotificationRead,
   updateTechnicianAvailability,
   updateTechnicianBookingAction,
@@ -13,8 +14,10 @@ import {
 } from "../../shared/services/api";
 import { PortalErrorBoundary } from "../../shared/components/PortalErrorBoundary";
 import { useHashRoute } from "../../shared/hooks/useHashRoute";
+import { TechnicianJobPaymentsPanel } from "./TechnicianJobPaymentsPanel";
 import type {
   BookingItem,
+  BookingPaymentSummary,
   NotificationItem,
   SessionState,
   TechnicianDashboardData,
@@ -157,6 +160,28 @@ export default function TechnicianPortalEntry({
     techData?.profile?.availability || {}
   );
   const [savingPrefs, setSavingPrefs] = useState(false);
+  const [summaryByBookingId, setSummaryByBookingId] = useState<Record<string, BookingPaymentSummary>>({});
+  const [cashSummary, setCashSummary] = useState<Awaited<ReturnType<typeof fetchTechnicianCashSummary>> | null>(null);
+
+  const loadCashSummary = useCallback(async () => {
+    try {
+      const res = await fetchTechnicianCashSummary();
+      setCashSummary(res);
+    } catch {
+      // ignore if offline
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCashSummary();
+    const onSync = () => void loadCashSummary();
+    window.addEventListener("servigo:payment-sync", onSync);
+    return () => window.removeEventListener("servigo:payment-sync", onSync);
+  }, [loadCashSummary]);
+
+  const handleSummaryUpdate = useCallback((bookingId: string, summary: BookingPaymentSummary) => {
+    setSummaryByBookingId((prev) => ({ ...prev, [bookingId]: summary }));
+  }, []);
 
   useEffect(() => {
     setSkillsText((techData?.profile?.skills || []).join(", "));
@@ -191,8 +216,11 @@ export default function TechnicianPortalEntry({
     action: "accept" | "reject" | "complete",
     options?: { cashCollected?: boolean; declineReason?: string }
   ) => {
+    const ledgerSummary = summaryByBookingId[job._id];
+    const hasLedger = ledgerSummary ? !ledgerSummary.isLegacy : Boolean(job.charges && job.charges.length > 0);
     if (
       action === "complete" &&
+      !hasLedger &&
       options?.cashCollected === undefined &&
       job.paymentMethod === "cash" &&
       job.paymentStatus !== "paid"
@@ -355,17 +383,44 @@ export default function TechnicianPortalEntry({
           </button>
         </div>
 
+        {accepted && (
+          <TechnicianJobPaymentsPanel
+            job={job}
+            onNotify={onNotify}
+            onRefreshJobs={onRefresh}
+            onSummaryChange={handleSummaryUpdate}
+          />
+        )}
+
         <div className="tech-primary-row">
           {accepted ? (
-            <button
-              type="button"
-              className="tech-btn-primary is-complete"
-              disabled={busy}
-              onClick={() => void runJobAction(job, "complete")}
-            >
-              <Icon name="check" size={18} />
-              <span>{busy ? "Completing..." : "Complete job"}</span>
-            </button>
+            (() => {
+              const sm = summaryByBookingId[job._id];
+              const isLedger = sm ? !sm.isLegacy : Boolean(job.charges && job.charges.length > 0);
+              const dueBlocked = isLedger && sm?.requirePaidBeforeComplete && (sm?.totals?.duePaise ?? 1) > 0;
+              const finalBlocked = isLedger && sm?.requirePaidBeforeComplete && !sm?.finalAmountConfirmedAt;
+              const completeDisabled = busy || dueBlocked || finalBlocked;
+              return (
+                <div className="tech-complete-wrap">
+                  <button
+                    type="button"
+                    className="tech-btn-primary is-complete"
+                    disabled={completeDisabled}
+                    onClick={() => void runJobAction(job, "complete")}
+                  >
+                    <Icon name="check" size={18} />
+                    <span>{busy ? "Completing..." : "Complete job"}</span>
+                  </button>
+                  {(dueBlocked || finalBlocked) && (
+                    <small className="tech-complete-hint">
+                      {dueBlocked
+                        ? `Collect & verify ₹${((sm?.totals?.duePaise || 0) / 100).toLocaleString("en-IN")} due first`
+                        : "Confirm final amount above before completing"}
+                    </small>
+                  )}
+                </div>
+              );
+            })()
           ) : (
             <button
               type="button"
@@ -706,6 +761,48 @@ export default function TechnicianPortalEntry({
                   {completedJobs.length === 1 ? "visit" : "visits"}
                 </p>
               </section>
+
+              {cashSummary && (
+                <section className="tech-panel tech-cash-ledger-card" aria-label="Cash in hand and settlements">
+                  <div className="tech-section-head">
+                    <h2>Cash in hand &amp; settlements</h2>
+                    <strong className="tnum">
+                      ₹{(cashSummary.cashInHandPaise / 100).toLocaleString("en-IN")}
+                    </strong>
+                  </div>
+                  <div className="tech-metrics-row">
+                    <div className="tech-metric-card">
+                      <span>Collected cash</span>
+                      <b className="tnum">
+                        ₹{(cashSummary.collectedPaise / 100).toLocaleString("en-IN")}
+                      </b>
+                    </div>
+                    <div className="tech-metric-card">
+                      <span>Settled</span>
+                      <b className="tnum">
+                        ₹{(cashSummary.settledPaise / 100).toLocaleString("en-IN")}
+                      </b>
+                    </div>
+                  </div>
+                  {cashSummary.settlements.length > 0 && (
+                    <div className="tech-tx-list">
+                      {cashSummary.settlements.slice(0, 5).map((s) => (
+                        <div key={s.id} className="tech-tx-row">
+                          <div>
+                            <b>Settlement recorded ({s.recordedByName})</b>
+                            <small className="tnum">
+                              {formatDisplayDate(s.date.slice(0, 10))} &middot; {s.note}
+                            </small>
+                          </div>
+                          <span className="tech-tx-amt tnum">
+                            - ₹{(s.amountPaise / 100).toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
 
               {recentCompleted.length > 0 && (
                 <section className="tech-chart-box" aria-label="Recent job earnings bars">

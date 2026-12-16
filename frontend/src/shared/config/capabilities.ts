@@ -16,6 +16,9 @@ export interface StaffCapabilities {
   canViewTickets: boolean;
   canViewReports: boolean;
   canGlobalSearchCatalog: boolean;
+  canViewPayments: boolean;
+  canManagePayments: boolean;
+  canSettleCash: boolean;
 }
 
 export function getStaffCapabilities(role: Role | RawRole | string | undefined): StaffCapabilities {
@@ -37,5 +40,8 @@ export function getStaffCapabilities(role: Role | RawRole | string | undefined):
     canViewTickets: isStaff,
     canViewReports: isAdmin,
     canGlobalSearchCatalog: isAdmin,
+    canViewPayments: isStaff,
+    canManagePayments: isAdmin,
+    canSettleCash: isAdmin,
   };
 }

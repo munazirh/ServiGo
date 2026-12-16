@@ -4942,3 +4942,215 @@
   border-color: var(--status-success-bd, #bfe3d2);
   color: var(--brand-dark);
 }
+
+
+/* ==================== ADMIN PAYMENTS LEDGER, CHARGES & SETTLEMENTS ==================== */
+.adm-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.adm-tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.adm-tab-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.adm-tab-btn.is-active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #ffffff;
+}
+
+.adm-filter-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  align-items: center;
+}
+
+.adm-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.adm-kpi-mini {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 4px;
+}
+
+.adm-kpi-mini span {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.adm-kpi-mini strong {
+  font-size: 20px;
+  color: var(--ink);
+}
+
+.adm-panel {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.adm-panel h3,
+.adm-panel h4,
+.adm-panel h5 {
+  margin: 0;
+  color: var(--ink);
+}
+
+.adm-row-clickable {
+  cursor: pointer;
+}
+
+.adm-row-clickable:hover {
+  background: var(--canvas);
+}
+
+.adm-cell-stack {
+  display: grid;
+  gap: 2px;
+}
+
+.adm-muted-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.adm-drawer-section {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.adm-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.adm-detail-row h4 {
+  margin: 0;
+}
+
+.adm-ledger-box {
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 6px;
+}
+
+.adm-charge-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.adm-charge-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--line);
+  font-size: 13px;
+}
+
+.adm-charge-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.adm-charge-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-btn-icon {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.adm-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.adm-field {
+  display: grid;
+  gap: 6px;
+}
+
+.adm-field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.adm-input {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 14px;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.adm-timeline {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.adm-timeline p {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
