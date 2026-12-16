@@ -46,6 +46,40 @@ function loadRazorpayCheckout(): Promise<void> {
   });
 }
 
+/**
+ * Razorpay's hosted checkout is normally viewport-sized on mobile. If an
+ * embedded webview reports a narrow checkout iframe, expand only that hosted
+ * iframe to the visual viewport so the payment options remain usable.
+ */
+function fitRazorpayFrameToMobileViewport() {
+  if (window.innerWidth >= 768) return;
+
+  const applyViewportWidth = () => {
+    const frame = document.querySelector<HTMLIFrameElement>(
+      "iframe.razorpay-checkout-frame"
+    );
+    if (!frame) return false;
+
+    const viewportWidth = Math.round(window.visualViewport?.width || window.innerWidth);
+    if (frame.getBoundingClientRect().width < viewportWidth * 0.7) {
+      frame.style.width = `${viewportWidth}px`;
+      frame.style.maxWidth = `${viewportWidth}px`;
+      frame.style.left = "0";
+      frame.style.right = "0";
+      frame.style.marginInline = "auto";
+      frame.style.boxSizing = "border-box";
+    }
+    return true;
+  };
+
+  if (applyViewportWidth()) return;
+  const observer = new MutationObserver(() => {
+    if (applyViewportWidth()) observer.disconnect();
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  window.setTimeout(() => observer.disconnect(), 5000);
+}
+
 export async function payBookingWithRazorpay(
   booking: BookingItem,
   onOrderPrepared?: (orderId: string) => void
@@ -92,6 +126,7 @@ export async function payBookingWithRazorpay(
       fail(new Error(response.error?.description || "Payment failed. Your booking is saved as awaiting payment; please retry."));
     });
     checkout.open();
+    fitRazorpayFrameToMobileViewport();
   });
 }
 
@@ -159,5 +194,6 @@ export async function openRazorpayCheckoutSheet(input: {
       });
     });
     checkout.open();
+    fitRazorpayFrameToMobileViewport();
   });
 }
