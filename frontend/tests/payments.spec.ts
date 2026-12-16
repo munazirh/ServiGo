@@ -465,10 +465,14 @@ test.describe("Payments + Variable Pricing UI & A11y Flows", () => {
 
     await assertZeroOverflow(page, 360, 740);
     await page.goto("/#/technician/today", { waitUntil: "networkidle" });
-    await expect(page.getByText(/BILLING LEDGER/i)).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText(/Billing & payment/i)).toBeVisible({ timeout: 8000 });
     await expect(page.getByRole("button", { name: /Complete job/i })).toBeDisabled();
     await expect(page.getByText(/Collect & verify ₹1,000 due first/i)).toBeVisible();
     await assertZeroOverflow(page, 360, 740);
+    await page.screenshot({
+      path: "C:/Users/ashut/.gemini/antigravity/brain/bd4e42b3-f50c-47f0-b6cd-349e849f72f3/scratch/verify_tech_billing_360.png",
+      fullPage: true,
+    });
     await assertCleanAxe(page);
   });
 
@@ -549,10 +553,93 @@ test.describe("Payments + Variable Pricing UI & A11y Flows", () => {
     await page.goto("/#/admin/payments", { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { name: "Payments & Ledger" })).toBeVisible({ timeout: 8000 });
     await expect(page.getByText("AC Full Servicing")).toBeVisible();
+    await page.screenshot({
+      path: "C:/Users/ashut/.gemini/antigravity/brain/bd4e42b3-f50c-47f0-b6cd-349e849f72f3/scratch/verify_admin_payments_1440.png",
+    });
     await page.getByRole("tab", { name: /Technician cash & settlements/i }).click();
     await expect(page.getByText(/Total cash with technicians/i)).toBeVisible();
     await assertZeroOverflow(page, 768, 1024);
     await assertZeroOverflow(page, 1440, 900);
+    await assertCleanAxe(page);
+  });
+
+  test("Admin Booking Drawer displays unified compact Billing & payments card with real buttons", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "guest", "Uses isolated mocked APIs under guest project");
+    await installMockSession(page, ADMIN_USER);
+
+    const sampleBooking = {
+      _id: "bk_drawer_1",
+      serviceName: "AC Installation",
+      category: "ac",
+      location: "Godda Sector 1",
+      date: "2027-06-25",
+      time: "16:00",
+      price: 1599,
+      paymentMethod: "upi",
+      paymentStatus: "paid",
+      paymentVerifiedAt: new Date().toISOString(),
+      paymentState: "paid",
+      status: "pending",
+      user: { _id: "u1", name: "SAK", phone: "+911234567894", email: "sak@servigo.me" },
+    };
+
+    await page.route("**/api/**", async (route) => {
+      const url = route.request().url();
+      if (url.includes("/api/customer/me")) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ user: ADMIN_USER }) });
+      }
+      if (url.includes("/api/admin/bookings/bk_drawer_1")) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ booking: sampleBooking, audits: [] }) });
+      }
+      if (url.includes("/api/bookings/bk_drawer_1/payment-summary")) {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            bookingId: "bk_drawer_1",
+            status: "pending",
+            paymentMethod: "upi",
+            paymentStatus: "paid",
+            paymentState: "paid",
+            dueVersion: 2,
+            isLegacy: false,
+            finalAmountConfirmedAt: null,
+            onlineAvailable: true,
+            qrEnabled: false,
+            cashCodeEnabled: true,
+            requirePaidBeforeComplete: true,
+            charges: [
+              { chargeId: "c1", type: "base_service", name: "AC Installation", amountPaise: 109900, status: "applied" },
+              { chargeId: "c2", type: "part", name: "Copper piping 1.5m", amountPaise: 50000, reason: "Extra length needed", status: "applied" },
+            ],
+            totals: { basePaise: 109900, extrasPaise: 50000, discountsPaise: 0, payablePaise: 159900, paidPaise: 159900, pendingPaise: 0, duePaise: 0, overpaidPaise: 0, refundedPaise: 0 },
+            payments: [
+              { id: "p1", _id: "p1", booking: "bk_drawer_1", customer: "u1", purpose: "manual", method: "manual", amountPaise: 159900, currency: "INR", status: "succeeded", needsReview: false, dueVersion: 2, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+            ],
+            nextAction: "confirm_final_amount",
+          }),
+        });
+      }
+      if (url.includes("/api/admin/bookings")) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([sampleBooking]) });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+
+    await page.setViewportSize({ width: 430, height: 900 });
+    await page.goto("/#/admin/bookings?id=bk_drawer_1", { waitUntil: "networkidle" });
+    const billingHeading = page.getByRole("heading", { name: "Billing & payments" });
+    await expect(billingHeading).toBeVisible({ timeout: 8000 });
+    await billingHeading.scrollIntoViewIfNeeded();
+    const addChargeBtn = page.getByRole("button", { name: "+ Add charge" });
+    await expect(addChargeBtn).toBeVisible();
+    const box = await addChargeBtn.boundingBox();
+    expect(box?.height || 0).toBeGreaterThanOrEqual(40);
+    await page.screenshot({
+      path: "C:/Users/ashut/.gemini/antigravity/brain/bd4e42b3-f50c-47f0-b6cd-349e849f72f3/scratch/verify_admin_drawer_430.png",
+    });
     await assertCleanAxe(page);
   });
 });

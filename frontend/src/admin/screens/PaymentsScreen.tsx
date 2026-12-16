@@ -18,12 +18,44 @@ function inrFromPaise(paise: number) {
   return paise < 0 ? `-₹${formatted}` : `₹${formatted}`;
 }
 
-function statusPillTone(status: string) {
-  if (status === "succeeded") return "tone-completed";
-  if (status === "on_hold" || status === "refund_pending" || status === "verifying") return "tone-pending";
-  if (status === "failed" || status === "cancelled" || status === "superseded") return "tone-cancelled";
-  if (status === "refunded" || status === "partially_refunded") return "tone-assigned";
-  return "tone-pending";
+function humanMethod(method: string) {
+  switch (method) {
+    case "online_upi":
+      return "UPI / Online";
+    case "online_other":
+      return "Card / Net";
+    case "cash":
+      return "Cash";
+    case "manual":
+      return "Manual verified";
+    default:
+      return method;
+  }
+}
+
+function statusPillMeta(status: string): { label: string; cls: string } {
+  switch (status) {
+    case "succeeded":
+      return { label: "Succeeded", cls: "st-completed" };
+    case "verifying":
+      return { label: "Verifying", cls: "st-pending" };
+    case "pending":
+      return { label: "Pending", cls: "st-pending" };
+    case "on_hold":
+      return { label: "On hold", cls: "st-cancelled" };
+    case "refund_pending":
+      return { label: "Refund due", cls: "st-pending" };
+    case "refunded":
+    case "partially_refunded":
+      return { label: "Refunded", cls: "st-assigned" };
+    case "failed":
+      return { label: "Failed", cls: "st-cancelled" };
+    case "cancelled":
+    case "superseded":
+      return { label: "Closed", cls: "st-cancelled" };
+    default:
+      return { label: status, cls: "st-pending" };
+  }
 }
 
 interface PaymentsScreenProps {
@@ -68,7 +100,6 @@ export function PaymentsScreen({
   const [selectedPayment, setSelectedPayment] = useState<PaymentLedgerItem | null>(null);
   const [busyAction, setBusyAction] = useState(false);
 
-  // Refund & override confirm modals
   const [refundOpen, setRefundOpen] = useState(false);
   const [refundInr, setRefundInr] = useState("");
   const [refundReason, setRefundReason] = useState("");
@@ -78,7 +109,6 @@ export function PaymentsScreen({
   } | null>(null);
   const [overrideReasonDraft, setOverrideReasonDraft] = useState("");
 
-  // Technician cash settlement drawer
   const [settleTech, setSettleTech] = useState<CashLedgerTechnician | null>(null);
   const [settleInr, setSettleInr] = useState("");
   const [settleNote, setSettleNote] = useState("");
@@ -230,15 +260,15 @@ export function PaymentsScreen({
   };
 
   return (
-    <div className="adm-screen">
+    <div className="adm-stack">
       <AdminPageHeader
         title="Payments & Ledger"
-        description="Inspect online Razorpay orders, reconciliation holds, refunds, and technician cash-in-hand settlements."
+        description="Track Razorpay orders, reconciliation holds, refunds, and technician cash-in-hand settlements."
         actions={
           capabilities.canManagePayments ? (
             <button
               type="button"
-              className="adm-btn adm-btn-secondary"
+              className="adm-secondary-btn"
               onClick={() =>
                 void adminApi
                   .downloadExportCsv(
@@ -256,12 +286,12 @@ export function PaymentsScreen({
         }
       />
 
-      <div className="adm-tab-bar" role="tablist" aria-label="Payments workspace views">
+      <div className="adm-view-tabs" role="tablist" aria-label="Payments workspace views">
         <button
           type="button"
           role="tab"
           aria-selected={subTab === "ledger"}
-          className={`adm-tab-btn ${subTab === "ledger" ? "is-active" : ""}`}
+          className={subTab === "ledger" ? "is-active" : ""}
           onClick={() => setSubTab("ledger")}
         >
           Payments ledger ({total})
@@ -270,19 +300,16 @@ export function PaymentsScreen({
           type="button"
           role="tab"
           aria-selected={subTab === "reconciliation"}
-          className={`adm-tab-btn ${subTab === "reconciliation" ? "is-active" : ""}`}
+          className={subTab === "reconciliation" ? "is-active" : ""}
           onClick={() => setSubTab("reconciliation")}
         >
-          Needs review &amp; webhooks
-          {reconData && reconData.flagged.length > 0 && (
-            <span className="adm-nav-badge">{reconData.flagged.length}</span>
-          )}
+          Needs review ({reconData?.flagged.length ?? 0})
         </button>
         <button
           type="button"
           role="tab"
           aria-selected={subTab === "cash"}
-          className={`adm-tab-btn ${subTab === "cash" ? "is-active" : ""}`}
+          className={subTab === "cash" ? "is-active" : ""}
           onClick={() => setSubTab("cash")}
         >
           Technician cash &amp; settlements
@@ -291,58 +318,66 @@ export function PaymentsScreen({
 
       {subTab === "ledger" && (
         <>
-          <div className="adm-filter-bar">
-            <SearchField
-              value={search}
-              onChange={(val) => {
-                setSearch(val);
-                setPage(1);
-              }}
-              placeholder="Search order ID, payment ID, or note..."
-            />
-            <SelectInput
-              aria-label="Filter payment status"
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="all">All statuses</option>
-              <option value="succeeded">Succeeded</option>
-              <option value="verifying">Verifying</option>
-              <option value="pending">Pending</option>
-              <option value="on_hold">On hold</option>
-              <option value="refund_pending">Refund pending</option>
-              <option value="refunded">Refunded</option>
-              <option value="failed">Failed</option>
-            </SelectInput>
-            <SelectInput
-              aria-label="Filter payment method"
-              value={methodFilter}
-              onChange={(e) => {
-                setMethodFilter(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="all">All methods</option>
-              <option value="online_upi">Online / UPI</option>
-              <option value="online_other">Online Card/Net</option>
-              <option value="cash">Cash</option>
-              <option value="manual">Manual verified</option>
-            </SelectInput>
-            <SelectInput
-              aria-label="Filter review queue"
-              value={needsReviewFilter}
-              onChange={(e) => {
-                setNeedsReviewFilter(e.target.value as "all" | "true" | "false");
-                setPage(1);
-              }}
-            >
-              <option value="all">Review: All</option>
-              <option value="true">Needs review only</option>
-              <option value="false">Clear only</option>
-            </SelectInput>
+          <div className="adm-filter-card">
+            <div className="adm-payments-filters">
+              <SearchField
+                value={search}
+                onChange={(val) => {
+                  setSearch(val);
+                  setPage(1);
+                }}
+                placeholder="Search order ID, payment ID, or note..."
+              />
+              <SelectInput
+                aria-label="Filter payment method"
+                value={methodFilter}
+                onChange={(e) => {
+                  setMethodFilter(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="all">All methods</option>
+                <option value="online_upi">UPI / Online</option>
+                <option value="online_other">Card / Net</option>
+                <option value="cash">Cash</option>
+                <option value="manual">Manual verified</option>
+              </SelectInput>
+              <SelectInput
+                aria-label="Filter review queue"
+                value={needsReviewFilter}
+                onChange={(e) => {
+                  setNeedsReviewFilter(e.target.value as "all" | "true" | "false");
+                  setPage(1);
+                }}
+              >
+                <option value="all">Review: All</option>
+                <option value="true">Needs review only</option>
+                <option value="false">Clear only</option>
+              </SelectInput>
+            </div>
+            <div className="adm-status-chips">
+              {[
+                ["all", "All"],
+                ["succeeded", "Succeeded"],
+                ["verifying", "Verifying"],
+                ["on_hold", "On hold"],
+                ["refund_pending", "Refund due"],
+                ["refunded", "Refunded"],
+                ["failed", "Failed"],
+              ].map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`adm-filter-chip ${statusFilter === key ? "is-active" : ""}`}
+                  onClick={() => {
+                    setStatusFilter(key);
+                    setPage(1);
+                  }}
+                >
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
           </div>
 
           {loading ? (
@@ -353,73 +388,75 @@ export function PaymentsScreen({
               description="Try clearing your search or status filter."
             />
           ) : (
-            <div className="adm-table-wrap">
-              <table className="adm-table">
-                <thead>
-                  <tr>
-                    <th>Booking &amp; Customer</th>
-                    <th>Method / Purpose</th>
-                    <th>Amount</th>
-                    <th>Status</th>
-                    <th>Gateway Ref</th>
-                    <th>Created</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((p) => (
-                    <tr
-                      key={p.id}
-                      className="adm-row-clickable"
-                      onClick={() => {
-                        setSelectedPayment(p);
-                        setRefundInr(String(Number((p.amountPaise / 100).toFixed(2))));
-                      }}
-                    >
-                      <td>
-                        <div className="adm-cell-stack">
-                          <strong>{p.bookingInfo?.serviceName || "Service"}</strong>
-                          <span className="adm-muted-sub">
-                            {p.customerInfo?.name || "Customer"} · #{String(p.booking).slice(-6).toUpperCase()}
-                          </span>
-                        </div>
-                      </td>
-                      <td>
-                        <div className="adm-cell-stack">
-                          <span>{p.method}</span>
-                          <span className="adm-muted-sub">{p.purpose}</span>
-                        </div>
-                      </td>
-                      <td className="num">{inrFromPaise(p.amountPaise)}</td>
-                      <td>
-                        <span className={`adm-status-pill ${statusPillTone(p.status)}`}>
-                          {p.status}
-                          {p.needsReview ? " · REVIEW" : ""}
-                        </span>
-                      </td>
-                      <td className="num">
-                        {p.razorpay?.paymentId || p.razorpay?.orderId || "—"}
-                      </td>
-                      <td className="num">{formatAbsoluteTime(p.createdAt)}</td>
+            <section className="adm-table-card has-mobile-cards">
+              <div className="adm-table-scroll">
+                <table className="adm-data-table tnum">
+                  <thead>
+                    <tr>
+                      <th>Booking &amp; Customer</th>
+                      <th>Method</th>
+                      <th>Amount</th>
+                      <th>Status</th>
+                      <th>Gateway Ref</th>
+                      <th>Date</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {items.map((p) => {
+                      const sMeta = statusPillMeta(p.status);
+                      return (
+                        <tr
+                          key={p.id}
+                          className="adm-row-clickable"
+                          onClick={() => {
+                            setSelectedPayment(p);
+                            setRefundInr(String(Number((p.amountPaise / 100).toFixed(2))));
+                          }}
+                        >
+                          <td data-label="Booking">
+                            <div className="adm-cell-stack">
+                              <strong>{p.bookingInfo?.serviceName || "Service"}</strong>
+                              <span className="adm-muted-sub">
+                                {p.customerInfo?.name || "Customer"} · #{String(p.booking).slice(-6).toUpperCase()}
+                              </span>
+                            </div>
+                          </td>
+                          <td data-label="Method">{humanMethod(p.method)}</td>
+                          <td data-label="Amount">
+                            <strong>{inrFromPaise(p.amountPaise)}</strong>
+                          </td>
+                          <td data-label="Status">
+                            <span className={`adm-status-pill ${sMeta.cls}`}>
+                              {sMeta.label}
+                              {p.needsReview ? " · Review" : ""}
+                            </span>
+                          </td>
+                          <td data-label="Ref">
+                            {p.razorpay?.paymentId || p.razorpay?.orderId || "—"}
+                          </td>
+                          <td data-label="Date">{formatAbsoluteTime(p.createdAt)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
               {totalPages > 1 && (
                 <div className="adm-pagination">
                   <button
                     type="button"
-                    className="adm-btn adm-btn-secondary"
+                    className="adm-secondary-btn"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                   >
                     Previous
                   </button>
-                  <span className="num">
+                  <span className="tnum">
                     Page {page} of {totalPages}
                   </span>
                   <button
                     type="button"
-                    className="adm-btn adm-btn-secondary"
+                    className="adm-secondary-btn"
                     disabled={page >= totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   >
@@ -427,7 +464,7 @@ export function PaymentsScreen({
                   </button>
                 </div>
               )}
-            </div>
+            </section>
           )}
         </>
       )}
@@ -441,64 +478,66 @@ export function PaymentsScreen({
               <div className="adm-kpi-strip">
                 <div className="adm-kpi-mini">
                   <span>Razorpay gateway</span>
-                  <strong>{reconData.gateway.configured ? "Active" : "Disabled (No keys)"}</strong>
+                  <strong>{reconData.gateway.configured ? "Active" : "Disabled (Cash only)"}</strong>
                 </div>
                 <div className="adm-kpi-mini">
                   <span>Signed webhook</span>
-                  <strong>{reconData.gateway.webhookConfigured ? "Configured" : "Not set"}</strong>
+                  <strong>{reconData.gateway.webhookConfigured ? "Active" : "Not configured"}</strong>
                 </div>
                 <div className="adm-kpi-mini">
-                  <span>UPI Merchant QR</span>
-                  <strong>{reconData.gateway.qrEnabled ? "Enabled" : "Pay-link QR fallback"}</strong>
+                  <span>QR mode</span>
+                  <strong>{reconData.gateway.qrEnabled ? "UPI Merchant QR" : "Pay-link QR"}</strong>
                 </div>
                 <div className="adm-kpi-mini">
-                  <span>Needs review / hold</span>
-                  <strong className="num">{reconData.flagged.length}</strong>
+                  <span>Flagged / On hold</span>
+                  <strong className="tnum">{reconData.flagged.length}</strong>
                 </div>
               </div>
 
               <div className="adm-panel">
-                <h3>Flagged / On-hold queue ({reconData.flagged.length})</h3>
+                <h3>Flagged &amp; disputed queue ({reconData.flagged.length})</h3>
                 {reconData.flagged.length === 0 ? (
                   <p className="adm-muted-sub">All clear — no mismatched or disputed payments right now.</p>
                 ) : (
-                  <div className="adm-table-wrap">
-                    <table className="adm-table">
-                      <thead>
-                        <tr>
-                          <th>Booking</th>
-                          <th>Customer</th>
-                          <th>Method &amp; Amount</th>
-                          <th>Reason / Flag</th>
-                          <th>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {reconData.flagged.map((p) => (
-                          <tr key={p.id}>
-                            <td>
-                              {p.bookingInfo?.serviceName || "Booking"} (#
-                              {String(p.booking).slice(-6).toUpperCase()})
-                            </td>
-                            <td>{p.customerInfo?.name || "Customer"}</td>
-                            <td className="num">
-                              {p.method} · {inrFromPaise(p.amountPaise)}
-                            </td>
-                            <td>{p.failureReason || p.note || "Requires staff review"}</td>
-                            <td>
-                              <button
-                                type="button"
-                                className="adm-btn adm-btn-secondary"
-                                onClick={() => setSelectedPayment(p)}
-                              >
-                                Inspect
-                              </button>
-                            </td>
+                  <section className="adm-table-card has-mobile-cards">
+                    <div className="adm-table-scroll">
+                      <table className="adm-data-table tnum">
+                        <thead>
+                          <tr>
+                            <th>Booking</th>
+                            <th>Customer</th>
+                            <th>Amount</th>
+                            <th>Reason</th>
+                            <th>Action</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody>
+                          {reconData.flagged.map((p) => (
+                            <tr key={p.id}>
+                              <td data-label="Booking">
+                                {p.bookingInfo?.serviceName || "Booking"} (#
+                                {String(p.booking).slice(-6).toUpperCase()})
+                              </td>
+                              <td data-label="Customer">{p.customerInfo?.name || "Customer"}</td>
+                              <td data-label="Amount">
+                                {humanMethod(p.method)} · {inrFromPaise(p.amountPaise)}
+                              </td>
+                              <td data-label="Reason">{p.failureReason || p.note || "Needs review"}</td>
+                              <td data-label="Action">
+                                <button
+                                  type="button"
+                                  className="adm-mini-btn"
+                                  onClick={() => setSelectedPayment(p)}
+                                >
+                                  Inspect
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
                 )}
               </div>
 
@@ -507,32 +546,36 @@ export function PaymentsScreen({
                 {reconData.recentWebhooks.length === 0 ? (
                   <p className="adm-muted-sub">No webhook events recorded yet.</p>
                 ) : (
-                  <div className="adm-table-wrap">
-                    <table className="adm-table">
-                      <thead>
-                        <tr>
-                          <th>Event ID</th>
-                          <th>Type</th>
-                          <th>Status</th>
-                          <th>Received</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {reconData.recentWebhooks.map((w) => (
-                          <tr key={w.id}>
-                            <td className="num">{w.eventId}</td>
-                            <td>{w.type}</td>
-                            <td>
-                              <span className={`adm-status-pill ${statusPillTone(w.status === "processed" ? "succeeded" : "on_hold")}`}>
-                                {w.status}
-                              </span>
-                            </td>
-                            <td className="num">{formatAbsoluteTime(w.receivedAt)}</td>
+                  <section className="adm-table-card has-mobile-cards">
+                    <div className="adm-table-scroll">
+                      <table className="adm-data-table tnum">
+                        <thead>
+                          <tr>
+                            <th>Event ID</th>
+                            <th>Type</th>
+                            <th>Status</th>
+                            <th>Received</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody>
+                          {reconData.recentWebhooks.map((w) => (
+                            <tr key={w.id}>
+                              <td data-label="Event ID">{w.eventId}</td>
+                              <td data-label="Type">{w.type}</td>
+                              <td data-label="Status">
+                                <span
+                                  className={`adm-status-pill ${w.status === "processed" ? "st-completed" : "st-pending"}`}
+                                >
+                                  {w.status}
+                                </span>
+                              </td>
+                              <td data-label="Received">{formatAbsoluteTime(w.receivedAt)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
                 )}
               </div>
             </>
@@ -549,89 +592,95 @@ export function PaymentsScreen({
               <div className="adm-kpi-strip">
                 <div className="adm-kpi-mini">
                   <span>Total cash with technicians</span>
-                  <strong className="num">{inrFromPaise(cashLedger.totalCashInHandPaise)}</strong>
+                  <strong className="tnum">{inrFromPaise(cashLedger.totalCashInHandPaise)}</strong>
                 </div>
                 <div className="adm-kpi-mini">
                   <span>Recorded settlements</span>
-                  <strong className="num">{cashLedger.settlements.length}</strong>
+                  <strong className="tnum">{cashLedger.settlements.length}</strong>
                 </div>
               </div>
 
-              <div className="adm-table-wrap">
-                <table className="adm-table">
-                  <thead>
-                    <tr>
-                      <th>Technician</th>
-                      <th>Collected Cash</th>
-                      <th>Settled</th>
-                      <th>Cash in Hand</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {cashLedger.items.map((row) => (
-                      <tr key={row.technicianId}>
-                        <td>
-                          <div className="adm-cell-stack">
-                            <strong>{row.name}</strong>
-                            <span className="adm-muted-sub">
-                              {row.city || "Local"} · {row.phone}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="num">{inrFromPaise(row.collectedPaise)}</td>
-                        <td className="num">{inrFromPaise(row.settledPaise)}</td>
-                        <td className="num">
-                          <strong>{inrFromPaise(row.cashInHandPaise)}</strong>
-                        </td>
-                        <td>
-                          {capabilities.canSettleCash && row.cashInHandPaise > 0 && (
-                            <button
-                              type="button"
-                              className="adm-btn adm-btn-secondary"
-                              onClick={() => {
-                                setSettleTech(row);
-                                setSettleInr(String(Number((row.cashInHandPaise / 100).toFixed(2))));
-                                setSettleNote("");
-                              }}
-                            >
-                              Record settlement
-                            </button>
-                          )}
-                        </td>
+              <section className="adm-table-card has-mobile-cards">
+                <div className="adm-table-scroll">
+                  <table className="adm-data-table tnum">
+                    <thead>
+                      <tr>
+                        <th>Technician</th>
+                        <th>Collected</th>
+                        <th>Settled</th>
+                        <th>Cash in hand</th>
+                        <th>Action</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {cashLedger.items.map((row) => (
+                        <tr key={row.technicianId}>
+                          <td data-label="Technician">
+                            <div className="adm-cell-stack">
+                              <strong>{row.name}</strong>
+                              <span className="adm-muted-sub">
+                                {row.city || "Local"} · {row.phone}
+                              </span>
+                            </div>
+                          </td>
+                          <td data-label="Collected">{inrFromPaise(row.collectedPaise)}</td>
+                          <td data-label="Settled">{inrFromPaise(row.settledPaise)}</td>
+                          <td data-label="Cash in hand">
+                            <strong>{inrFromPaise(row.cashInHandPaise)}</strong>
+                          </td>
+                          <td data-label="Action">
+                            {capabilities.canSettleCash && row.cashInHandPaise > 0 ? (
+                              <button
+                                type="button"
+                                className="adm-mini-btn adm-mini-btn-accent"
+                                onClick={() => {
+                                  setSettleTech(row);
+                                  setSettleInr(String(Number((row.cashInHandPaise / 100).toFixed(2))));
+                                  setSettleNote("");
+                                }}
+                              >
+                                Record settlement
+                              </button>
+                            ) : (
+                              <span className="adm-muted-sub">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
 
               {cashLedger.settlements.length > 0 && (
                 <div className="adm-panel">
-                  <h3>Recent cash settlements</h3>
-                  <div className="adm-table-wrap">
-                    <table className="adm-table">
-                      <thead>
-                        <tr>
-                          <th>Technician</th>
-                          <th>Amount</th>
-                          <th>Recorded by</th>
-                          <th>Note</th>
-                          <th>Date</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {cashLedger.settlements.map((s) => (
-                          <tr key={s.id}>
-                            <td>{s.technicianName || "Technician"}</td>
-                            <td className="num">{inrFromPaise(s.amountPaise)}</td>
-                            <td>{s.recordedByName}</td>
-                            <td>{s.note}</td>
-                            <td className="num">{formatDisplayDate(s.date.slice(0, 10))}</td>
+                  <h3>Recent settlements</h3>
+                  <section className="adm-table-card has-mobile-cards">
+                    <div className="adm-table-scroll">
+                      <table className="adm-data-table tnum">
+                        <thead>
+                          <tr>
+                            <th>Technician</th>
+                            <th>Amount</th>
+                            <th>Recorded by</th>
+                            <th>Note</th>
+                            <th>Date</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody>
+                          {cashLedger.settlements.map((s) => (
+                            <tr key={s.id}>
+                              <td data-label="Technician">{s.technicianName || "Technician"}</td>
+                              <td data-label="Amount">{inrFromPaise(s.amountPaise)}</td>
+                              <td data-label="Recorded by">{s.recordedByName}</td>
+                              <td data-label="Note">{s.note}</td>
+                              <td data-label="Date">{formatDisplayDate(s.date.slice(0, 10))}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
                 </div>
               )}
             </>
@@ -649,55 +698,57 @@ export function PaymentsScreen({
         title={selectedPayment ? `Payment · ${inrFromPaise(selectedPayment.amountPaise)}` : "Payment"}
         subtitle={
           selectedPayment
-            ? `${selectedPayment.method} · Booking #${String(selectedPayment.booking).slice(-6).toUpperCase()}`
+            ? `${humanMethod(selectedPayment.method)} · Booking #${String(selectedPayment.booking).slice(-6).toUpperCase()}`
             : undefined
         }
       >
         {selectedPayment && (
           <div className="adm-stack">
-            <div className="adm-drawer-section">
-              <div className="adm-detail-row">
-                <span>Status</span>
-                <span className={`adm-status-pill ${statusPillTone(selectedPayment.status)}`}>
-                  {selectedPayment.status}
-                  {selectedPayment.needsReview ? " · NEEDS REVIEW" : ""}
-                </span>
+            <div className="adm-detail-block">
+              <div className="adm-kv-list">
+                <div className="adm-kv-row">
+                  <span>Status</span>
+                  <span className={`adm-status-pill ${statusPillMeta(selectedPayment.status).cls}`}>
+                    {statusPillMeta(selectedPayment.status).label}
+                    {selectedPayment.needsReview ? " · Needs review" : ""}
+                  </span>
+                </div>
+                <div className="adm-kv-row">
+                  <span>Customer</span>
+                  <strong>{selectedPayment.customerInfo?.name || selectedPayment.customer}</strong>
+                </div>
+                {selectedPayment.razorpay?.orderId && (
+                  <div className="adm-kv-row">
+                    <span>Razorpay Order</span>
+                    <strong className="tnum">{selectedPayment.razorpay.orderId}</strong>
+                  </div>
+                )}
+                {selectedPayment.razorpay?.paymentId && (
+                  <div className="adm-kv-row">
+                    <span>Razorpay Payment</span>
+                    <strong className="tnum">{selectedPayment.razorpay.paymentId}</strong>
+                  </div>
+                )}
+                {selectedPayment.razorpay?.vpaMasked && (
+                  <div className="adm-kv-row">
+                    <span>Payer VPA</span>
+                    <strong className="tnum">{selectedPayment.razorpay.vpaMasked}</strong>
+                  </div>
+                )}
+                {selectedPayment.failureReason && (
+                  <div className="adm-kv-row">
+                    <span>Notes</span>
+                    <span>{selectedPayment.failureReason}</span>
+                  </div>
+                )}
               </div>
-              <div className="adm-detail-row">
-                <span>Customer</span>
-                <strong>{selectedPayment.customerInfo?.name || selectedPayment.customer}</strong>
-              </div>
-              {selectedPayment.razorpay?.orderId && (
-                <div className="adm-detail-row">
-                  <span>Razorpay Order</span>
-                  <strong className="num">{selectedPayment.razorpay.orderId}</strong>
-                </div>
-              )}
-              {selectedPayment.razorpay?.paymentId && (
-                <div className="adm-detail-row">
-                  <span>Razorpay Payment</span>
-                  <strong className="num">{selectedPayment.razorpay.paymentId}</strong>
-                </div>
-              )}
-              {selectedPayment.razorpay?.vpaMasked && (
-                <div className="adm-detail-row">
-                  <span>Payer VPA</span>
-                  <strong className="num">{selectedPayment.razorpay.vpaMasked}</strong>
-                </div>
-              )}
-              {selectedPayment.failureReason && (
-                <div className="adm-detail-row">
-                  <span>Reason / Notes</span>
-                  <span>{selectedPayment.failureReason}</span>
-                </div>
-              )}
             </div>
 
             <div className="adm-action-row">
               {selectedPayment.method !== "cash" && selectedPayment.method !== "manual" && (
                 <button
                   type="button"
-                  className="adm-btn adm-btn-secondary"
+                  className="adm-secondary-btn"
                   disabled={busyAction}
                   onClick={() => void handleRecheck(selectedPayment.id)}
                 >
@@ -707,21 +758,21 @@ export function PaymentsScreen({
               {onNavigate && (
                 <button
                   type="button"
-                  className="adm-btn adm-btn-ghost"
+                  className="adm-secondary-btn"
                   onClick={() => {
                     const bId = String(selectedPayment.booking);
                     setSelectedPayment(null);
                     onNavigate("bookings", { id: bId });
                   }}
                 >
-                  Open booking drawer
+                  Open booking
                 </button>
               )}
               {capabilities.canManagePayments &&
                 ["succeeded", "partially_refunded", "refund_pending"].includes(selectedPayment.status) && (
                   <button
                     type="button"
-                    className="adm-btn adm-btn-danger"
+                    className="adm-danger-btn"
                     onClick={() => setRefundOpen((v) => !v)}
                   >
                     Issue refund
@@ -730,8 +781,8 @@ export function PaymentsScreen({
             </div>
 
             {refundOpen && capabilities.canManagePayments && (
-              <div className="adm-panel">
-                <h4>Refund payment</h4>
+              <div className="adm-inline-card">
+                <h4>Issue refund</h4>
                 <div className="adm-field">
                   <label htmlFor="ref-inr">Refund amount (₹)</label>
                   <input
@@ -739,7 +790,7 @@ export function PaymentsScreen({
                     type="number"
                     min="1"
                     step="0.01"
-                    className="adm-input num"
+                    className="adm-input tnum"
                     value={refundInr}
                     onChange={(e) => setRefundInr(e.target.value)}
                   />
@@ -755,7 +806,7 @@ export function PaymentsScreen({
                 </div>
                 <button
                   type="button"
-                  className="adm-btn adm-btn-danger"
+                  className="adm-danger-btn"
                   disabled={busyAction}
                   onClick={() => void handleConfirmRefund()}
                 >
@@ -765,8 +816,8 @@ export function PaymentsScreen({
             )}
 
             {capabilities.canManagePayments && selectedPayment.status !== "refunded" && (
-              <div className="adm-panel">
-                <h4>Admin manual status override</h4>
+              <div className="adm-inline-card">
+                <h4>Manual status override</h4>
                 <div className="adm-field">
                   <label htmlFor="ov-reason">Audit reason (min 5 chars)</label>
                   <input
@@ -774,13 +825,13 @@ export function PaymentsScreen({
                     className="adm-input"
                     value={overrideReasonDraft}
                     onChange={(e) => setOverrideReasonDraft(e.target.value)}
-                    placeholder="e.g. Verified bank statement credit / settled cash"
+                    placeholder="e.g. Verified bank statement credit"
                   />
                 </div>
                 <div className="adm-action-row">
                   <button
                     type="button"
-                    className="adm-btn adm-btn-primary"
+                    className="adm-primary-btn"
                     disabled={overrideReasonDraft.trim().length < 5}
                     onClick={() =>
                       setOverrideConfirm({
@@ -789,11 +840,11 @@ export function PaymentsScreen({
                       })
                     }
                   >
-                    Override → Succeeded
+                    Mark succeeded
                   </button>
                   <button
                     type="button"
-                    className="adm-btn adm-btn-danger"
+                    className="adm-danger-btn"
                     disabled={overrideReasonDraft.trim().length < 5}
                     onClick={() =>
                       setOverrideConfirm({
@@ -802,14 +853,14 @@ export function PaymentsScreen({
                       })
                     }
                   >
-                    Override → Failed
+                    Mark failed
                   </button>
                 </div>
               </div>
             )}
 
             {selectedPayment.history && selectedPayment.history.length > 0 && (
-              <div className="adm-panel">
+              <div className="adm-detail-block">
                 <h4>Status history</h4>
                 <ul className="adm-timeline">
                   {selectedPayment.history.map((h, i) => (
@@ -817,7 +868,7 @@ export function PaymentsScreen({
                       <strong>
                         {h.from || "init"} &rarr; {h.to}
                       </strong>
-                      <small className="num">
+                      <small className="tnum">
                         {" "}
                         · {h.actorRole} · {formatAbsoluteTime(h.at)}
                       </small>
@@ -831,7 +882,6 @@ export function PaymentsScreen({
         )}
       </Drawer>
 
-      {/* Technician Cash Settlement Drawer */}
       <Drawer
         open={Boolean(settleTech)}
         onClose={() => setSettleTech(null)}
@@ -841,28 +891,28 @@ export function PaymentsScreen({
         {settleTech && (
           <form className="adm-stack" onSubmit={handleRecordSettlement}>
             <div className="adm-field">
-              <label htmlFor="settle-amt">Amount received from technician (₹)</label>
+              <label htmlFor="settle-amt">Amount handed over (₹)</label>
               <input
                 id="settle-amt"
                 type="number"
                 min="1"
                 step="0.01"
-                className="adm-input num"
+                className="adm-input tnum"
                 value={settleInr}
                 onChange={(e) => setSettleInr(e.target.value)}
               />
             </div>
             <div className="adm-field">
-              <label htmlFor="settle-note">Settlement reference / note</label>
+              <label htmlFor="settle-note">Reference / note</label>
               <TextareaInput
                 id="settle-note"
                 value={settleNote}
                 onChange={(e) => setSettleNote(e.target.value)}
-                placeholder="e.g. Cash handed over at office desk / bank deposit UTR"
+                placeholder="e.g. Office desk settlement or bank transfer UTR"
               />
             </div>
-            <button type="submit" className="adm-btn adm-btn-primary" disabled={busyAction}>
-              {busyAction ? "Saving settlement..." : "Confirm cash settlement"}
+            <button type="submit" className="adm-primary-btn" disabled={busyAction}>
+              {busyAction ? "Saving..." : "Confirm settlement"}
             </button>
           </form>
         )}

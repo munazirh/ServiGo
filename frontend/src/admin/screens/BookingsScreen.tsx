@@ -1294,131 +1294,29 @@ export function BookingsScreen({
               );
             })()}
 
-            {/* Payment & Gateway */}
-            <div className="adm-detail-block">
-              <h4>Payment &amp; verification</h4>
-              <div className="adm-kv-list">
-                <div className="adm-kv-row">
-                  <span>Amount &amp; mode</span>
-                  <span className="tnum">
-                    {formatINRFull(drawerBooking.price)} ·{" "}
-                    {drawerBooking.paymentMethod.toUpperCase()} (
-                    {drawerBooking.paymentStatus === "paid"
-                      ? drawerBooking.paymentVerifiedAt
-                        ? "verified"
-                        : "marked paid - unverified"
-                      : drawerBooking.paymentStatus}
-                    )
-                  </span>
-                </div>
-                {drawerBooking.paymentReference && (
-                  <div className="adm-kv-row">
-                    <span>
-                      {drawerBooking.paymentVerificationMethod === "razorpay"
-                        ? "Razorpay payment ID"
-                        : "UPI Ref / UTR"}
-                    </span>
-                    <div className="adm-copy-row">
-                      <span className="tnum">{drawerBooking.paymentReference}</span>
-                      <button
-                        type="button"
-                        className="adm-mini-btn"
-                        onClick={async () => {
-                          await copyTextToClipboard(drawerBooking.paymentReference || "");
-                          onNotify("Payment reference copied.");
-                        }}
-                      >
-                        Copy
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {drawerBooking.razorpayOrderId && (
-                  <div className="adm-kv-row">
-                    <span>Gateway</span>
-                    <span>
-                      Razorpay{" "}
-                      {drawerBooking.razorpayMethod
-                        ? `· ${drawerBooking.razorpayMethod.toUpperCase()}`
-                        : "· awaiting capture"}
-                    </span>
-                  </div>
-                )}
-                {drawerBooking.declineReason && (
-                  <div className="adm-kv-row">
-                    <span>Last decline reason</span>
-                    <span>{drawerBooking.declineReason}</span>
-                  </div>
-                )}
-                <div className="adm-kv-row">
-                  <span>Verification</span>
-                  <div className="adm-copy-row">
-                    <button
-                      type="button"
-                      className="adm-mini-btn"
-                      disabled={
-                        busyAction ||
-                        (drawerBooking.paymentStatus === "paid" &&
-                          Boolean(drawerBooking.paymentVerifiedAt))
-                      }
-                      onClick={async () => {
-                        setBusyAction(true);
-                        try {
-                          await verifyAdminBookingPayment(drawerBooking._id, {
-                            paymentStatus: "paid",
-                          });
-                          onNotify("Payment verified.");
-                          await onRefresh();
-                        } catch (err) {
-                          onNotify(
-                            err instanceof Error ? err.message : "Failed to verify payment",
-                            true
-                          );
-                        } finally {
-                          setBusyAction(false);
-                        }
-                      }}
-                    >
-                      {drawerBooking.paymentStatus === "paid" &&
-                      drawerBooking.paymentVerifiedAt
-                        ? "Verified ✓"
-                        : "Verify paid"}
-                    </button>
-                    {drawerBooking.paymentStatus === "paid" && (
-                      <button
-                        type="button"
-                        className="adm-mini-btn"
-                        disabled={busyAction}
-                        onClick={async () => {
-                          setBusyAction(true);
-                          try {
-                            await verifyAdminBookingPayment(drawerBooking._id, {
-                              paymentStatus: "pending",
-                            });
-                            onNotify("Payment marked pending.");
-                            await onRefresh();
-                          } catch (err) {
-                            onNotify(
-                              err instanceof Error ? err.message : "Failed to update payment",
-                              true
-                            );
-                          } finally {
-                            setBusyAction(false);
-                          }
-                        }}
-                      >
-                        Reset pending
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
             <BookingDrawerPaymentsPanel
               booking={drawerBooking}
               services={services}
               products={products}
+              busyExternal={busyAction}
+              onVerifyLegacyPayment={async (nextStatus) => {
+                setBusyAction(true);
+                try {
+                  await verifyAdminBookingPayment(drawerBooking._id, {
+                    paymentStatus: nextStatus,
+                  });
+                  onNotify(nextStatus === "paid" ? "Payment verified." : "Payment marked pending.");
+                  await onRefresh();
+                } catch (err) {
+                  onNotify(err instanceof Error ? err.message : "Failed to update payment", true);
+                } finally {
+                  setBusyAction(false);
+                }
+              }}
+              onCopyReference={async (val) => {
+                await copyTextToClipboard(val);
+                onNotify("Payment reference copied.");
+              }}
               onRefresh={onRefresh}
               onNotify={onNotify}
             />
