@@ -54,6 +54,15 @@ async function sendEmail({ to, subject, html, text }) {
   }
 }
 
+function getEmailBrandHeaderHtml() {
+  const raw = String(process.env.FRONTEND_URL || "https://servigo.me").trim();
+  const baseUrl = (raw.split(",")[0] || "https://servigo.me").trim().replace(/\/+$/, "");
+  const safeLogoUrl = `${baseUrl.replace(/"/g, "&quot;")}/android-chrome-192x192.png?v=2`;
+  return `<div style="margin:0 auto 10px;text-align:center;">
+    <img src="${safeLogoUrl}" alt="ServiGo" width="40" height="40" style="display:inline-block;vertical-align:middle;border:0;border-radius:10px;outline:none;text-decoration:none;" />
+  </div>`;
+}
+
 // Email templates
 function getBookingConfirmationEmail({ customerName, serviceName, date, time, location, price, bookingId }) {
   return {
@@ -78,6 +87,7 @@ function getBookingConfirmationEmail({ customerName, serviceName, date, time, lo
       <body>
         <div class="container">
           <div class="header">
+            ${getEmailBrandHeaderHtml()}
             <h1>✅ Booking Confirmed!</h1>
             <p>ServiGo - Appliance Repair Services</p>
           </div>
@@ -152,6 +162,7 @@ function getTechnicianAssignedEmail({ customerName, serviceName, technicianName,
       <body>
         <div class="container">
           <div class="header">
+            ${getEmailBrandHeaderHtml()}
             <h1>🔧 Technician Assigned!</h1>
             <p>ServiGo - Appliance Repair Services</p>
           </div>
@@ -227,6 +238,7 @@ function getBookingCompletedEmail({ customerName, serviceName, price, bookingId,
       <body>
         <div class="container">
           <div class="header">
+            ${getEmailBrandHeaderHtml()}
             <h1>✅ Service Completed!</h1>
             <p>ServiGo - Appliance Repair Services</p>
           </div>
@@ -291,6 +303,7 @@ function getBookingCancelledEmail({ customerName, serviceName, date, time, booki
       <body>
         <div class="container">
           <div class="header">
+            ${getEmailBrandHeaderHtml()}
             <h1>❌ Booking Cancelled</h1>
             <p>ServiGo - Appliance Repair Services</p>
           </div>

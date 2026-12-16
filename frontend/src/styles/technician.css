@@ -53,6 +53,17 @@
   flex-shrink: 0;
 }
 
+.tech-brand-mark.is-brand-logo {
+  background: transparent;
+  border-radius: 0;
+}
+
+.tech-brand-mark.is-brand-logo svg {
+  width: 36px;
+  height: 36px;
+  display: block;
+}
+
 .tech-brand-copy {
   display: flex;
   flex-direction: column;

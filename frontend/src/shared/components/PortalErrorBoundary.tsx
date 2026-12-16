@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { BrandLogo } from "../../components/BrandLogo";
 import { captureFrontendException } from "../../utils/sentry";
 
 interface Props {
@@ -44,6 +45,7 @@ export class PortalErrorBoundary extends Component<Props, State> {
 
     return (
       <section className="portal-error-card" role="alert">
+        <BrandLogo variant="horizontal" tone="dark" size="sm" className="portal-error-brand" />
         <div className="portal-error-icon" aria-hidden="true">!</div>
         <h2>Unable to load {this.props.portalName}</h2>
         <p>{this.state.message}</p>

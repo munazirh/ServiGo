@@ -176,7 +176,9 @@
 .login-screen { min-height: 100vh; display: grid; background: #f7faf8; }
 .login-brand-panel { display: none; }
 .login-form-panel { min-height: 100vh; padding: 22px 18px 38px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; background: radial-gradient(circle at 100% 0, rgba(217,241,77,.11), transparent 34%), #f7faf8; }
-.mobile-login-logo { display: flex; align-items: center; justify-content: center; gap: 9px; margin-bottom: 24px; font: 800 18px "Bricolage Grotesque"; }.mobile-login-logo span, .login-logo > span { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 11px; color: var(--lime); background: var(--brand-dark); }
+.mobile-login-logo { display: flex; align-items: center; justify-content: center; gap: 9px; margin-bottom: 24px; font: 800 18px "Bricolage Grotesque"; }
+.mobile-login-logo-mark, .login-logo-mark { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.mobile-login-logo-mark svg, .login-logo-mark svg { width: 36px; height: 36px; display: block; }
 .auth-card-premium { width: 100%; max-width: 430px; margin: 0 auto; padding: 24px 20px 18px; box-sizing: border-box; border: 1px solid #e0e8e4; border-radius: 24px; background: rgba(255,255,255,.96); box-shadow: 0 24px 70px rgba(22,61,50,.1); }
 .auth-secure { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 99px; color: var(--brand); background: var(--soft-green); font: 500 8px "Manrope"; letter-spacing: .6px; }.auth-secure svg { width: 13px; }
 .auth-card-premium > h2, .auth-modal-heading { margin: 16px 0 5px; font: 750 28px/1.05 "Bricolage Grotesque"; letter-spacing: -.8px; }.auth-card-premium > p { margin: 0 0 20px; color: var(--muted); font-size: 11px; line-height: 1.55; }
@@ -3450,9 +3452,82 @@ dialog.native-sheet-dialog textarea::placeholder {
 
 .sg-paylink-brand {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.sg-paylink-logo-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sg-brand-logo {
+  display: block;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.sg-brand-logo.is-symbol.sz-sm {
+  width: 28px;
+  height: 28px;
+}
+
+.sg-brand-logo.is-symbol.sz-md {
+  width: 36px;
+  height: 36px;
+}
+
+.sg-brand-logo.is-symbol.sz-lg {
+  width: 48px;
+  height: 48px;
+}
+
+.sg-brand-logo.is-horizontal.sz-sm {
+  height: 28px;
+  width: auto;
+}
+
+.sg-brand-logo.is-horizontal.sz-md {
+  height: 36px;
+  width: auto;
+}
+
+.sg-brand-logo.is-horizontal.sz-lg {
+  height: 46px;
+  width: auto;
+}
+
+.sg-brand-logo.is-stacked.sz-sm {
+  height: 64px;
+  width: auto;
+}
+
+.sg-brand-logo.is-stacked.sz-md {
+  height: 88px;
+  width: auto;
+}
+
+.sg-brand-logo.is-stacked.sz-lg {
+  height: 112px;
+  width: auto;
+}
+
+.sg-brand-logo.is-wordmark.sz-sm {
+  height: 22px;
+  width: auto;
+}
+
+.sg-brand-logo.is-wordmark.sz-md {
+  height: 28px;
+  width: auto;
+}
+
+.portal-error-brand {
+  margin-bottom: 4px;
 }
 
 .sg-paylink-badge {

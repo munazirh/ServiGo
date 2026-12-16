@@ -1,4 +1,5 @@
 import React from "react";
+import { BrandLogo } from "../../components/BrandLogo";
 import { Icon } from "../../components/Icons";
 import { AdminApiError } from "../services/adminApiClient";
 import { copyTextToClipboard } from "../utils/format";
@@ -43,6 +44,7 @@ export class SectionErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <section className="adm-state-box is-error" role="alert">
+          <BrandLogo variant="horizontal" tone="dark" size="sm" className="portal-error-brand" />
           <div className="adm-state-icon">
             <Icon name="shield" size={22} />
           </div>
@@ -89,6 +91,7 @@ export function AdminErrorCard({
 
   return (
     <section className="adm-state-box is-error" role="alert">
+      <BrandLogo variant="horizontal" tone="dark" size="sm" className="portal-error-brand" />
       <div className="adm-state-icon">
         <Icon name="shield" size={22} />
       </div>

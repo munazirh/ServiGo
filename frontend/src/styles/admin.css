@@ -141,15 +141,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: var(--brand-dark);
-  color: var(--lime);
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: var(--fs-16);
+  width: 36px;
+  height: 36px;
+  background: transparent;
   flex-shrink: 0;
+}
+
+.adm-brand-mark svg {
+  width: 36px;
+  height: 36px;
+  display: block;
 }
 
 .adm-brand-text {

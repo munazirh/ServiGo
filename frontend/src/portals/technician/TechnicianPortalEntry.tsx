@@ -2,9 +2,11 @@ import "../../styles/technician.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BUSINESS_CONFIG } from "../../config/business";
 import { COPY } from "../../copy";
+import { BrandLogo } from "../../components/BrandLogo";
 import { Icon } from "../../components/Icons";
 import { GearLoader } from "../../components/loading";
 import { ConfirmDialog, EmptyState } from "../../components/ui";
+import { useDocumentTitle } from "../../shared/hooks/useDocumentTitle";
 import {
   fetchTechnicianCashSummary,
   markNotificationRead,
@@ -138,6 +140,7 @@ export default function TechnicianPortalEntry({
   onLogout,
   onNotify,
 }: TechnicianPortalEntryProps) {
+  useDocumentTitle("Technician · ServiGo", unreadNotifications);
   const { route, navigate } = useHashRoute("technician");
   const tab = useMemo(() => screenToTab(route.screen), [route.screen]);
 
@@ -462,7 +465,9 @@ export default function TechnicianPortalEntry({
         <header className="tech-topbar">
           <div className="tech-topbar-inner">
             <div className="tech-brand">
-              <span className="tech-brand-mark">S</span>
+              <span className="tech-brand-mark is-brand-logo">
+                <BrandLogo variant="symbol" tone="dark" size="md" decorative />
+              </span>
               <div className="tech-brand-copy">
                 <b>{session?.user?.name || "Technician"}</b>
                 <small>{techData?.profile?.city || BUSINESS_CONFIG.regionShort}</small>

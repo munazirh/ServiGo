@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { BrandLogo } from "../../components/BrandLogo";
 import { Icon, LazyImage } from "../../components/Icons";
 import { CardsSkeleton } from "../../components/loading";
 import { EmptyState } from "../../components/ui";
@@ -763,9 +764,12 @@ export function CustomerHome({
       </section>
 
       <footer className="cust-footer">
-        <span>
-          © {new Date().getFullYear()} {BUSINESS_CONFIG.brandName} Home Services · {BUSINESS_CONFIG.city}, {BUSINESS_CONFIG.state}
-        </span>
+        <div className="cust-footer-brand">
+          <BrandLogo variant="horizontal" tone="dark" size="sm" decorative />
+          <span>
+            © {new Date().getFullYear()} {BUSINESS_CONFIG.brandName} Home Services · {BUSINESS_CONFIG.city}, {BUSINESS_CONFIG.state}
+          </span>
+        </div>
         <span>Support: {BUSINESS_CONFIG.helplineDisplay}</span>
       </footer>
 

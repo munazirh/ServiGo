@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BrandLogo } from "../../components/BrandLogo";
 import { Icon, type IconName } from "../../components/Icons";
 import { TopProgressBar } from "../../components/loading";
 import type { AuthUser } from "../../types";
@@ -278,7 +279,9 @@ export function AdminShell({
             onClick={() => handleSelectNav(homeRoute)}
             aria-label={`ServiGo ${portalTitle}`}
           >
-            <span className="adm-brand-mark">S</span>
+            <span className="adm-brand-mark">
+              <BrandLogo variant="symbol" tone="dark" size="md" decorative />
+            </span>
             {!collapsed && (
               <span className="adm-brand-text">
                 <b>ServiGo</b>
@@ -747,7 +750,9 @@ export function AdminShell({
           >
             <div className="adm-drawer-head">
               <div className="adm-brand-row">
-                <span className="adm-brand-mark">S</span>
+                <span className="adm-brand-mark">
+              <BrandLogo variant="symbol" tone="dark" size="md" decorative />
+            </span>
                 <div>
                   <b>ServiGo</b>
                   <small>{portalTitle}</small>

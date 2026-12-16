@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { BrandLogo } from "../../components/BrandLogo";
 import { Icon } from "../../components/Icons";
 import { GearLoader } from "../../components/loading";
 import { PaymentHoldBanner } from "../../shared/components/PaymentStateCard";
+import { useDocumentTitle } from "../../shared/hooks/useDocumentTitle";
 import {
   failPublicPayLink,
   fetchPublicPayLink,
@@ -11,6 +13,7 @@ import { openRazorpayCheckoutSheet } from "../../shared/services/razorpayCheckou
 import type { BookingPaymentSummary, PaymentLedgerItem } from "../../types";
 
 export function PublicPayLinkView({ token }: { token: string }) {
+  useDocumentTitle("Pay · ServiGo");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [data, setData] = useState<{
@@ -86,7 +89,10 @@ export function PublicPayLinkView({ token }: { token: string }) {
     <main className="sg-paylink-shell">
       <section className="sg-paylink-card">
         <div className="sg-paylink-brand">
-          <span className="sg-paylink-badge">ServiGo Verified Checkout</span>
+          <div className="sg-paylink-logo-wrap">
+            <BrandLogo variant="horizontal" tone="dark" size="sm" />
+            <span className="sg-paylink-badge">Verified Checkout</span>
+          </div>
           <a href="#/home" className="ui-btn ui-btn-ghost ui-btn-sm">
             Back to ServiGo
           </a>
