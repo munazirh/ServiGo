@@ -99,6 +99,12 @@ export interface BookingItem {
   razorpayPaymentId?: string;
   razorpayMethod?: string;
   paymentNote?: string;
+  charges?: BookingChargeLine[];
+  totals?: BookingTotals;
+  paymentState?: PaymentState;
+  dueVersion?: number;
+  finalAmountConfirmedAt?: string | null;
+  cancelReason?: string;
   status: "pending" | "assigned" | "completed" | "cancelled";
   technicianAction?: "none" | "accepted" | "rejected";
   declineReason?: string;
@@ -202,4 +208,182 @@ export interface SavedAddress {
   state: string;
   pincode: string;
   isDefault?: boolean;
+}
+
+export type PaymentState =
+  | "unpaid"
+  | "partially_paid"
+  | "paid"
+  | "on_hold"
+  | "overpaid"
+  | "refund_pending"
+  | "refunded";
+
+export type LedgerPaymentStatus =
+  | "created"
+  | "pending"
+  | "verifying"
+  | "on_hold"
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+  | "superseded"
+  | "refund_pending"
+  | "refunded"
+  | "partially_refunded";
+
+export interface BookingChargeLine {
+  chargeId: string;
+  type: "base_service" | "extra_service" | "part" | "custom" | "discount" | "adjustment";
+  name: string;
+  serviceId?: string | null;
+  productId?: string | null;
+  snapshotPricePaise?: number;
+  amountPaise: number;
+  reason?: string;
+  photoUrl?: string;
+  addedBy?: { userId?: string | null; role?: string; name?: string };
+  status: "applied" | "pending_customer_approval" | "declined" | "removed";
+  customerResponse?: { at?: string | null; decision?: string; note?: string };
+  createdAt?: string;
+}
+
+export interface BookingTotals {
+  basePaise: number;
+  extrasPaise: number;
+  discountsPaise: number;
+  payablePaise: number;
+  paidPaise: number;
+  pendingPaise: number;
+  duePaise: number;
+  overpaidPaise: number;
+  refundedPaise: number;
+}
+
+export interface PaymentLedgerItem {
+  id: string;
+  _id: string;
+  booking: string;
+  customer: string;
+  collectedBy?: string | null;
+  collectedByRole?: string;
+  purpose: "prepaid" | "visit_due" | "extra_due" | "manual";
+  method: "online_upi" | "online_other" | "cash" | "manual";
+  amountPaise: number;
+  currency: "INR";
+  status: LedgerPaymentStatus;
+  needsReview: boolean;
+  dueVersion: number;
+  razorpay?: {
+    orderId?: string;
+    paymentId?: string;
+    qrId?: string;
+    qrImageUrl?: string;
+    signatureVerified?: boolean;
+    method?: string;
+    vpaMasked?: string;
+    amountReceivedPaise?: number;
+  };
+  cash?: {
+    confirmedByCustomer?: boolean;
+    confirmedAt?: string | null;
+    disputedAt?: string | null;
+    technicianNote?: string;
+    adminDecisionReason?: string;
+    confirmCode?: string;
+  };
+  failureReason?: string;
+  note?: string;
+  expiresAt?: string | null;
+  refunds?: Array<{
+    amountPaise: number;
+    razorpayRefundId?: string;
+    reason: string;
+    method: string;
+    status: string;
+    createdAt: string;
+  }>;
+  history?: Array<{
+    from?: string;
+    to: string;
+    at: string;
+    actorRole?: string;
+    note?: string;
+  }>;
+  bookingInfo?: {
+    id: string;
+    serviceName?: string;
+    status?: string;
+    date?: string;
+    time?: string;
+    paymentState?: PaymentState;
+    totals?: BookingTotals;
+  } | null;
+  customerInfo?: { id: string; name?: string; phone?: string } | null;
+  collectedByInfo?: { id: string; name?: string; role?: string } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BookingPaymentSummary {
+  bookingId: string;
+  status: BookingItem["status"];
+  paymentMethod: PaymentMethod;
+  paymentStatus: BookingItem["paymentStatus"];
+  paymentVerificationMethod?: string;
+  paymentReference?: string;
+  paymentVerifiedAt?: string | null;
+  paymentState: PaymentState;
+  dueVersion: number;
+  isLegacy: boolean;
+  finalAmountConfirmedAt?: string | null;
+  charges: BookingChargeLine[];
+  totals: BookingTotals;
+  payments: PaymentLedgerItem[];
+  nextAction: "approve_charge" | "confirm_cash" | "verifying_payment" | "pay_due" | "confirm_final_amount" | "refund_pending" | "none";
+  onlineAvailable: boolean;
+  qrEnabled: boolean;
+  cashCodeEnabled: boolean;
+  requirePaidBeforeComplete: boolean;
+}
+
+export interface PaymentConfigPayload {
+  enabled: boolean;
+  configured: boolean;
+  keyId: string;
+  webhookConfigured: boolean;
+  qrEnabled: boolean;
+  currency: "INR";
+  rules: {
+    customerApprovalThresholds: {
+      technicianAutoApproveUpToPaise: number;
+      technicianAutoApprovePct: number;
+    };
+    maxTechnicianDiscountPaise: number;
+    cashConfirmTimeoutMinutes: number;
+    requirePaidBeforeComplete: boolean;
+    cashCodeEnabled: boolean;
+  };
+}
+
+export interface CashLedgerTechnician {
+  technicianId: string;
+  name: string;
+  phone: string;
+  city: string;
+  collectedPaise: number;
+  settledPaise: number;
+  cashInHandPaise: number;
+  cashPaymentsCount: number;
+  lastSettledAt: string | null;
+}
+
+export interface CashSettlementItem {
+  id: string;
+  technicianId?: string;
+  technicianName?: string;
+  amountPaise: number;
+  note: string;
+  date: string;
+  recordedByName: string;
 }

@@ -12,6 +12,10 @@ const { isCloudinaryConfigured } = require("./services/cloudinaryService");
 const { isEmailProviderConfigured, getProviderName } = require("./services/mailer");
 const { createApp } = require("./app");
 const { initSocketServer, closeSocketServer } = require("./services/socketServer");
+const {
+  startReconciliationScheduler,
+  stopReconciliationScheduler,
+} = require("./services/paymentLifecycleService");
 
 let server = null;
 let isShuttingDown = false;
@@ -31,6 +35,7 @@ async function shutdown(reason, exitCode = 0) {
 
   try {
     server?.closeIdleConnections?.();
+    stopReconciliationScheduler();
     await closeSocketServer();
     if (server) {
       await new Promise((resolve) => server.close(resolve));
@@ -98,6 +103,7 @@ async function start() {
     logger.info({ port: cfg.PORT, env: cfg.NODE_ENV }, "ServiGo backend listening");
   });
   initSocketServer(server);
+  startReconciliationScheduler();
 
   server.keepAliveTimeout = 65000;
   server.headersTimeout = 66000;

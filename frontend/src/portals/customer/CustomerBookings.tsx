@@ -14,9 +14,14 @@ import type { BookingItem } from "../../types";
 import { formatBookingStatus, statusToTone } from "../../utils/catalog";
 import { formatDisplayDate } from "../../utils/date";
 import { UPI_REF_REGEX } from "../../utils/passwordPolicy";
+import { BookingPaymentLedgerCard } from "./BookingPaymentLedgerCard";
 
 function formatCustomerPaymentLabel(booking: BookingItem): string {
-  if (booking.paymentStatus === "paid") {
+  if (booking.paymentState === "refund_pending") return "Refund pending";
+  if (booking.paymentState === "refunded") return "Refunded";
+  if (booking.paymentState === "on_hold") return "Payment under review";
+  if (booking.paymentState === "partially_paid") return "Partially paid · balance due";
+  if (booking.paymentStatus === "paid" || booking.paymentState === "paid") {
     return COPY.customerPaymentStatus.paid;
   }
   if (booking.paymentStatus === "failed") return "Payment failed · retry available";
@@ -298,7 +303,14 @@ export function CustomerBookings({
             </strong>
           </div>
 
+          <BookingPaymentLedgerCard
+            booking={selectedBooking}
+            onNotify={onNotify}
+            onBookingChanged={onRefresh}
+          />
+
           {selectedBooking.paymentMethod === "upi" &&
+            !(selectedBooking.charges && selectedBooking.charges.length > 0) &&
             !selectedBooking.razorpayOrderId &&
             selectedBooking.paymentStatus !== "paid" &&
             selectedBooking.status !== "cancelled" && (

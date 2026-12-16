@@ -3,7 +3,10 @@ import type {
   AuthUser,
   BookingAddress,
   BookingItem,
+  BookingPaymentSummary,
   NotificationItem,
+  PaymentConfigPayload,
+  PaymentLedgerItem,
   PaymentMethod,
   ProductItem,
   ServiceItem,
@@ -1129,4 +1132,304 @@ export async function reverseGeocodeCoordinates(
   } catch {
     return null;
   }
+}
+
+// ==================== PAYMENT LEDGER, VARIABLE PRICING & CASH ====================
+
+function newIdempotencyKey() {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function fetchPaymentsConfig() {
+  return apiRequest<PaymentConfigPayload>("/payments/config", { auth: true });
+}
+
+export function fetchBookingPaymentSummary(bookingId: string) {
+  return apiRequest<BookingPaymentSummary>(`/bookings/${bookingId}/payment-summary`, {
+    auth: true,
+  });
+}
+
+export function createBookingOnlinePayment(
+  bookingId: string,
+  input: {
+    purpose?: "prepaid" | "visit_due" | "extra_due";
+    method?: "online_upi" | "online_other";
+    idempotencyKey?: string;
+  } = {}
+) {
+  const key = input.idempotencyKey || newIdempotencyKey();
+  return apiRequest<{
+    payment: PaymentLedgerItem;
+    orderId: string;
+    keyId: string;
+    amountPaise: number;
+    currency: "INR";
+    reused?: boolean;
+  }>(`/bookings/${bookingId}/payments/online`, {
+    method: "POST",
+    body: {
+      purpose: input.purpose || "visit_due",
+      method: input.method || "online_upi",
+      idempotencyKey: key,
+    },
+    headers: { "Idempotency-Key": key },
+    auth: true,
+  });
+}
+
+export function verifyLedgerPayment(
+  paymentId: string,
+  payload: {
+    razorpay_order_id?: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }
+) {
+  return apiRequest<{
+    message: string;
+    state: string;
+    payment: PaymentLedgerItem;
+    totals: BookingPaymentSummary["totals"];
+    booking: BookingItem;
+  }>(`/payments/${paymentId}/verify`, {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function cancelLedgerPayment(paymentId: string, reason = "Cancelled by customer") {
+  return apiRequest<{ message: string; payment: PaymentLedgerItem }>(
+    `/payments/${paymentId}/cancel`,
+    { method: "POST", body: { reason }, auth: true }
+  );
+}
+
+export function failLedgerPayment(paymentId: string, reason = "Payment failed") {
+  return apiRequest<{ message: string; payment: PaymentLedgerItem }>(
+    `/payments/${paymentId}/fail`,
+    { method: "POST", body: { reason }, auth: true }
+  );
+}
+
+export function recheckLedgerPayment(paymentId: string) {
+  return apiRequest<{
+    message: string;
+    state: string;
+    payment: PaymentLedgerItem;
+    totals: BookingPaymentSummary["totals"];
+  }>(`/payments/${paymentId}/recheck`, { method: "POST", auth: true });
+}
+
+export function confirmCashPayment(
+  bookingId: string,
+  paymentId: string,
+  payload: { decision: "confirm" | "dispute"; note?: string }
+) {
+  return apiRequest<{
+    message: string;
+    payment: PaymentLedgerItem;
+    totals: BookingPaymentSummary["totals"];
+    paymentState: string;
+  }>(`/bookings/${bookingId}/payments/${paymentId}/confirm-cash`, {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function respondBookingCharge(
+  bookingId: string,
+  chargeId: string,
+  payload: { decision: "approve" | "decline"; note?: string }
+) {
+  return apiRequest<{
+    message: string;
+    totals: BookingPaymentSummary["totals"];
+    paymentState: string;
+  }>(`/bookings/${bookingId}/charges/${encodeURIComponent(chargeId)}/respond`, {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function addBookingCharge(
+  bookingId: string,
+  payload: {
+    type: "extra_service" | "part" | "custom" | "discount" | "adjustment";
+    name: string;
+    serviceId?: string | null;
+    productId?: string | null;
+    amountPaise?: number;
+    amountInr?: number;
+    reason: string;
+  }
+) {
+  return apiRequest<{
+    message: string;
+    totals: BookingPaymentSummary["totals"];
+    paymentState: string;
+  }>(`/bookings/${bookingId}/charges`, {
+    method: "POST",
+    body: payload,
+    auth: true,
+  });
+}
+
+export function removeBookingCharge(bookingId: string, chargeId: string) {
+  return apiRequest<{
+    message: string;
+    totals: BookingPaymentSummary["totals"];
+    paymentState: string;
+  }>(`/bookings/${bookingId}/charges/${encodeURIComponent(chargeId)}`, {
+    method: "DELETE",
+    auth: true,
+  });
+}
+
+export function confirmBookingFinalAmount(bookingId: string) {
+  return apiRequest<{
+    message: string;
+    finalAmountConfirmedAt: string;
+    totals: BookingPaymentSummary["totals"];
+    paymentState: string;
+  }>(`/bookings/${bookingId}/final-amount/confirm`, {
+    method: "POST",
+    body: {},
+    auth: true,
+  });
+}
+
+export function createTechnicianPayLink(
+  bookingId: string,
+  input: { method?: "online_upi" | "online_other"; idempotencyKey?: string } = {}
+) {
+  const key = input.idempotencyKey || newIdempotencyKey();
+  return apiRequest<{
+    payment: PaymentLedgerItem;
+    orderId: string;
+    keyId: string;
+    amountPaise: number;
+    totals: BookingPaymentSummary["totals"];
+    payLink: { token: string; payUrl: string; qrDataUrl: string; expiresAt: string } | null;
+    qrFallbackUsed: boolean;
+  }>(`/technician/bookings/${bookingId}/payments/online/link`, {
+    method: "POST",
+    body: { method: input.method || "online_upi", idempotencyKey: key },
+    headers: { "Idempotency-Key": key },
+    auth: true,
+  });
+}
+
+export function recordTechnicianCash(
+  bookingId: string,
+  input: {
+    amountPaise?: number;
+    amountInr?: number;
+    note?: string;
+    confirmCode?: string;
+    idempotencyKey?: string;
+  } = {}
+) {
+  const key = input.idempotencyKey || newIdempotencyKey();
+  return apiRequest<{
+    message?: string;
+    payment: PaymentLedgerItem;
+    totals: BookingPaymentSummary["totals"];
+    paymentState: string;
+    awaitingCustomerConfirm?: boolean;
+  }>(`/technician/bookings/${bookingId}/payments/cash`, {
+    method: "POST",
+    body: {
+      ...(input.amountPaise !== undefined ? { amountPaise: input.amountPaise } : {}),
+      ...(input.amountInr !== undefined ? { amountInr: input.amountInr } : {}),
+      ...(input.note ? { note: input.note } : {}),
+      ...(input.confirmCode ? { confirmCode: input.confirmCode } : {}),
+      idempotencyKey: key,
+    },
+    headers: { "Idempotency-Key": key },
+    auth: true,
+  });
+}
+
+export function verifyTechnicianCashCode(
+  bookingId: string,
+  paymentId: string,
+  code: string
+) {
+  return apiRequest<{
+    message: string;
+    payment: PaymentLedgerItem;
+    totals: BookingPaymentSummary["totals"];
+    paymentState: string;
+  }>(`/technician/bookings/${bookingId}/payments/${paymentId}/verify-cash-code`, {
+    method: "POST",
+    body: { code },
+    auth: true,
+  });
+}
+
+export function fetchTechnicianCashSummary() {
+  return apiRequest<{
+    collectedPaise: number;
+    settledPaise: number;
+    cashInHandPaise: number;
+    collectedCount: number;
+    settlements: Array<{
+      id: string;
+      amountPaise: number;
+      note: string;
+      date: string;
+      recordedByName: string;
+    }>;
+    recentCash: Array<PaymentLedgerItem & { serviceName?: string; bookingDate?: string }>;
+  }>("/technician/cash-summary", { auth: true });
+}
+
+export function fetchPublicPayLink(token: string) {
+  return apiRequest<{
+    payment: PaymentLedgerItem;
+    booking: {
+      id: string;
+      serviceName: string;
+      date: string;
+      time?: string;
+      status: string;
+      paymentState: string;
+      totals?: BookingPaymentSummary["totals"];
+    };
+    orderId: string;
+    keyId: string;
+    onlineAvailable: boolean;
+  }>(`/pay-links/${encodeURIComponent(token)}`);
+}
+
+export function verifyPublicPayLink(
+  token: string,
+  payload: {
+    razorpay_order_id?: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }
+) {
+  return apiRequest<{
+    message: string;
+    state: string;
+    payment: PaymentLedgerItem;
+    totals: BookingPaymentSummary["totals"];
+  }>(`/pay-links/${encodeURIComponent(token)}/verify`, {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function failPublicPayLink(token: string, reason = "Pay link cancelled or failed") {
+  return apiRequest<{ ok: boolean; state: string }>(
+    `/pay-links/${encodeURIComponent(token)}/fail`,
+    { method: "POST", body: { reason } }
+  );
 }

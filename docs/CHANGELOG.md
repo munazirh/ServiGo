@@ -1,5 +1,20 @@
 # ServiGo Changelog
 
+## 2026-12-16 — Payments Ledger, Razorpay Webhooks, Variable Pricing & Cash Settlements
+
+- **Integer-Paise Ledger (`Payment`, `Booking.charges[]`, `Booking.totals`, `Booking.paymentState`)**:
+  - Added server-authoritative `recomputeBookingTotals` engine (`backend/services/bookingLedgerService.js`) preserving legacy bookings without mass migration.
+  - Added `WebhookEvent` (90-day TTL unique dedupe) and `CashSettlement` models + production-safe `create-indexes.js` registration.
+- **Razorpay Gateway, Signed Webhooks & Background Reconciliation**:
+  - Mounted `POST /api/webhooks/razorpay` with raw-body HMAC (`crypto.timingSafeEqual`) before JSON parsing; enforced forward-only `Payment` transitions, amount/currency mismatch holds (`on_hold`), late capture crediting, and lease-based stale reconciliation (`reconcileStalePayments`).
+  - Gracefully disables online checkout if Razorpay keys are absent while keeping Cash on Visit functional.
+- **Variable Pricing & Doorstep Cash Verification**:
+  - Added `POST/DELETE /api/bookings/:id/charges*`, customer approve/decline workflow (`POST /api/bookings/:id/charges/:chargeId/respond`), and `POST /api/bookings/:id/final-amount/confirm`.
+  - Enforced paid + confirmed-final-amount gate on completion (`409` on unpaid due; admin audited `overrideReason` support).
+  - Added technician QR/Pay-Link (`POST /api/technician/bookings/:id/payments/online/link`), public `#/pay/:token`, cash 4-digit customer confirmation + disputes, and technician Cash-in-Hand + Admin settlements.
+- **Frontend Portals & Real-Time Sync**:
+  - Updated Customer Booking Wizard & Detail Ledger (`BookingPaymentLedgerCard`), Public Pay-Link checkout (`PublicPayLinkView`), Technician billing panel & Earnings cash-in-hand (`TechnicianJobPaymentsPanel`), and Admin/Support `PaymentsScreen` + Booking Drawer ledger (`BookingDrawerPaymentsPanel`) + live `payment:updated` / `booking:charges-updated` Socket events.
+
 ## 2026-12-14 — Backend hardening and API changes
 
 

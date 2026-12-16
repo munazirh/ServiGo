@@ -1,4 +1,5 @@
 const { crypto, hashPassword, z, Customer, Booking, Service, AppError, asyncHandler, validate, objectIdSchema, indianPhoneSchema, notifyUser, notifyRoles, sendSms, normalizePhone, toLegacy10Digit, isValidIndianPhone, escapeRegex, recordAudit, clearDashboardCache, router, staffOnly } = require("./shared");
+const { ensureBookingBaseCharge, recomputeBookingTotals } = require("../../services/bookingLedgerService");
 
 // ------------------ Support Desk Customer Search & Caller Booking ------------------
 router.get(
@@ -166,6 +167,9 @@ router.post(
       paymentVerificationMethod: "none",
       status: "pending",
     });
+
+    await ensureBookingBaseCharge(booking);
+    await recomputeBookingTotals(booking._id);
 
     clearDashboardCache();
     await recordAudit({

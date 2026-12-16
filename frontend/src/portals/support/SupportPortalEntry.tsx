@@ -30,6 +30,8 @@ import type {
 
 const loadBookingsScreen = () =>
   import("../../admin/screens/BookingsScreen").then((m) => ({ default: m.BookingsScreen }));
+const loadPaymentsScreen = () =>
+  import("../../admin/screens/PaymentsScreen").then((m) => ({ default: m.PaymentsScreen }));
 const loadPhoneBookingScreen = () =>
   import("../../admin/screens/PhoneBookingScreen").then((m) => ({ default: m.PhoneBookingScreen }));
 const loadTechniciansScreen = () =>
@@ -44,6 +46,7 @@ const loadCommandPalette = () =>
   import("../../admin/components/CommandPalette").then((m) => ({ default: m.CommandPalette }));
 
 const BookingsScreen = lazy(loadBookingsScreen);
+const PaymentsScreen = lazy(loadPaymentsScreen);
 const PhoneBookingScreen = lazy(loadPhoneBookingScreen);
 const TechniciansScreen = lazy(loadTechniciansScreen);
 const CustomersScreen = lazy(loadCustomersScreen);
@@ -53,6 +56,7 @@ const CommandPalette = lazy(loadCommandPalette);
 
 const SUPPORT_ALLOWED_ROUTES = new Set<AdminRoute>([
   "bookings",
+  "payments",
   "phone-booking",
   "technicians",
   "customers",
@@ -268,6 +272,18 @@ export default function SupportPortalEntry({
           />
         );
         break;
+      case "payments":
+        element = (
+          <PaymentsScreen
+            dateRange={dateRange}
+            params={params}
+            capabilities={capabilities}
+            onNavigate={navigate}
+            onRefreshAll={onRefreshAll}
+            onNotify={onNotify}
+          />
+        );
+        break;
       case "technicians":
         element = (
           <TechniciansScreen
@@ -326,6 +342,8 @@ export default function SupportPortalEntry({
           <BookingsScreen
             bookings={bookings}
             providers={providers}
+            services={services}
+            products={products}
             dateRange={dateRange}
             params={params}
             onNavigate={navigate}

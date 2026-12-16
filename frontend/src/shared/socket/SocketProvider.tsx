@@ -22,6 +22,8 @@ export type RealtimeDomainEvent =
   | { type: "booking:updated"; payload: Record<string, unknown> }
   | { type: "booking:assigned"; payload: Record<string, unknown> }
   | { type: "booking:unassigned"; payload: Record<string, unknown> }
+  | { type: "payment:updated"; payload: Record<string, unknown> }
+  | { type: "booking:charges-updated"; payload: Record<string, unknown> }
   | { type: "ticket:updated"; payload: Record<string, unknown> }
   | { type: "provider:updated"; payload: Record<string, unknown> }
   | { type: "user:updated"; payload: Record<string, unknown> };
@@ -262,6 +264,14 @@ export function SocketProvider({
 
     socket.on("booking:unassigned", (payload: Record<string, unknown>) => {
       dispatchDomain({ type: "booking:unassigned", payload: payload || {} });
+    });
+
+    socket.on("payment:updated", (payload: Record<string, unknown>) => {
+      dispatchDomain({ type: "payment:updated", payload: payload || {} });
+    });
+
+    socket.on("booking:charges-updated", (payload: Record<string, unknown>) => {
+      dispatchDomain({ type: "booking:charges-updated", payload: payload || {} });
     });
 
     socket.on("ticket:updated", (payload: Record<string, unknown>) => {

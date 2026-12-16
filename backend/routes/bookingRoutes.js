@@ -170,6 +170,10 @@ router.post(
       status: "pending",
     });
 
+    const { ensureBookingBaseCharge, recomputeBookingTotals } = require("../services/bookingLedgerService");
+    await ensureBookingBaseCharge(booking);
+    await recomputeBookingTotals(booking._id);
+
     const populatedBooking = await Booking.findById(booking._id)
       .populate("service")
       .populate("user", "name email phone")
@@ -418,11 +422,27 @@ router.patch(
 
     const updated = await Booking.findOneAndUpdate(
       { _id: booking._id, status: booking.status },
-      { $set: { status } },
+      { $set: { status, ...(status === "cancelled" && req.body?.reason ? { cancelReason: req.body.reason } : {}) } },
       { returnDocument: "after" }
     );
     if (!updated) {
       throw new AppError(409, "CONCURRENT_MODIFICATION", "Booking status changed concurrently. Refresh and retry.");
+    }
+    if (status === "cancelled") {
+      const { recomputeBookingTotals } = require("../services/bookingLedgerService");
+      const { emitPaymentRealtime } = require("../services/paymentLifecycleService");
+      const summary = await recomputeBookingTotals(updated._id);
+      await emitPaymentRealtime({ bookingId: updated._id, summary });
+      if (summary?.paymentState === "refund_pending") {
+        await notifyRoles({
+          roles: ["admin"],
+          title: "Refund pending on cancelled booking",
+          message: `Paid booking #${String(updated._id).slice(-6).toUpperCase()} was cancelled by customer and requires refund review.`,
+          type: "payment_alert",
+          entity: { kind: "booking", id: String(updated._id) },
+          deepLink: `#/admin/payments?bookingId=${String(updated._id)}`,
+        });
+      }
     }
 
     if (isStaff) {
@@ -491,5 +511,7 @@ router.patch(
     res.json({ message: "Booking status updated.", booking: updated });
   })
 );
+
+router.use(require("./chargeRoutes"));
 
 module.exports = router;

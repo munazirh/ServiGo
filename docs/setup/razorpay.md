@@ -1,34 +1,67 @@
-# Razorpay Payments
+# Razorpay Payments & Billing Setup
 
-ServiGo uses Razorpay Standard Checkout for UPI, cards, netbanking, wallets, EMI, and Pay Later methods enabled on the Razorpay account. The backend creates an INR order from the saved booking price, verifies Checkout's HMAC signature, fetches the payment from Razorpay, and marks the booking paid only after the payment is captured and the amount, currency, and order all match.
+ServiGo implements an **integer-paise ledger** backed by Razorpay Standard Checkout, raw-body webhook verification, background stale-payment reconciliation, variable pricing charges, and a verified Cash + Cash Settlement flow.
 
-## Environment variables
-
-Add these to `backend/.env` for local development and to the backend service environment in Render. Keep the key secret on the backend; only the public key ID is sent to Checkout.
+## 1. Environment Variables (`backend/.env`)
 
 ```env
+# Required only when online checkout is active (omit or leave blank to disable gracefully)
 RAZORPAY_KEY_ID=rzp_test_...
 RAZORPAY_KEY_SECRET=...
+
+# Recommended in production / staging so webhooks confirm async bank/UPI captures
+RAZORPAY_WEBHOOK_SECRET=...
+
+# Enable only AFTER Razorpay support activates UPI Dynamic QR codes on your merchant account
+RAZORPAY_QR_ENABLED=false
+
+# Secret used to sign short-lived customer Pay-Links (min 16 chars; falls back to JWT_SECRET)
+PAYMENT_LINK_SECRET=
+
+# Variable pricing & cash verification defaults (integer paise for money)
+TECH_AUTO_APPROVE_PAISE=20000
+TECH_AUTO_APPROVE_PCT=20
+MAX_TECH_DISCOUNT_PAISE=0
+CASH_CONFIRM_TIMEOUT_MINUTES=10
+REQUIRE_PAID_BEFORE_COMPLETE=true
+CASH_CODE_ENABLED=true
+PAYMENT_RECONCILE_INTERVAL_MS=60000
 ```
 
-Use the test key pair for test mode. Replace the key ID and key secret with the live pair only after Razorpay account activation. These two backend keys are enough for checkout and callback verification; a webhook secret is not required.
-Enable automatic payment capture in Razorpay so captured payments can be confirmed immediately by ServiGo.
+> **Graceful Degrade**: If `RAZORPAY_KEY_ID` or `RAZORPAY_KEY_SECRET` is missing, ServiGo starts cleanly without crashing, reports `configured: false` on `GET /api/payments/config`, hides/disables online checkout in the UI with a clear message, and keeps Cash on Visit + legacy manual verification working.
 
-## Optional webhook setup
+## 2. Razorpay Dashboard & Webhook Setup
 
-Checkout works without webhooks. If you later choose to configure them, set a webhook secret in the backend and configure this endpoint in Razorpay for `payment.captured` and `payment.failed`:
+1. Generate **Test API Keys** in the Razorpay Dashboard (**Account & Settings -> API Keys**). Put **Key ID** & **Key Secret** on the backend only (`RAZORPAY_KEY_ID` is sent to the browser only via authenticated config/order responses; secrets never leave Node).
+2. Enable **Automatic Capture** on Orders (`payment_capture: 1` is also sent on order creation).
+3. Configure a **Webhook** pointing to:
+   - Primary endpoint: `https://<your-backend-host>/api/webhooks/razorpay`
+   - Legacy alias: `https://<your-backend-host>/api/payments/razorpay/webhook`
+4. Subscribe to events:
+   - `payment.captured`
+   - `payment.failed`
+   - `order.paid`
+   - `refund.processed`
+   - `refund.created`
+   - `qr_code.credited` (optional, if `RAZORPAY_QR_ENABLED=true`)
+5. Copy the webhook signing secret into `RAZORPAY_WEBHOOK_SECRET`. ServiGo mounts `/api/webhooks/razorpay` with `express.raw({ type: "application/json" })` **before** `express.json()` so HMAC-SHA256 verification uses exact byte parity and compares signatures via `crypto.timingSafeEqual`.
 
-```text
-https://<your-backend-host>/api/payments/razorpay/webhook
+## 3. Merchant Dynamic UPI QR vs Pay-Link QR Fallback
+
+When a technician requests an on-site QR/link (`POST /api/technician/bookings/:id/payments/online/link`):
+- If `RAZORPAY_QR_ENABLED=true`, ServiGo calls Razorpay's single-use fixed-amount UPI QR API (`close_by <= 2h`).
+- If `RAZORPAY_QR_ENABLED=false` **or** Razorpay returns a feature-not-activated error, ServiGo seamlessly falls back to a signed Pay-Link URL (`/#/pay/:token`) rendered as a scannable local QR code pointing directly to Razorpay Checkout.
+
+## 4. Database Indexes Rollout
+
+Before running in production (`autoIndex` is OFF in production):
+
+```bash
+cd backend
+MONGO_URI="<online_uri>" node scripts/ops/create-indexes.js --dry-run
+MONGO_URI="<online_uri>" node scripts/ops/create-indexes.js --i-approve-online
 ```
 
-The webhook secret must match `RAZORPAY_WEBHOOK_SECRET`. ServiGo verifies the signature against the raw request body before changing a booking. Without that optional secret, webhook events are safely ignored; the customer callback/API verification flow remains active.
+## 5. Manual Tunnel Check in Local Dev
 
-## Payment flow
-
-1. The customer selects Razorpay in the booking wizard. The backend saves the booking and creates an order using the server-side service price.
-2. Razorpay Checkout lets the customer choose any method enabled for the account.
-3. The customer callback is posted to the authenticated verification endpoint. The backend checks the signature and fetches the payment directly from Razorpay before updating the booking.
-4. Admin booking details and reports show the verified method, payment ID, and paid status.
-
-The API secret is never sent to the browser. The payment is not treated as paid based on the browser callback alone.
+Use `ngrok` or `cloudflared tunnel --url http://localhost:5000` with **Test keys** only, paste `<tunnel-url>/api/webhooks/razorpay` into Razorpay Test Webhooks, and watch logs for `PAYMENT_SUCCEEDED` + `WebhookEvent` dedupe rows.

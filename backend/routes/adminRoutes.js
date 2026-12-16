@@ -9,4 +9,6 @@ require("./admin/technicians");
 require("./admin/people");
 require("./admin/support");
 require("./admin/tickets");
+require("./admin/payments");
+
 module.exports = router;

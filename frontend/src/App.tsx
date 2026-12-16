@@ -50,6 +50,9 @@ const SupportPortalEntry = lazy(
   () => import("./portals/support/SupportPortalEntry")
 );
 const AdminPortalEntry = lazy(() => import("./portals/admin/AdminPortalEntry"));
+const PublicPayLinkView = lazy(() =>
+  import("./portals/public/PublicPayLinkView").then((m) => ({ default: m.PublicPayLinkView }))
+);
 
 type LoginIntent =
   | { type: "book"; idOrCat?: string }
@@ -376,6 +379,38 @@ export default function App() {
       }
 
       if (
+        (event.type === "payment:updated" || event.type === "booking:charges-updated") &&
+        typeof p.bookingId === "string"
+      ) {
+        const bId = p.bookingId;
+        const nextPaymentState = p.paymentState as BookingItem["paymentState"] | undefined;
+        const nextPaymentStatus = p.paymentStatus as BookingItem["paymentStatus"] | undefined;
+        const nextTotals = p.totals as BookingItem["totals"] | undefined;
+        const nextDueVersion = typeof p.dueVersion === "number" ? p.dueVersion : undefined;
+        const patchItem = (b: BookingItem): BookingItem =>
+          b._id === bId
+            ? {
+                ...b,
+                ...(nextPaymentState ? { paymentState: nextPaymentState } : {}),
+                ...(nextPaymentStatus ? { paymentStatus: nextPaymentStatus } : {}),
+                ...(nextTotals ? { totals: nextTotals, price: Number((nextTotals.payablePaise / 100).toFixed(2)) } : {}),
+                ...(nextDueVersion !== undefined ? { dueVersion: nextDueVersion } : {}),
+              }
+            : b;
+        setBookings((prev) => prev.map(patchItem));
+        setStaffBookings((prev) => prev.map(patchItem));
+        setTechData((prev) =>
+          prev
+            ? {
+                ...prev,
+                assignedJobs: prev.assignedJobs.map(patchItem),
+              }
+            : prev
+        );
+        window.dispatchEvent(new CustomEvent("servigo:payment-sync", { detail: p }));
+      }
+
+      if (
         event.type === "booking:updated" &&
         typeof p.bookingId === "string" &&
         typeof p.status === "string"
@@ -461,6 +496,12 @@ export default function App() {
   }
 
   const renderActivePortal = () => {
+    const rawHash = typeof window !== "undefined" ? window.location.hash : "";
+    const payMatch = rawHash.match(/^#\/pay\/([^/?#]+)/);
+    if (payMatch?.[1]) {
+      return <PublicPayLinkView token={decodeURIComponent(payMatch[1])} />;
+    }
+
     if (role === "admin" && session) {
       return (
         <AdminPortalEntry

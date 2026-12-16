@@ -14,6 +14,9 @@ const AuditLog = require("../../models/AuditLog");
 const OtpToken = require("../../models/OtpToken");
 const LoginAttempt = require("../../models/LoginAttempt");
 const IdempotencyRecord = require("../../models/IdempotencyRecord");
+const { Payment } = require("../../models/Payment");
+const WebhookEvent = require("../../models/WebhookEvent");
+const CashSettlement = require("../../models/CashSettlement");
 
 const MODELS = [
   { name: "Customer", model: Customer },
@@ -26,6 +29,9 @@ const MODELS = [
   { name: "OtpToken", model: OtpToken },
   { name: "LoginAttempt", model: LoginAttempt },
   { name: "IdempotencyRecord", model: IdempotencyRecord },
+  { name: "Payment", model: Payment },
+  { name: "WebhookEvent", model: WebhookEvent },
+  { name: "CashSettlement", model: CashSettlement },
 ];
 
 function serializeKey(keyObj = {}) {

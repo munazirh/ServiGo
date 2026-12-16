@@ -16,9 +16,10 @@ import {
   updateAdminBookingStatus,
   verifyAdminBookingPayment,
 } from "../../shared/services/api";
-import type { AuthUser, BookingItem } from "../../types";
+import type { AuthUser, BookingItem, ProductItem, ServiceItem } from "../../types";
 import { formatBookingStatus, getInitials } from "../../utils/catalog";
 import { AdminPageHeader } from "../components/AdminShell";
+import { BookingDrawerPaymentsPanel } from "../components/BookingDrawerPaymentsPanel";
 import { Drawer } from "../components/Drawer";
 import { AdminEmptyCard } from "../components/ErrorBoundary";
 import {
@@ -50,6 +51,8 @@ import {
 interface BookingsScreenProps {
   bookings: BookingItem[];
   providers: AuthUser[];
+  services?: ServiceItem[];
+  products?: ProductItem[];
   dateRange: DateRangeState;
   params: AdminNavParams;
   onNavigate: (route: AdminRoute, params?: AdminNavParams) => void;
@@ -101,12 +104,19 @@ const columnHelper = createColumnHelper<BookingItem>();
 export function BookingsScreen({
   bookings,
   providers,
+  services = [],
+  products = [],
   dateRange,
   params,
   onNavigate,
   onRefresh,
   onNotify,
 }: BookingsScreenProps) {
+  const [completeOverrideTarget, setCompleteOverrideTarget] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
+  const [overrideReasonDraft, setOverrideReasonDraft] = useState("");
   const [viewMode, setViewMode] = useState<BookingViewMode>("table");
   const [statusFilter, setStatusFilter] = useState<string>(params.status || "all");
   const [search, setSearch] = useState<string>(params.search || "");
@@ -301,10 +311,13 @@ export function BookingsScreen({
       setSelectedIds({});
       await onRefresh();
     } catch (err) {
-      onNotify(
-        err instanceof Error ? err.message : "Failed to update booking status",
-        true
-      );
+      const msg = err instanceof Error ? err.message : "Failed to update booking status";
+      if (ids.length === 1 && nextStatus === "completed" && msg.toLowerCase().includes("overridereason")) {
+        setCompleteOverrideTarget({ id: ids[0], message: msg });
+        setOverrideReasonDraft("");
+      } else {
+        onNotify(msg, true);
+      }
     } finally {
       setBusyAction(false);
       setConfirmCancel(null);
@@ -1402,6 +1415,14 @@ export function BookingsScreen({
               </div>
             </div>
 
+            <BookingDrawerPaymentsPanel
+              booking={drawerBooking}
+              services={services}
+              products={products}
+              onRefresh={onRefresh}
+              onNotify={onNotify}
+            />
+
             {/* Persistent Dispatcher Notes */}
             <div className="adm-detail-block">
               <h4>Internal dispatcher note</h4>
@@ -1454,6 +1475,47 @@ export function BookingsScreen({
           onCancel={() => setConfirmCancel(null)}
           onConfirm={() => handleStatusChange(confirmCancel.ids, "cancelled")}
         />
+      )}
+
+      {completeOverrideTarget && (
+        <ConfirmDialog
+          open={true}
+          title="Override payment completion gate"
+          message={completeOverrideTarget.message}
+          confirmLabel="Force mark completed"
+          danger
+          busy={busyAction}
+          onCancel={() => setCompleteOverrideTarget(null)}
+          onConfirm={async () => {
+            if (overrideReasonDraft.trim().length < 5) {
+              onNotify("Enter an override audit reason (min 5 characters).", true);
+              return;
+            }
+            setBusyAction(true);
+            try {
+              await adminApi.updateBookingStatusWithOverride(completeOverrideTarget.id, {
+                status: "completed",
+                overrideReason: overrideReasonDraft.trim(),
+              });
+              setCompleteOverrideTarget(null);
+              setOverrideReasonDraft("");
+              onNotify("Booking marked completed with admin audit override.");
+              await onRefresh();
+            } catch (err) {
+              onNotify(err instanceof Error ? err.message : "Override failed.", true);
+            } finally {
+              setBusyAction(false);
+            }
+          }}
+        >
+          <input
+            type="text"
+            className="adm-input"
+            placeholder="Audit reason (min 5 chars)"
+            value={overrideReasonDraft}
+            onChange={(e) => setOverrideReasonDraft(e.target.value)}
+          />
+        </ConfirmDialog>
       )}
     </div>
   );

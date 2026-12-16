@@ -37,6 +37,8 @@ const loadDashboardScreen = () =>
   import("./screens/DashboardScreen").then((m) => ({ default: m.DashboardScreen }));
 const loadBookingsScreen = () =>
   import("./screens/BookingsScreen").then((m) => ({ default: m.BookingsScreen }));
+const loadPaymentsScreen = () =>
+  import("./screens/PaymentsScreen").then((m) => ({ default: m.PaymentsScreen }));
 const loadPhoneBookingScreen = () =>
   import("./screens/PhoneBookingScreen").then((m) => ({ default: m.PhoneBookingScreen }));
 const loadServicesScreen = () =>
@@ -60,6 +62,7 @@ const loadCommandPalette = () =>
 
 const DashboardScreen = lazy(loadDashboardScreen);
 const BookingsScreen = lazy(loadBookingsScreen);
+const PaymentsScreen = lazy(loadPaymentsScreen);
 const PhoneBookingScreen = lazy(loadPhoneBookingScreen);
 const ServicesScreen = lazy(loadServicesScreen);
 const ProductsScreen = lazy(loadProductsScreen);
@@ -74,6 +77,7 @@ const CommandPalette = lazy(loadCommandPalette);
 const PREFETCH_MAP: Record<AdminRoute, () => Promise<unknown>> = {
   dashboard: loadDashboardScreen,
   bookings: loadBookingsScreen,
+  payments: loadPaymentsScreen,
   "phone-booking": loadPhoneBookingScreen,
   services: loadServicesScreen,
   products: loadProductsScreen,
@@ -148,6 +152,8 @@ function AdminWorkspaceInner({
     return subscribeEvents((ev) => {
       if (
         ev.type === "booking:updated" ||
+        ev.type === "payment:updated" ||
+        ev.type === "booking:charges-updated" ||
         ev.type === "ticket:updated" ||
         ev.type === "provider:updated" ||
         ev.type === "user:updated"
@@ -361,10 +367,23 @@ function AdminWorkspaceInner({
           <BookingsScreen
             bookings={bookings}
             providers={providers}
+            services={services}
+            products={products}
             dateRange={dateRange}
             params={params}
             onNavigate={navigate}
             onRefresh={onRefreshAll}
+            onNotify={onNotify}
+          />
+        );
+        break;
+      case "payments":
+        element = (
+          <PaymentsScreen
+            dateRange={dateRange}
+            params={params}
+            onNavigate={navigate}
+            onRefreshAll={onRefreshAll}
             onNotify={onNotify}
           />
         );

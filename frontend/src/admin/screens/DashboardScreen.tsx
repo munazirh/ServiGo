@@ -712,9 +712,18 @@ export function DashboardScreen({
     heroMetric === "revenue"
       ? formatINRCompact(heroRevenueVal)
       : heroCountVal.toLocaleString("en-IN");
+  const pendingDuesVal =
+    serverDashboard?.totals?.pendingDues ??
+    serverDashboard?.totals?.pendingRevenue ??
+    currentBookings
+      .filter((b) => b.status !== "cancelled" && b.paymentStatus !== "paid")
+      .reduce((s, b) => s + Number(b.price || 0), 0);
+  const cashWithTechVal = serverDashboard?.totals?.cashWithTechnicians ?? 0;
+  const refundedVal = serverDashboard?.totals?.refundedRevenue ?? 0;
+
   const heroTooltip =
     heroMetric === "revenue"
-      ? `Completed value: ${formatINRFull(heroRevenueVal)} · Collected (verified): ${formatINRFull(collectedVerifiedVal)}${markedPaidUnverifiedVal > 0 ? ` · Marked paid (unverified): ${formatINRFull(markedPaidUnverifiedVal)}` : ""}`
+      ? `Completed value: ${formatINRFull(heroRevenueVal)} · Collected (verified): ${formatINRFull(collectedVerifiedVal)} · Pending dues: ${formatINRFull(pendingDuesVal)}${cashWithTechVal > 0 ? ` · Cash with techs: ${formatINRFull(cashWithTechVal)}` : ""}${refundedVal > 0 ? ` · Refunded: ${formatINRFull(refundedVal)}` : ""}${markedPaidUnverifiedVal > 0 ? ` · Marked paid (unverified): ${formatINRFull(markedPaidUnverifiedVal)}` : ""}`
       : `${heroCountVal} bookings (${windowInfo.label})`;
   const heroDelta = heroMetric === "revenue" ? metrics.revDelta : metrics.cntDelta;
 
@@ -763,7 +772,7 @@ export function DashboardScreen({
         delta={dateRange.compare ? heroDelta : undefined}
         subtitle={
           heroMetric === "revenue"
-            ? `Collected (verified): ${formatINRFull(collectedVerifiedVal)}${markedPaidUnverifiedVal > 0 ? ` · Marked paid (unverified): ${formatINRFull(markedPaidUnverifiedVal)}` : ""} · Order value: ${formatINRFull(metrics.revCurr)}`
+            ? `Collected (verified): ${formatINRFull(collectedVerifiedVal)} · Pending dues: ${formatINRFull(pendingDuesVal)}${cashWithTechVal > 0 ? ` · Tech cash: ${formatINRFull(cashWithTechVal)}` : ""}${markedPaidUnverifiedVal > 0 ? ` · Marked paid (unverified): ${formatINRFull(markedPaidUnverifiedVal)}` : ""}`
             : dateRange.compare
               ? `${windowInfo.label} (lime) compared against previous period (soft line)`
               : `${windowInfo.label} · ${currentBookings.length} total orders`

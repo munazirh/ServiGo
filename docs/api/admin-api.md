@@ -81,3 +81,11 @@ Paginated list endpoints return:
 - **Deprecated Ticket & Upload Routes**:
   - `GET /api/tickets-admin/all` *(DEPRECATED — use `GET /api/admin/tickets`)*
   - `POST /api/admin/upload` *(DEPRECATED — use `POST /api/admin/uploads/image` for public catalog media or `POST /api/admin/uploads/document` for technician verification files)*
+
+## 9. Payments Ledger, Variable Pricing & Technician Settlements
+See [docs/api/payments-api.md](./payments-api.md) for the complete request/response contract:
+- **`GET /api/admin/payments`**, **`GET /api/admin/payments/export`**, **`GET /api/admin/payments/reconciliation`**, **`GET /api/admin/payments/:id`**, **`POST /api/admin/payments/:id/recheck`** (`admin` + `support`)
+- **`POST /api/admin/payments/:id/refund`**, **`POST /api/admin/payments/:id/override`**, **`POST /api/admin/bookings/:id/payments/manual`** (`admin` only)
+- **`GET /api/admin/technicians/cash-ledger`** (`admin` + `support`) & **`POST /api/admin/technicians/:id/cash-settlements`** (`admin` only)
+- **`PATCH /api/admin/bookings/:id/status`**: Ledger bookings enforce paid + `finalAmountConfirmedAt` before marking `completed` unless `overrideReason` (`>= 5` chars) is supplied (audited).
+
