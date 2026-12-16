@@ -170,13 +170,13 @@ async function sendReceiptNonFatal({ booking, payment }) {
 }
 
 async function buildBookingPaymentSummary(bookingId, viewerRole = "customer") {
-  const booking = await Booking.findById(bookingId)
-    .populate("user", "name phone email")
-    .populate("assignedTechnician", "name phone")
-    .lean();
+  const [booking, payments] = await Promise.all([
+    Booking.findById(bookingId)
+      .select("user technician status serviceName price paymentMethod paymentStatus paymentVerificationMethod paymentReference paymentVerifiedAt paymentState dueVersion finalAmountConfirmedAt charges totals")
+      .lean(),
+    Payment.find({ booking: bookingId }).sort({ createdAt: -1 }).lean(),
+  ]);
   if (!booking) return null;
-
-  const payments = await Payment.find({ booking: booking._id }).sort({ createdAt: -1 }).lean();
   const { calculateTotalsFromLedger } = require("./bookingLedgerService");
   const computed = calculateTotalsFromLedger(booking, payments);
   const maskedPayments = payments.map((p) => maskPaymentForViewer(p, viewerRole));
@@ -1024,7 +1024,8 @@ async function reconcileStalePayments({ limit = 20 } = {}) {
         {
           method: { $in: ["online_upi", "online_other"] },
           status: { $in: ["pending", "verifying", "on_hold"] },
-          createdAt: { $gte: maxAgeCutoff, $lte: staleBefore },
+          createdAt: { $gte: maxAgeCutoff },
+          updatedAt: { $lte: staleBefore },
           needsReview: { $ne: true },
           "razorpay.orderId": { $exists: true, $ne: "" },
           $or: [{ reconcileLeaseUntil: null }, { reconcileLeaseUntil: { $lt: now } }],

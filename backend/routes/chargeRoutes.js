@@ -97,7 +97,7 @@ router.post(
     }
 
     if (body.productId) {
-      const prod = await Product.findOne({ _id: body.productId, isDeleted: { $ne: true }, isActive: true }).lean();
+      const prod = await Product.findOne({ _id: body.productId, isDeleted: { $ne: true } }).lean();
       if (!prod) {
         throw new AppError(404, "PRODUCT_NOT_FOUND", "Referenced spare part/product is not available.");
       }
@@ -160,7 +160,7 @@ router.post(
       },
       status: autoApply ? "applied" : "pending_customer_approval",
       customerResponse: autoApply
-        ? { at: new Date(), decision: "auto_applied", note: "" }
+        ? { at: new Date(), decision: "approved", note: "Auto-applied within instant limit" }
         : { at: null, decision: "", note: "" },
       createdAt: new Date(),
       updatedAt: new Date(),
