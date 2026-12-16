@@ -86,8 +86,6 @@ export function BookingDrawerPaymentsPanel({
   services = [],
   products = [],
   capabilities = getStaffCapabilities("admin"),
-  busyExternal = false,
-  onVerifyLegacyPayment,
   onCopyReference,
   onRefresh,
   onNotify,
@@ -96,8 +94,6 @@ export function BookingDrawerPaymentsPanel({
   services?: ServiceItem[];
   products?: ProductItem[];
   capabilities?: StaffCapabilities;
-  busyExternal?: boolean;
-  onVerifyLegacyPayment?: (status: "paid" | "pending") => Promise<void> | void;
   onCopyReference?: (val: string) => Promise<void> | void;
   onRefresh: () => Promise<void> | void;
   onNotify: (msg: string, isError?: boolean) => void;
@@ -303,31 +299,7 @@ export function BookingDrawerPaymentsPanel({
             <span>{booking.declineReason}</span>
           </div>
         )}
-        {onVerifyLegacyPayment && (
-          <div className="adm-kv-row">
-            <span>Verification</span>
-            <div className="adm-copy-row">
-              <button
-                type="button"
-                className={`adm-mini-btn ${booking.paymentStatus === "paid" && booking.paymentVerifiedAt ? "adm-mini-btn-accent" : ""}`}
-                disabled={busyExternal || busy || (booking.paymentStatus === "paid" && Boolean(booking.paymentVerifiedAt))}
-                onClick={() => void onVerifyLegacyPayment("paid")}
-              >
-                {booking.paymentStatus === "paid" && booking.paymentVerifiedAt ? "Verified ✓" : "Verify paid"}
-              </button>
-              {booking.paymentStatus === "paid" && (
-                <button
-                  type="button"
-                  className="adm-mini-btn"
-                  disabled={busyExternal || busy}
-                  onClick={() => void onVerifyLegacyPayment("pending")}
-                >
-                  Reset
-                </button>
-              )}
-            </div>
-          </div>
-        )}
+        {booking.paymentVerifiedAt && <div className="adm-kv-row"><span>Verified</span><span>{formatAbsoluteTime(booking.paymentVerifiedAt)}</span></div>}
       </div>
 
       {/* Itemized Charges */}
