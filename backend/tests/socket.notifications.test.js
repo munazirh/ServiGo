@@ -336,6 +336,22 @@ describe("ServiGo Socket.IO Real-Time Targeting & Resilience Suite", () => {
     const compCustP = waitForEvent(custSock, "booking:updated");
     const noTechA3 = expectNoEvent(techASock, ["notification:new", "booking:updated"]);
 
+    await request(app)
+      .post(`/api/bookings/${bookingId}/final-amount/confirm`)
+      .set("Authorization", `Bearer ${techBToken}`)
+      .send({})
+      .expect(200);
+    const sockCashRes = await request(app)
+      .post(`/api/technician/bookings/${bookingId}/payments/cash`)
+      .set("Authorization", `Bearer ${techBToken}`)
+      .send({ note: "Cash collected on visit" })
+      .expect(201);
+    await request(app)
+      .post(`/api/bookings/${bookingId}/payments/${sockCashRes.body.payment.id}/confirm-cash`)
+      .set("Authorization", `Bearer ${customerToken}`)
+      .send({ decision: "confirm" })
+      .expect(200);
+
     const compRes = await request(app)
       .patch(`/api/technician/bookings/${bookingId}/action`)
       .set("Authorization", `Bearer ${techBToken}`)

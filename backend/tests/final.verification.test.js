@@ -468,6 +468,30 @@ describe("Final Verification Pass (Items 1-10)", () => {
       .send({ action: "accept" });
     expect(acceptRes.status).toBe(200);
 
+    const blockedComplete = await request(app)
+      .patch(`/api/technician/bookings/${cashBookingId}/action`)
+      .set("Authorization", `Bearer ${techToken}`)
+      .send({ action: "complete", cashCollected: true });
+    expect(blockedComplete.status).toBe(409);
+
+    const confirmFinal = await request(app)
+      .post(`/api/bookings/${cashBookingId}/final-amount/confirm`)
+      .set("Authorization", `Bearer ${techToken}`)
+      .send({});
+    expect(confirmFinal.status).toBe(200);
+
+    const recCash = await request(app)
+      .post(`/api/technician/bookings/${cashBookingId}/payments/cash`)
+      .set("Authorization", `Bearer ${techToken}`)
+      .send({ note: "Cash received from customer" });
+    expect(recCash.status).toBe(201);
+
+    const custConfirm = await request(app)
+      .post(`/api/bookings/${cashBookingId}/payments/${recCash.body.payment.id}/confirm-cash`)
+      .set("Authorization", `Bearer ${oldCustToken}`)
+      .send({ decision: "confirm" });
+    expect(custConfirm.status).toBe(200);
+
     const completeRes = await request(app)
       .patch(`/api/technician/bookings/${cashBookingId}/action`)
       .set("Authorization", `Bearer ${techToken}`)

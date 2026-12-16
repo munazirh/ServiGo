@@ -192,10 +192,11 @@ router.patch(
     body: z.object({
       status: z.enum(["pending", "assigned", "completed", "cancelled"]),
       reason: z.string().trim().max(300).optional(),
+      overrideReason: z.string().trim().min(5).max(300).optional(),
     }),
   }),
   asyncHandler(async (req, res) => {
-    const { status, reason } = req.body;
+    const { status, reason, overrideReason } = req.body;
     const current = await Booking.findById(req.params.id).lean();
     if (!current) {
       throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found");
@@ -205,11 +206,44 @@ router.patch(
       throw new AppError(400, "INVALID_TRANSITION", getTransitionError(current.status, status));
     }
 
+    const {
+      isLegacyBookingWithoutLedger,
+      recomputeBookingTotals,
+    } = require("../../services/bookingLedgerService");
+    const { getPaymentsConfig } = require("../../config/payments");
+    const { emitPaymentRealtime } = require("../../services/paymentLifecycleService");
+    const cfg = getPaymentsConfig();
+
+    if (status === "completed" && !isLegacyBookingWithoutLedger(current) && cfg.requirePaidBeforeComplete) {
+      const ledger = await recomputeBookingTotals(current._id);
+      if (!ledger.booking.finalAmountConfirmedAt || ledger.totals.duePaise > 0) {
+        if (!overrideReason) {
+          throw new AppError(
+            409,
+            "PAYMENT_INCOMPLETE_OVERRIDE_REQUIRED",
+            "Booking has unconfirmed final amount or unpaid due. Provide overrideReason (min 5 chars) to force complete."
+          );
+        }
+        await recordAudit({
+          req,
+          action: "BOOKING_COMPLETE_ADMIN_OVERRIDE",
+          entity: "booking",
+          entityId: current._id,
+          after: { overrideReason, duePaise: ledger.totals.duePaise },
+        });
+      }
+    }
+
     const updated = await Booking.findOneAndUpdate(
       { _id: current._id, status: current.status },
-      { $set: { status } },
-      { new: true }
+      { $set: { status, ...(status === "cancelled" && reason ? { cancelReason: reason } : {}) } },
+      { returnDocument: "after" }
     ).populate("user", "name email phone");
+
+    if (updated && status === "cancelled") {
+      const summary = await recomputeBookingTotals(updated._id);
+      await emitPaymentRealtime({ bookingId: updated._id, summary });
+    }
 
     if (!updated) {
       throw new AppError(409, "CONCURRENT_MODIFICATION", "Booking status changed concurrently.");
@@ -338,6 +372,50 @@ router.patch(
     )
       .populate("user", "name email phone")
       .populate("paymentVerifiedBy", "name role");
+
+    if (paymentStatus === "paid") {
+      const {
+        isLegacyBookingWithoutLedger,
+        recomputeBookingTotals,
+      } = require("../../services/bookingLedgerService");
+      const { Payment } = require("../../models/Payment");
+      const { emitPaymentRealtime } = require("../../services/paymentLifecycleService");
+      if (!isLegacyBookingWithoutLedger(updated)) {
+        const ledger = await recomputeBookingTotals(updated._id);
+        if (ledger.totals.duePaise > 0) {
+          const effMethod = (paymentMethod || updated.paymentMethod) === "cash" ? "cash" : "manual";
+          const createdPay = await Payment.create({
+            booking: updated._id,
+            customer: updated.user?._id || updated.user,
+            collectedBy: req.user.id,
+            collectedByRole: req.user.role,
+            purpose: "manual",
+            method: effMethod,
+            amountPaise: ledger.totals.duePaise,
+            currency: "INR",
+            status: "succeeded",
+            dueVersion: updated.dueVersion || 1,
+            note: paymentNote || "Staff verified payment",
+            cash:
+              effMethod === "cash"
+                ? { confirmedByCustomer: true, confirmedAt: now, technicianNote: paymentNote || "" }
+                : {},
+            history: [
+              {
+                from: "",
+                to: "succeeded",
+                at: now,
+                actorId: req.user.id,
+                actorRole: req.user.role,
+                note: paymentNote || "Staff verified via payment action",
+              },
+            ],
+          });
+          const refreshed = await recomputeBookingTotals(updated._id);
+          await emitPaymentRealtime({ bookingId: updated._id, payment: createdPay, summary: refreshed });
+        }
+      }
+    }
 
     clearDashboardCache();
     await recordAudit({

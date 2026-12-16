@@ -70,6 +70,32 @@ function createApp(options = {}) {
     })
   );
   app.use(compression());
+
+  // Razorpay signed webhooks require exact raw request bytes BEFORE express.json parses the body
+  app.post(
+    "/api/webhooks/razorpay",
+    express.raw({ type: "application/json", limit: "1mb" }),
+    async (req, res, next) => {
+      try {
+        const { processWebhookEvent } = require("./services/paymentLifecycleService");
+        const rawBuf = Buffer.isBuffer(req.body)
+          ? req.body
+          : Buffer.from(typeof req.body === "string" ? req.body : JSON.stringify(req.body || {}));
+        const signature = String(req.headers["x-razorpay-signature"] || "");
+        const eventIdHeader = String(req.headers["x-razorpay-event-id"] || "");
+        const result = await processWebhookEvent({
+          rawBodyBuffer: rawBuf,
+          signature,
+          eventIdHeader,
+          req,
+        });
+        res.status(200).json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
   app.use(express.json({
     limit: "1mb",
     verify(req, _res, buffer) {

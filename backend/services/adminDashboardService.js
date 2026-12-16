@@ -3,6 +3,8 @@ const Customer = require("../models/Customer");
 const Service = require("../models/Service");
 const Product = require("../models/Product");
 const Ticket = require("../models/Ticket");
+const { Payment } = require("../models/Payment");
+const CashSettlement = require("../models/CashSettlement");
 const {
   IST_OFFSET_MS,
   resolveIstRange,
@@ -464,6 +466,115 @@ async function computeDashboardPayload({ from, to, compare = true, ttl, cacheKey
     })),
   };
 
+  // Enrich with integer-paise Payment ledger & CashSettlement metrics (zero extra Booking.aggregate calls)
+  const [ledgerAgg, techCashAgg, techSettledAgg] = await Promise.all([
+    Payment.aggregate([
+      {
+        $match: {
+          createdAt: { $gte: currentStart, $lte: currentEnd },
+          status: { $in: ["succeeded", "partially_refunded", "refund_pending", "refunded"] },
+        },
+      },
+      {
+        $lookup: {
+          from: "bookings",
+          localField: "booking",
+          foreignField: "_id",
+          as: "bk",
+        },
+      },
+      { $unwind: { path: "$bk", preserveNullAndEmptyArrays: true } },
+      {
+        $project: {
+          amountPaise: 1,
+          status: 1,
+          bkPaymentStatus: "$bk.paymentStatus",
+          bkPaymentState: "$bk.paymentState",
+          refundedPaise: {
+            $sum: {
+              $map: {
+                input: {
+                  $filter: {
+                    input: { $ifNull: ["$refunds", []] },
+                    as: "r",
+                    cond: { $ne: ["$$r.status", "failed"] },
+                  },
+                },
+                as: "rr",
+                in: "$$rr.amountPaise",
+              },
+            },
+          },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          totalRefundedPaise: { $sum: "$refundedPaise" },
+          // Payments not already reflected in ct.collectedVerified (e.g. partially_paid bookings)
+          partialPaidPaise: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $ne: ["$bkPaymentStatus", "paid"] },
+                    { $in: ["$status", ["succeeded", "partially_refunded"]] },
+                  ],
+                },
+                { $subtract: ["$amountPaise", "$refundedPaise"] },
+                0,
+              ],
+            },
+          },
+          // Refunds still reflected as gross paid on the Booking doc (partially_refunded bookings)
+          paidBookingRefundedPaise: {
+            $sum: {
+              $cond: [{ $eq: ["$bkPaymentStatus", "paid"] }, "$refundedPaise", 0],
+            },
+          },
+        },
+      },
+    ]).option({ maxTimeMS: 5000 }),
+    Payment.aggregate([
+      {
+        $match: {
+          method: "cash",
+          collectedByRole: "technician",
+          status: { $in: ["succeeded", "partially_refunded", "refund_pending"] },
+        },
+      },
+      { $group: { _id: null, totalPaise: { $sum: "$amountPaise" } } },
+    ]).option({ maxTimeMS: 5000 }),
+    CashSettlement.aggregate([
+      { $group: { _id: null, totalPaise: { $sum: "$amountPaise" } } },
+    ]).option({ maxTimeMS: 5000 }),
+  ]);
+
+  const la = ledgerAgg[0] || {
+    totalRefundedPaise: 0,
+    partialPaidPaise: 0,
+    paidBookingRefundedPaise: 0,
+  };
+  const partialInr = Math.round((la.partialPaidPaise || 0) / 100);
+  const refundedOnPaidInr = Math.round((la.paidBookingRefundedPaise || 0) / 100);
+  const refundedInr = Math.round((la.totalRefundedPaise || 0) / 100);
+  const baseCollected = Number(payload.totals?.collectedVerified || 0);
+  const finalCollected = Math.max(0, baseCollected + partialInr - refundedOnPaidInr);
+  const basePending = Number(payload.totals?.pendingRevenue || 0);
+  const finalPending = Math.max(0, basePending - partialInr);
+  const cashInHandInr = Math.round(
+    ((techCashAgg[0]?.totalPaise || 0) - (techSettledAgg[0]?.totalPaise || 0)) / 100
+  );
+
+  if (payload.totals) {
+    payload.totals.collectedVerified = finalCollected;
+    payload.totals.paidRevenue = finalCollected;
+    payload.totals.pendingDues = finalPending;
+    payload.totals.pendingRevenue = finalPending;
+    payload.totals.refundedRevenue = refundedInr;
+    payload.totals.cashWithTechnicians = cashInHandInr;
+  }
+
   if (ttl > 0) {
     dashboardCache.set(cacheKey, { ts: Date.now(), data: payload });
   }
@@ -499,6 +610,9 @@ async function buildReportPayload(type, { from, to, compare = true }) {
         markedPaidUnverified: dash.totals.markedPaidUnverified,
         paidRevenue: dash.totals.paidRevenue,
         pendingRevenue: dash.totals.pendingRevenue,
+        pendingDues: dash.totals.pendingDues,
+        cashWithTechnicians: dash.totals.cashWithTechnicians,
+        refundedRevenue: dash.totals.refundedRevenue,
         avgOrderValue: dash.totals.avgOrderValue,
       },
       series: dash.timeSeries,

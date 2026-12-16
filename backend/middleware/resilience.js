@@ -58,6 +58,7 @@ function isStreamingExportRequest(req) {
   const p = String(req.path || req.originalUrl || "").split("?")[0];
   return (
     p === "/api/admin/bookings/export" ||
+    p === "/api/admin/payments/export" ||
     /^\/api\/admin\/reports\/[^/]+\/export$/.test(p)
   );
 }

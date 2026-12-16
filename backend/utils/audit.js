@@ -15,6 +15,12 @@ const REDACT_KEYS = new Set([
   "panNumber",
   "idProofUrl",
   "skillCertificateUrl",
+  "vpa",
+  "razorpaySignature",
+  "razorpay_signature",
+  "signature",
+  "confirmCode",
+  "confirmCodeHash",
 ]);
 
 function scrubSummary(obj) {

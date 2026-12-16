@@ -256,6 +256,49 @@ async function sendSecurityNoticeEmail({ to, name, kind }) {
   }
 }
 
+async function sendPaymentReceiptEmail({
+  to,
+  name,
+  bookingId,
+  serviceName,
+  amountInr,
+  methodLabel,
+  paymentRef,
+}) {
+  if (!to || (!isEmailProviderConfigured() && !testTransportHook)) {
+    return { skipped: true };
+  }
+  const safeName = escapeHtml(name || "Customer");
+  const safeService = escapeHtml(serviceName || "Service");
+  const safeMethod = escapeHtml(methodLabel || "Online");
+  const safeRef = escapeHtml(paymentRef || "");
+  const formattedAmt = Number(amountInr || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+  const html = `<!DOCTYPE html>
+<html><body style="margin:0;padding:24px;background:#f7faf8;font-family:Inter,Arial,sans-serif;color:#13231f;">
+  <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e7ecea;border-radius:16px;padding:24px;">
+    <h2 style="margin:0 0 12px;color:#073d35;">Payment receipt confirmed</h2>
+    <p style="margin:0 0 12px;font-size:14px;">Hello <strong>${safeName}</strong>,</p>
+    <p style="margin:0 0 12px;font-size:14px;color:#475550;">Your payment of <strong>&#8377;${formattedAmt}</strong> for <strong>${safeService}</strong> (Booking #${escapeHtml(String(bookingId).slice(-6).toUpperCase())}) is confirmed.</p>
+    <p style="margin:0 0 12px;font-size:13px;color:#596a64;">Method: ${safeMethod}${safeRef ? ` &middot; Ref: ${safeRef}` : ""}</p>
+  </div>
+</body></html>`;
+  const text = `Hello ${name || "Customer"},\n\nYour payment of Rs. ${formattedAmt} for ${serviceName || "Service"} (Booking ${bookingId}) is confirmed.\nMethod: ${methodLabel || "Online"}${paymentRef ? ` (${paymentRef})` : ""}`;
+  try {
+    return await deliverEmail({
+      to,
+      subject: `Payment receipt: Rs. ${formattedAmt} | ServiGo`,
+      html,
+      text,
+    });
+  } catch (err) {
+    logger.warn({ err: err?.message }, "Payment receipt email failed (non-fatal)");
+    return { failed: true };
+  }
+}
+
 module.exports = {
   getProviderName,
   isEmailProviderConfigured,
@@ -264,5 +307,6 @@ module.exports = {
   clearTestCapturedOtps,
   sendOtpEmail,
   sendSecurityNoticeEmail,
+  sendPaymentReceiptEmail,
   escapeHtml,
 };
