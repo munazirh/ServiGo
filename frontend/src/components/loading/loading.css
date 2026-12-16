@@ -149,12 +149,10 @@
   max-width: 280px;
 }
 
-.sg-loader-brand-title {
-  font-family: var(--font-display);
-  font-size: var(--fs-20);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--brand-dark);
+.sg-loader-brand-title,
+.sg-loader-brand-wordmark {
+  display: block;
+  margin-top: 2px;
 }
 
 .sg-loader-timeout {

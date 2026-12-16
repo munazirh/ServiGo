@@ -1,5 +1,6 @@
 import "../../styles/admin.css";
 import { PortalErrorBoundary } from "../../shared/components/PortalErrorBoundary";
+import { useDocumentTitle } from "../../shared/hooks/useDocumentTitle";
 import { AdminWorkspace } from "../../admin/AdminWorkspace";
 import type {
   AdminAnalytics,
@@ -31,6 +32,7 @@ export interface AdminPortalEntryProps {
 }
 
 export default function AdminPortalEntry(props: AdminPortalEntryProps) {
+  useDocumentTitle("Admin · ServiGo", props.unreadNotifications);
   return (
     <PortalErrorBoundary portalName="Admin Workspace" onReset={() => void props.onRefreshAll()}>
       <div className="app-shell role-admin">

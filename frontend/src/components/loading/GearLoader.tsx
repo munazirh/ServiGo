@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { BrandLogo } from "../BrandLogo";
 
 /**
  * Anti-flicker loading hook:
@@ -221,7 +222,12 @@ export function GearLoader({
       >
         <div className="sg-loader-card">
           {mark}
-          <div className="sg-loader-brand-title">ServiGo</div>
+          <BrandLogo
+            variant="wordmark"
+            tone={tone === "dark" ? "light" : "dark"}
+            size="sm"
+            className="sg-loader-brand-wordmark"
+          />
           {statusText && <span className="sg-loader-label">{statusText}</span>}
           {elapsedSec >= 5 && elapsedSec < 8 && (
             <span className="sg-loader-hint">Free servers take ~30s after idle.</span>

@@ -16,6 +16,7 @@ import {
   saveAuthSession,
   setRememberedIdentifier,
 } from "../utils/session";
+import { BrandLogo } from "./BrandLogo";
 import { GearLoader } from "./loading";
 import { NativeDialog } from "./NativeDialog";
 
@@ -526,7 +527,9 @@ export default function LoginPanel({
           />
           <div className="login-visual-shade" />
           <div className="login-logo">
-            <span>S</span>
+            <span className="login-logo-mark">
+              <BrandLogo variant="symbol" tone="light" size="md" decorative />
+            </span>
             <div>
               <b>ServiGo</b>
               <small>Repair. Track. Relax.</small>
@@ -594,7 +597,9 @@ export default function LoginPanel({
             ×
           </button>
           <div className="mobile-login-logo">
-            <span>S</span>
+            <span className="mobile-login-logo-mark">
+              <BrandLogo variant="symbol" tone="dark" size="md" decorative />
+            </span>
             <div>
               <b>ServiGo</b>
               <small>Repair. Track. Relax.</small>

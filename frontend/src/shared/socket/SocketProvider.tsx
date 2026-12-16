@@ -95,7 +95,7 @@ export function useSocket(): SocketContextValue {
 
 interface SocketProviderProps {
   token: string | null;
-  unreadCount: number;
+  unreadCount?: number;
   onIncomingNotification: (item: NotificationItem & { deepLink?: string }) => void;
   onDomainEvent: (event: RealtimeDomainEvent) => void;
   onReconnectSync: () => void;
@@ -105,7 +105,7 @@ interface SocketProviderProps {
 
 export function SocketProvider({
   token,
-  unreadCount,
+  unreadCount: _unreadCount = 0,
   onIncomingNotification,
   onDomainEvent,
   onReconnectSync,
@@ -132,28 +132,6 @@ export function SocketProvider({
       onForceLogout,
     };
   }, [onIncomingNotification, onDomainEvent, onReconnectSync, onForceLogout]);
-
-  // Document title unread badge when notifications exist
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    const baseTitle = "ServiGo — Home Appliance Repair & Services";
-    if (!token || unreadCount <= 0) {
-      document.title = baseTitle;
-      return;
-    }
-    const updateTitle = () => {
-      document.title =
-        document.visibilityState === "hidden" || unreadCount > 0
-          ? `(${unreadCount}) ServiGo`
-          : baseTitle;
-    };
-    updateTitle();
-    document.addEventListener("visibilitychange", updateTitle);
-    return () => {
-      document.removeEventListener("visibilitychange", updateTitle);
-      document.title = baseTitle;
-    };
-  }, [token, unreadCount]);
 
   useEffect(() => {
     if (!token) {

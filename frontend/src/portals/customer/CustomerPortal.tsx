@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { BrandLogo } from "../../components/BrandLogo";
 import { Icon } from "../../components/Icons";
 import { EmptyState } from "../../components/ui";
 import { BUSINESS_CONFIG } from "../../config/business";
 import { PortalErrorBoundary } from "../../shared/components/PortalErrorBoundary";
+import { useDocumentTitle } from "../../shared/hooks/useDocumentTitle";
 import { useHashRoute } from "../../shared/hooks/useHashRoute";
 import {
   markAllNotificationsRead,
@@ -112,6 +114,11 @@ export default function CustomerPortal({
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.isRead).length,
     [notifications]
+  );
+
+  useDocumentTitle(
+    session ? "ServiGo" : `ServiGo | Doorstep appliance repair in ${BUSINESS_CONFIG.city}`,
+    session ? unreadCount : 0
   );
 
   const selectedService = useMemo(() => {
@@ -341,7 +348,9 @@ export default function CustomerPortal({
               onClick={() => navigate("home")}
               aria-label="ServiGo Home"
             >
-              <span className="cust-brand-mark">S</span>
+              <span className="cust-brand-mark is-brand-logo">
+                <BrandLogo variant="symbol" tone="dark" size="md" decorative />
+              </span>
               <span className="cust-brand-text">
                 <b>ServiGo</b>
                 <small>Repair. Track. Relax.</small>

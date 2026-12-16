@@ -18,6 +18,29 @@ function clearTestCapturedOtps() {
   testCapturedOtps.clear();
 }
 
+function getEmailAssetBaseUrl() {
+  const raw = String(process.env.FRONTEND_URL || "https://servigo.me").trim();
+  const first = raw.split(",")[0]?.trim() || "https://servigo.me";
+  return first.replace(/\/+$/, "");
+}
+
+function buildEmailBrandLockup({ light = false } = {}) {
+  const baseUrl = getEmailAssetBaseUrl();
+  const logoSrc = `${baseUrl}/android-chrome-192x192.png?v=2`;
+  const titleColor = light ? "#ffffff" : "#073d35";
+  const accentColor = light ? "#d9f14d" : "#0a6c5b";
+  return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:10px;">
+    <tr>
+      <td style="vertical-align:middle;padding-right:10px;">
+        <img src="${escapeHtml(logoSrc)}" alt="ServiGo" width="34" height="34" style="display:block;border:0;border-radius:8px;outline:none;text-decoration:none;" />
+      </td>
+      <td style="vertical-align:middle;font-family:Inter,Arial,sans-serif;font-size:18px;font-weight:800;letter-spacing:-0.02em;color:${titleColor};">
+        Servi<span style="color:${accentColor};">Go</span>
+      </td>
+    </tr>
+  </table>`;
+}
+
 function escapeHtml(value = "") {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -139,12 +162,14 @@ function buildOtpTemplate({ name, code, purpose }) {
       ? "Enter this 6-digit verification code to activate your account."
       : "Enter this 6-digit verification code to set a new password.";
 
+  const brandHeader = buildEmailBrandLockup({ light: true });
   const html = `<!DOCTYPE html>
 <html>
 <head><meta charset="UTF-8" /></head>
 <body style="margin:0;padding:24px;background:#f7faf8;font-family:Inter,Arial,sans-serif;color:#13231f;">
   <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e7ecea;border-radius:16px;overflow:hidden;">
     <div style="background:#073d35;padding:22px 24px;color:#ffffff;">
+      ${brandHeader}
       <div style="font-size:12px;letter-spacing:1.2px;color:#d9f14d;font-weight:700;">SERVIGO SECURITY</div>
       <h1 style="margin:6px 0 0;font-size:20px;line-height:1.25;">${escapeHtml(title)}</h1>
     </div>
@@ -172,9 +197,11 @@ function buildSecurityNoticeTemplate({ name, kind }) {
   const body = isPwd
     ? "Your account password was just updated. All active sessions have been signed out for security."
     : "Thank you for verifying your email address. You can now sign in and book appliance services.";
+  const brandHeader = buildEmailBrandLockup({ light: false });
   const html = `<!DOCTYPE html>
 <html><body style="margin:0;padding:24px;background:#f7faf8;font-family:Inter,Arial,sans-serif;color:#13231f;">
   <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e7ecea;border-radius:16px;padding:24px;">
+    ${brandHeader}
     <h2 style="margin:0 0 12px;color:#073d35;">${escapeHtml(title)}</h2>
     <p style="margin:0 0 12px;font-size:14px;">Hello <strong>${safeName}</strong>,</p>
     <p style="margin:0 0 12px;font-size:14px;color:#475550;">${escapeHtml(body)}</p>
@@ -276,9 +303,11 @@ async function sendPaymentReceiptEmail({
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   });
+  const brandHeader = buildEmailBrandLockup({ light: false });
   const html = `<!DOCTYPE html>
 <html><body style="margin:0;padding:24px;background:#f7faf8;font-family:Inter,Arial,sans-serif;color:#13231f;">
   <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e7ecea;border-radius:16px;padding:24px;">
+    ${brandHeader}
     <h2 style="margin:0 0 12px;color:#073d35;">Payment receipt confirmed</h2>
     <p style="margin:0 0 12px;font-size:14px;">Hello <strong>${safeName}</strong>,</p>
     <p style="margin:0 0 12px;font-size:14px;color:#475550;">Your payment of <strong>&#8377;${formattedAmt}</strong> for <strong>${safeService}</strong> (Booking #${escapeHtml(String(bookingId).slice(-6).toUpperCase())}) is confirmed.</p>

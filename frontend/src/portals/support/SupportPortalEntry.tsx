@@ -10,6 +10,7 @@ import {
 import { markNotificationRead } from "../../shared/services/api";
 import { PortalErrorBoundary } from "../../shared/components/PortalErrorBoundary";
 import { getStaffCapabilities } from "../../shared/config/capabilities";
+import { useDocumentTitle } from "../../shared/hooks/useDocumentTitle";
 import { AdminShell } from "../../admin/components/AdminShell";
 import { Drawer } from "../../admin/components/Drawer";
 import { SectionErrorBoundary } from "../../admin/components/ErrorBoundary";
@@ -95,6 +96,7 @@ export default function SupportPortalEntry({
   onLogout,
   onNotify,
 }: SupportPortalEntryProps) {
+  useDocumentTitle("Support · ServiGo", unreadNotifications);
   const capabilities = useMemo(() => getStaffCapabilities("support"), []);
   const {
     route: rawRoute,

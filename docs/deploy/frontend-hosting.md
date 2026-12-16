@@ -37,7 +37,7 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 
 ## 3. Caching Policy
 
-- **`/index.html` and `/manifest.webmanifest`**:
+- **`/index.html` and `/manifest.json`**:
   ```http
   Cache-Control: no-cache, no-store, must-revalidate
   ```
@@ -46,31 +46,41 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
   ```http
   Cache-Control: public, max-age=31536000, immutable
   ```
-- **Static brand images / icons (`/assets/*.png`, `/icons/*`, `/favicon*`)**:
+- **Static brand images / icons (`/favicon.ico`, `/favicon.svg`, `/favicon-16x16.png`, `/favicon-32x32.png`, `/apple-touch-icon.png`, `/android-chrome-192x192.png`, `/android-chrome-512x512.png`, `/maskable-512x512.png`, `/safari-pinned-tab.svg`, `/og-image.png`)**:
   ```http
   Cache-Control: public, max-age=604800, stale-while-revalidate=86400
   ```
+  Ensure `{ "handle": "filesystem" }` (or static precedence) executes **before** any SPA catch-all rewrite to `/index.html` so social crawlers (WhatsApp, X, LinkedIn) and browsers receive the raw icon/image MIME types (`200`) rather than HTML.
 
 ## 4. Vercel Example (`frontend/vercel.json`)
 
 ```json
 {
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
-  ],
-  "headers": [
+  "version": 2,
+  "builds": [
     {
-      "source": "/assets/(.*)",
-      "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
-      ]
+      "src": "package.json",
+      "use": "@vercel/static-build",
+      "config": { "distDir": "build" }
+    }
+  ],
+  "routes": [
+    {
+      "src": "/(favicon\\.ico|favicon\\.svg|favicon-16x16\\.png|favicon-32x32\\.png|apple-touch-icon\\.png|android-chrome-192x192\\.png|android-chrome-512x512\\.png|maskable-512x512\\.png|safari-pinned-tab\\.svg|og-image\\.png)",
+      "headers": {
+        "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400"
+      },
+      "continue": true
     },
     {
-      "source": "/index.html",
-      "headers": [
-        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
-      ]
-    }
+      "src": "/manifest\\.json",
+      "headers": {
+        "Cache-Control": "no-cache, must-revalidate"
+      },
+      "continue": true
+    },
+    { "handle": "filesystem" },
+    { "src": "/(.*)", "dest": "/index.html" }
   ]
 }
 ```
