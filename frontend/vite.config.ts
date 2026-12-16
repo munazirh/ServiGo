@@ -1,8 +1,9 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -12,9 +13,37 @@ const resolvedApiUrl =
   process.env.REACT_APP_API_URL ||
   process.env.API_URL ||
   "";
+const resolvedSiteUrl = (process.env.VITE_SITE_URL || "https://servigo.me").replace(/\/+$/, "");
+
+function readBusinessFacts() {
+  try {
+    const raw = fs.readFileSync(path.resolve(__dirname, "./src/config/business.ts"), "utf8");
+    const brandMatch = raw.match(/brandName:\s*"([^"]+)"/);
+    const cityMatch = raw.match(/city:\s*"([^"]+)"/);
+    return {
+      brandName: brandMatch?.[1] || "ServiGo",
+      city: cityMatch?.[1] || "Godda",
+    };
+  } catch {
+    return { brandName: "ServiGo", city: "Godda" };
+  }
+}
+
+function brandMetaPlugin() {
+  const { brandName, city } = readBusinessFacts();
+  return {
+    name: "servigo-brand-meta",
+    transformIndexHtml(html: string) {
+      return html
+        .replace(/https:\/\/servigo\.me/g, resolvedSiteUrl)
+        .replace(/ServiGo \| Doorstep appliance repair in Godda/g, `${brandName} | Doorstep appliance repair in ${city}`)
+        .replace(/in Godda for AC/g, `in ${city} for AC`);
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), brandMetaPlugin()],
   envPrefix: ["VITE_", "REACT_APP_"],
   define: {
     __SERVIGO_API_URL__: JSON.stringify(resolvedApiUrl),

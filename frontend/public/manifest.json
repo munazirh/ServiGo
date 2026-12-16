@@ -1,26 +1,28 @@
 {
+  "name": "ServiGo",
   "short_name": "ServiGo",
-  "name": "ServiGo · Appliance Care & Admin Portal",
+  "description": "Doorstep home appliance repair marketplace. Repair. Track. Relax.",
   "icons": [
     {
-      "src": "favicon.ico",
-      "sizes": "64x64 32x32 24x24 16x16",
-      "type": "image/x-icon"
-    },
-    {
-      "src": "logo192.png",
-      "type": "image/png",
+      "src": "/android-chrome-192x192.png?v=2",
       "sizes": "192x192",
-      "purpose": "any maskable"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "logo512.png",
-      "type": "image/png",
+      "src": "/android-chrome-512x512.png?v=2",
       "sizes": "512x512",
-      "purpose": "any maskable"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/maskable-512x512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
-  "start_url": "/#/admin/dashboard",
+  "start_url": "/",
   "display": "standalone",
   "theme_color": "#073d35",
   "background_color": "#f7faf8"
