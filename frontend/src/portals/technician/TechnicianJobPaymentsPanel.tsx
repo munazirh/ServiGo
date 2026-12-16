@@ -27,6 +27,14 @@ function inrFromPaise(paise: number) {
   return paise < 0 ? `-₹${formatted}` : `₹${formatted}`;
 }
 
+function techChargeTag(type: string) {
+  if (type === "base_service") return "Quote";
+  if (type === "extra_service") return "Extra";
+  if (type === "part") return "Part";
+  if (type === "discount") return "Discount";
+  return "Charge";
+}
+
 export function TechnicianJobPaymentsPanel({
   job,
   onNotify,
@@ -40,10 +48,10 @@ export function TechnicianJobPaymentsPanel({
 }) {
   const [summary, setSummary] = useState<BookingPaymentSummary | null>(null);
   const [loading, setLoading] = useState(true);
-  const [mode, setMode] = useState<"none" | "extra" | "upi" | "cash">("none");
+  const [sheet, setSheet] = useState<"none" | "extra" | "collect">("none");
+  const [collectMode, setCollectMode] = useState<"cash" | "upi">("cash");
   const [busy, setBusy] = useState(false);
 
-  // Extra charge form
   const [catalogServices, setCatalogServices] = useState<ServiceItem[]>([]);
   const [catalogProducts, setCatalogProducts] = useState<ProductItem[]>([]);
   const [chargeType, setChargeType] = useState<"extra_service" | "part" | "custom">("extra_service");
@@ -53,14 +61,12 @@ export function TechnicianJobPaymentsPanel({
   const [chargeAmountInr, setChargeAmountInr] = useState("");
   const [chargeReason, setChargeReason] = useState("");
 
-  // Online pay-link / QR
   const [payLinkInfo, setPayLinkInfo] = useState<{
     paymentId: string;
     payUrl: string;
     qrDataUrl: string;
   } | null>(null);
 
-  // Cash collection & 4-digit code
   const [cashAmountInr, setCashAmountInr] = useState("");
   const [cashNote, setCashNote] = useState("");
   const [codeInputs, setCodeInputs] = useState<Record<string, string>>({});
@@ -95,16 +101,38 @@ export function TechnicianJobPaymentsPanel({
     return () => window.removeEventListener("servigo:payment-sync", onSync);
   }, [job._id, loadSummary]);
 
-  const openExtraMode = async () => {
-    setMode(mode === "extra" ? "none" : "extra");
+  const toggleExtraSheet = async () => {
+    if (sheet === "extra") {
+      setSheet("none");
+      return;
+    }
+    setSheet("extra");
     if (catalogServices.length === 0) {
       try {
         const [svcs, prods] = await Promise.all([fetchServices(), fetchProducts()]);
         setCatalogServices(svcs.filter((s) => s.isActive));
         setCatalogProducts(prods);
       } catch {
-        // manual custom entry always works
+        // custom charge still works offline
       }
+    }
+  };
+
+  const generateQrLink = async () => {
+    setBusy(true);
+    setCollectMode("upi");
+    try {
+      const res = await createTechnicianPayLink(job._id, { method: "online_upi" });
+      setPayLinkInfo({
+        paymentId: res.payment.id,
+        payUrl: res.payLink?.payUrl || "",
+        qrDataUrl: res.payment.razorpay?.qrImageUrl || res.payLink?.qrDataUrl || "",
+      });
+      await loadSummary();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Could not generate UPI QR.", true);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -112,11 +140,11 @@ export function TechnicianJobPaymentsPanel({
     e.preventDefault();
     const amt = Number(chargeAmountInr);
     if (!chargeName.trim() || !Number.isFinite(amt) || amt <= 0) {
-      onNotify("Enter item name and valid positive amount.", true);
+      onNotify("Enter item name and positive amount.", true);
       return;
     }
     if (chargeReason.trim().length < 3) {
-      onNotify("Please enter a brief reason (at least 3 chars).", true);
+      onNotify("Enter a short reason (min 3 characters).", true);
       return;
     }
     setBusy(true);
@@ -135,42 +163,10 @@ export function TechnicianJobPaymentsPanel({
       setChargeReason("");
       setSelectedServiceId("");
       setSelectedProductId("");
-      setMode("none");
+      setSheet("none");
       await Promise.all([loadSummary(), Promise.resolve(onRefreshJobs())]);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "Could not add charge.", true);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleConfirmFinal = async () => {
-    setBusy(true);
-    try {
-      await confirmBookingFinalAmount(job._id);
-      onNotify("Final amount confirmed cleanly.");
-      await Promise.all([loadSummary(), Promise.resolve(onRefreshJobs())]);
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : "Cannot confirm final amount yet.", true);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleStartUpiCollect = async () => {
-    setBusy(true);
-    setMode("upi");
-    try {
-      const res = await createTechnicianPayLink(job._id, { method: "online_upi" });
-      setPayLinkInfo({
-        paymentId: res.payment.id,
-        payUrl: res.payLink?.payUrl || "",
-        qrDataUrl: res.payment.razorpay?.qrImageUrl || res.payLink?.qrDataUrl || "",
-      });
-      await loadSummary();
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : "Could not generate UPI payment link.", true);
-      setMode("none");
+      onNotify(err instanceof Error ? err.message : "Could not add item.", true);
     } finally {
       setBusy(false);
     }
@@ -189,9 +185,9 @@ export function TechnicianJobPaymentsPanel({
         amountPaise: Math.round(amt * 100),
         note: cashNote.trim() || "Cash collected at doorstep",
       });
-      onNotify(res.message || "Cash recorded — ask customer to confirm or share their 4-digit code.");
+      onNotify(res.message || "Cash recorded — ask customer to confirm.");
       setCashNote("");
-      setMode("none");
+      setSheet("none");
       await Promise.all([loadSummary(), Promise.resolve(onRefreshJobs())]);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Could not record cash.", true);
@@ -203,7 +199,7 @@ export function TechnicianJobPaymentsPanel({
   if (loading && !summary) {
     return (
       <div className="tech-pay-panel">
-        <GearLoader size="sm" label="Checking ledger..." />
+        <GearLoader size="sm" label="Loading billing..." />
       </div>
     );
   }
@@ -221,15 +217,26 @@ export function TechnicianJobPaymentsPanel({
   return (
     <section className="tech-pay-panel" aria-label="Doorstep billing and payment">
       <div className="tech-pay-summary-row">
-        <div>
-          <span className="tech-pay-kicker">BILLING LEDGER</span>
-          <strong className="tnum">
-            Total {inrFromPaise(summary.totals.payablePaise)} · Paid {inrFromPaise(summary.totals.paidPaise)}
-          </strong>
-        </div>
-        <span className={`tech-status-chip ${summary.totals.duePaise === 0 ? "is-completed" : "is-pending"}`}>
-          {summary.totals.duePaise === 0 ? "Settled" : `Due ${inrFromPaise(summary.totals.duePaise)}`}
+        <span className="tech-pay-kicker">Billing &amp; payment</span>
+        <span className={`tech-status-chip ${summary.totals.duePaise === 0 ? "is-completed" : "is-awaiting"}`}>
+          {summary.totals.duePaise === 0 ? "Settled ✓" : `Due ${inrFromPaise(summary.totals.duePaise)}`}
         </span>
+      </div>
+
+      {/* Compact 3-cell horizontal strip */}
+      <div className="tech-pay-strip">
+        <div className="tech-pay-cell">
+          <span>Total</span>
+          <strong className="tnum">{inrFromPaise(summary.totals.payablePaise)}</strong>
+        </div>
+        <div className="tech-pay-cell">
+          <span>Paid</span>
+          <strong className="tnum">{inrFromPaise(summary.totals.paidPaise)}</strong>
+        </div>
+        <div className="tech-pay-cell">
+          <span>Due</span>
+          <strong className="tnum">{inrFromPaise(summary.totals.duePaise)}</strong>
+        </div>
       </div>
 
       {summary.charges.length > 0 && (
@@ -238,13 +245,16 @@ export function TechnicianJobPaymentsPanel({
             .filter((c) => c.status !== "removed")
             .map((c) => (
               <li key={c.chargeId} className="tech-charge-row">
-                <div>
-                  <span>{c.name}</span>
+                <div className="tech-charge-left">
+                  <div>
+                    <span className="tech-charge-badge">{techChargeTag(c.type)}</span>
+                    <b>{c.name}</b>
+                  </div>
                   {c.status === "pending_customer_approval" && (
-                    <small className="tech-tag-warn"> · Awaiting customer approval</small>
+                    <span className="tech-tag-warn">Waiting for customer approval</span>
                   )}
                   {c.status === "declined" && (
-                    <small className="tech-tag-err"> · Declined by customer</small>
+                    <span className="tech-tag-err">Declined by customer</span>
                   )}
                 </div>
                 <div className="tech-charge-right">
@@ -253,7 +263,7 @@ export function TechnicianJobPaymentsPanel({
                     <button
                       type="button"
                       className="tech-mini-remove"
-                      title="Remove extra charge"
+                      aria-label={`Remove ${c.name}`}
                       disabled={busy}
                       onClick={async () => {
                         setBusy(true);
@@ -277,11 +287,10 @@ export function TechnicianJobPaymentsPanel({
         </ul>
       )}
 
-      {/* Pending cash confirmation with 4-digit customer code input */}
       {pendingCashList.map((cp) => (
         <div key={cp.id} className="tech-cash-wait-box">
-          <b>Waiting for customer cash confirmation ({inrFromPaise(cp.amountPaise)})</b>
-          <small>Customer can tap Yes in ServiGo OR share their 4-digit code:</small>
+          <b>Confirm {inrFromPaise(cp.amountPaise)} cash handover</b>
+          <small>Customer taps Yes in ServiGo, OR shares their 4-digit code:</small>
           <div className="tech-code-row">
             <input
               type="text"
@@ -305,16 +314,16 @@ export function TechnicianJobPaymentsPanel({
                 setBusy(true);
                 try {
                   await verifyTechnicianCashCode(job._id, cp.id, codeInputs[cp.id] || "");
-                  onNotify("Cash verified via customer 4-digit code!");
+                  onNotify("Cash confirmed cleanly!");
                   await Promise.all([loadSummary(), Promise.resolve(onRefreshJobs())]);
                 } catch (err) {
-                  onNotify(err instanceof Error ? err.message : "Incorrect confirmation code.", true);
+                  onNotify(err instanceof Error ? err.message : "Incorrect code.", true);
                 } finally {
                   setBusy(false);
                 }
               }}
             >
-              Verify code
+              Verify
             </button>
           </div>
         </div>
@@ -331,63 +340,83 @@ export function TechnicianJobPaymentsPanel({
               onNotify(r.message);
               await Promise.all([loadSummary(), Promise.resolve(onRefreshJobs())]);
             } catch (err) {
-              onNotify(err instanceof Error ? err.message : "Could not check status.", true);
+              onNotify(err instanceof Error ? err.message : "Status check failed.", true);
             } finally {
               setBusy(false);
             }
           }}
-          onRetry={summary.onlineAvailable ? () => void handleStartUpiCollect() : undefined}
+          onRetry={summary.onlineAvailable ? () => void generateQrLink() : undefined}
         />
       )}
 
-      {/* Quick actions row for variable pricing & payment */}
+      {/* Clean 2-button bar */}
       <div className="tech-pay-actions">
-        <button type="button" className="tech-btn-secondary" onClick={() => void openExtraMode()}>
-          {mode === "extra" ? "Close extra form" : "+ Add extra / part"}
+        <button type="button" className="tech-btn-secondary" onClick={() => void toggleExtraSheet()}>
+          {sheet === "extra" ? "Close extra" : "+ Extra / Part"}
         </button>
 
-        {!summary.finalAmountConfirmedAt && pendingApprovalCharges.length === 0 && (
+        {summary.totals.duePaise > 0 ? (
           <button
             type="button"
-            className="tech-btn-secondary"
+            className="tech-btn-primary"
+            onClick={() => {
+              setCashAmountInr(String(Number((summary.totals.duePaise / 100).toFixed(2))));
+              setSheet(sheet === "collect" ? "none" : "collect");
+            }}
+          >
+            {sheet === "collect" ? "Close collect" : `Collect ${inrFromPaise(summary.totals.duePaise)}`}
+          </button>
+        ) : !summary.finalAmountConfirmedAt && pendingApprovalCharges.length === 0 ? (
+          <button
+            type="button"
+            className="tech-btn-primary"
             disabled={busy}
-            onClick={() => void handleConfirmFinal()}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await confirmBookingFinalAmount(job._id);
+                onNotify("Final amount confirmed.");
+                await Promise.all([loadSummary(), Promise.resolve(onRefreshJobs())]);
+              } catch (err) {
+                onNotify(err instanceof Error ? err.message : "Could not confirm.", true);
+              } finally {
+                setBusy(false);
+              }
+            }}
           >
             Confirm final ({inrFromPaise(summary.totals.payablePaise)})
           </button>
+        ) : (
+          <div className="tech-btn-ghost">Final amount locked ✓</div>
         )}
 
-        {summary.totals.duePaise > 0 && (
-          <>
-            <button
-              type="button"
-              className="tech-btn-secondary"
-              disabled={busy}
-              onClick={() => {
-                setCashAmountInr(String(Number((summary.totals.duePaise / 100).toFixed(2))));
-                setMode(mode === "cash" ? "none" : "cash");
-              }}
-            >
-              Collect Cash
-            </button>
-            {summary.onlineAvailable && (
-              <button
-                type="button"
-                className="tech-btn-primary"
-                disabled={busy}
-                onClick={() => void handleStartUpiCollect()}
-              >
-                QR / UPI Link
-              </button>
-            )}
-          </>
+        {summary.totals.duePaise > 0 && !summary.finalAmountConfirmedAt && pendingApprovalCharges.length === 0 && (
+          <button
+            type="button"
+            className="tech-btn-ghost tech-btn-full"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await confirmBookingFinalAmount(job._id);
+                onNotify("Final amount confirmed.");
+                await Promise.all([loadSummary(), Promise.resolve(onRefreshJobs())]);
+              } catch (err) {
+                onNotify(err instanceof Error ? err.message : "Could not confirm.", true);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Confirm final bill ({inrFromPaise(summary.totals.payablePaise)})
+          </button>
         )}
       </div>
 
-      {mode === "extra" && (
+      {sheet === "extra" && (
         <form className="tech-sub-sheet" onSubmit={handleAddCharge}>
           <div className="tech-field">
-            <label htmlFor={`ch-type-${job._id}`}>Charge type</label>
+            <label htmlFor={`ch-type-${job._id}`}>Item type</label>
             <select
               id={`ch-type-${job._id}`}
               value={chargeType}
@@ -397,15 +426,15 @@ export function TechnicianJobPaymentsPanel({
                 setChargeAmountInr("");
               }}
             >
-              <option value="extra_service">Catalog Extra Service</option>
-              <option value="part">Spare Part / Consumable</option>
-              <option value="custom">Custom Field Charge</option>
+              <option value="extra_service">Extra Service</option>
+              <option value="part">Spare Part</option>
+              <option value="custom">Custom Charge</option>
             </select>
           </div>
 
           {chargeType === "extra_service" && catalogServices.length > 0 && (
             <div className="tech-field">
-              <label htmlFor={`ch-svc-${job._id}`}>Select service</label>
+              <label htmlFor={`ch-svc-${job._id}`}>Service</label>
               <select
                 id={`ch-svc-${job._id}`}
                 value={selectedServiceId}
@@ -419,7 +448,7 @@ export function TechnicianJobPaymentsPanel({
                   }
                 }}
               >
-                <option value="">Choose service...</option>
+                <option value="">Select service...</option>
                 {catalogServices.map((s) => (
                   <option key={s._id} value={s._id}>
                     {s.name} (₹{s.price})
@@ -431,7 +460,7 @@ export function TechnicianJobPaymentsPanel({
 
           {chargeType === "part" && catalogProducts.length > 0 && (
             <div className="tech-field">
-              <label htmlFor={`ch-prod-${job._id}`}>Select spare part</label>
+              <label htmlFor={`ch-prod-${job._id}`}>Spare part</label>
               <select
                 id={`ch-prod-${job._id}`}
                 value={selectedProductId}
@@ -445,7 +474,7 @@ export function TechnicianJobPaymentsPanel({
                   }
                 }}
               >
-                <option value="">Choose part...</option>
+                <option value="">Select part...</option>
                 {catalogProducts.map((p) => (
                   <option key={p._id} value={p._id}>
                     {p.name} (₹{p.price})
@@ -456,12 +485,12 @@ export function TechnicianJobPaymentsPanel({
           )}
 
           <div className="tech-field">
-            <label htmlFor={`ch-name-${job._id}`}>Item name</label>
+            <label htmlFor={`ch-name-${job._id}`}>Name</label>
             <input
               id={`ch-name-${job._id}`}
               value={chargeName}
               onChange={(e) => setChargeName(e.target.value)}
-              placeholder="e.g. Copper pipe replacement (1.5m)"
+              placeholder="e.g. Copper pipe (1.5m)"
             />
           </div>
 
@@ -479,76 +508,110 @@ export function TechnicianJobPaymentsPanel({
           </div>
 
           <div className="tech-field">
-            <label htmlFor={`ch-rsn-${job._id}`}>Reason (required for customer)</label>
+            <label htmlFor={`ch-rsn-${job._id}`}>Reason</label>
             <input
               id={`ch-rsn-${job._id}`}
               value={chargeReason}
               onChange={(e) => setChargeReason(e.target.value)}
-              placeholder="e.g. Damaged valve leaking during inspection"
+              placeholder="Why this extra work is needed"
             />
           </div>
 
           <button type="submit" className="tech-btn-primary" disabled={busy}>
-            {busy ? "Saving..." : "Save extra item"}
+            {busy ? "Adding..." : "Add to customer bill"}
           </button>
         </form>
       )}
 
-      {mode === "cash" && (
-        <form className="tech-sub-sheet" onSubmit={handleRecordCash}>
-          <div className="tech-field">
-            <label htmlFor={`cash-amt-${job._id}`}>Cash received from customer (₹)</label>
-            <input
-              id={`cash-amt-${job._id}`}
-              type="number"
-              min="1"
-              step="0.01"
-              value={cashAmountInr}
-              onChange={(e) => setCashAmountInr(e.target.value)}
-            />
-          </div>
-          <div className="tech-field">
-            <label htmlFor={`cash-note-${job._id}`}>Optional note</label>
-            <input
-              id={`cash-note-${job._id}`}
-              value={cashNote}
-              onChange={(e) => setCashNote(e.target.value)}
-              placeholder="e.g. Cash collected after testing"
-            />
-          </div>
-          <button type="submit" className="tech-btn-primary" disabled={busy}>
-            {busy ? "Recording..." : `Record ₹${cashAmountInr || 0} Cash`}
-          </button>
-        </form>
-      )}
-
-      {mode === "upi" && payLinkInfo && (
-        <div className="tech-sub-sheet tech-qr-box">
-          <b>Scan to pay {inrFromPaise(summary.totals.duePaise)}</b>
-          {payLinkInfo.qrDataUrl && (
-            <img
-              src={payLinkInfo.qrDataUrl}
-              alt="UPI payment QR code"
-              className="tech-qr-img"
-            />
-          )}
-          <div className="tech-pay-actions">
+      {sheet === "collect" && (
+        <div className="tech-sub-sheet">
+          <div className="tech-segmented" role="tablist" aria-label="Collection mode">
             <button
               type="button"
-              className="tech-btn-secondary"
-              onClick={() => {
-                if (payLinkInfo.payUrl && navigator.clipboard) {
-                  void navigator.clipboard.writeText(payLinkInfo.payUrl);
-                  onNotify("Payment link copied — share via WhatsApp/SMS.");
-                }
-              }}
+              role="tab"
+              aria-selected={collectMode === "cash"}
+              className={collectMode === "cash" ? "is-active" : ""}
+              onClick={() => setCollectMode("cash")}
             >
-              Copy link
+              Cash collected
             </button>
-            <button type="button" className="tech-btn-ghost" onClick={() => setMode("none")}>
-              Hide QR
-            </button>
+            {summary.onlineAvailable && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={collectMode === "upi"}
+                className={collectMode === "upi" ? "is-active" : ""}
+                onClick={() => {
+                  if (!payLinkInfo) void generateQrLink();
+                  else setCollectMode("upi");
+                }}
+              >
+                QR / UPI Link
+              </button>
+            )}
           </div>
+
+          {collectMode === "cash" ? (
+            <form className="tech-stack" onSubmit={handleRecordCash}>
+              <div className="tech-field">
+                <label htmlFor={`cash-amt-${job._id}`}>Cash received (₹)</label>
+                <input
+                  id={`cash-amt-${job._id}`}
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  value={cashAmountInr}
+                  onChange={(e) => setCashAmountInr(e.target.value)}
+                />
+              </div>
+              <div className="tech-field">
+                <label htmlFor={`cash-note-${job._id}`}>Optional note</label>
+                <input
+                  id={`cash-note-${job._id}`}
+                  value={cashNote}
+                  onChange={(e) => setCashNote(e.target.value)}
+                  placeholder="e.g. Received after test run"
+                />
+              </div>
+              <button type="submit" className="tech-btn-primary" disabled={busy}>
+                {busy ? "Recording..." : `Record ₹${cashAmountInr || 0} Cash`}
+              </button>
+            </form>
+          ) : payLinkInfo ? (
+            <div className="tech-qr-box">
+              <b>Scan to pay {inrFromPaise(summary.totals.duePaise)}</b>
+              {payLinkInfo.qrDataUrl && (
+                <img
+                  src={payLinkInfo.qrDataUrl}
+                  alt="UPI payment QR code"
+                  className="tech-qr-img"
+                />
+              )}
+              <div className="tech-pay-actions">
+                <button
+                  type="button"
+                  className="tech-btn-secondary"
+                  onClick={() => {
+                    if (payLinkInfo.payUrl && navigator.clipboard) {
+                      void navigator.clipboard.writeText(payLinkInfo.payUrl);
+                      onNotify("Pay link copied!");
+                    }
+                  }}
+                >
+                  Copy link
+                </button>
+                <button
+                  type="button"
+                  className="tech-btn-ghost"
+                  onClick={() => void generateQrLink()}
+                >
+                  Refresh QR
+                </button>
+              </div>
+            </div>
+          ) : (
+            <GearLoader size="sm" label="Creating payment link..." />
+          )}
         </div>
       )}
     </section>
