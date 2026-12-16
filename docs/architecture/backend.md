@@ -1,3 +1,5 @@
+<p><img src="../../design-assets/logo/servigo-logo-horizontal.svg" alt="ServiGo" height="36" /></p>
+
 # ServiGo Backend — Complete Architecture & Technical Reference
 
 This document describes the complete, current architecture of the ServiGo backend (`ServiGo-main/backend`), including its runtime stack, security & resilience pipeline, Email OTP verification & password-reset subsystem, MongoDB schemas & indexes, real-time Socket.IO notification engine, Cloudinary/private KYC media pipeline, business state machines, API inventory, operational scripts, and automated tests.

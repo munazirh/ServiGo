@@ -1,8 +1,12 @@
 <div align="center">
 
-# ⚡ ServiGo — Doorstep Appliance Repair & Operations Platform
+<p>
+  <img src="design-assets/logo/servigo-logo-horizontal.svg" alt="ServiGo" height="46" />
+</p>
 
-**A full-stack, multi-role home appliance service booking, technician dispatch, and real-time operations platform.**
+# ServiGo — Doorstep Appliance Repair & Operations Platform
+
+**Repair. Track. Relax.** — A full-stack, multi-role home appliance service booking, technician dispatch, and real-time operations platform.
 
 [![Live App](https://img.shields.io/badge/Live-servigo.me-0a6c5b?style=for-the-badge)](https://servigo.me)
 [![React 19](https://img.shields.io/badge/React-19%20%2B%20TypeScript-073d35?style=for-the-badge&logo=react&logoColor=d9f14d)](frontend/package.json)

@@ -1,3 +1,5 @@
+<p><img src="../../design-assets/logo/servigo-logo-horizontal.svg" alt="ServiGo" height="36" /></p>
+
 # ServiGo Design System & Frontend Architecture
 
 This document provides the complete technical and visual specification of the ServiGo frontend (`ServiGo-main/frontend`), covering design tokens, typography, CSS layering, role-isolated portal routing, shared UI/form/loading primitives, Cloudinary media handling, real-time Socket.IO integration, and the Admin + Customer UI/UX design systems.
