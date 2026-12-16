@@ -14,7 +14,6 @@ import { ConfirmDialog } from "../../components/ui";
 import {
   assignTechnicianToBooking,
   updateAdminBookingStatus,
-  verifyAdminBookingPayment,
 } from "../../shared/services/api";
 import type { AuthUser, BookingItem, ProductItem, ServiceItem } from "../../types";
 import { formatBookingStatus, getInitials } from "../../utils/catalog";
@@ -39,10 +38,8 @@ import type {
 import {
   copyTextToClipboard,
   exportRowsToCsv,
-  formatAbsoluteTime,
   formatDisplayDate,
   formatINRFull,
-  formatRelativeTime,
   isWithinWindow,
   parseItemDate,
   resolveDateWindow,
@@ -1040,6 +1037,7 @@ export function BookingsScreen({
               (persistedNotes[drawerBooking._id] ?? "")
         )}
         onClose={() => setDrawerBookingId(null)}
+        size="lg"
         title={drawerBooking?.serviceName || "Booking Details"}
         subtitle={
           drawerBooking
@@ -1047,68 +1045,18 @@ export function BookingsScreen({
             : undefined
         }
         footer={
-          drawerBooking && (
-            <>
-              <button
-                type="button"
-                className="adm-secondary-btn"
-                onClick={() =>
-                  handleExportBookings(
-                    [drawerBooking],
-                    `booking-${drawerBooking._id.slice(-6)}.csv`
-                  )
-                }
-              >
-                Export CSV
-              </button>
-              <button
-                type="button"
-                className="adm-secondary-btn"
-                onClick={() => setDrawerBookingId(null)}
-              >
-                Close
-              </button>
-            </>
-          )
+          drawerBooking && <button type="button" className="adm-secondary-btn" onClick={() => handleExportBookings([drawerBooking], `booking-${drawerBooking._id.slice(-6)}.csv`)}>Export booking CSV</button>
         }
       >
         {drawerBooking && (
           <div className="adm-drawer-stack">
-            {/* Forest-Green Hero Summary */}
-            <div className="adm-drawer-hero">
-              <div className="adm-drawer-hero-top">
-                <div>
-                  <span className="adm-drawer-hero-kicker">
-                    #{drawerBooking._id.slice(-8).toUpperCase()} · {drawerBooking.category}
-                  </span>
-                  <h3 className="adm-drawer-hero-title">{drawerBooking.serviceName}</h3>
-                </div>
-                <div className="adm-drawer-hero-price tnum">
-                  <strong>{formatINRFull(drawerBooking.price)}</strong>
-                  <span>
-                    {drawerBooking.paymentMethod.toUpperCase()} ·{" "}
-                    {drawerBooking.paymentStatus === "paid"
-                      ? drawerBooking.paymentVerifiedAt
-                        ? "Paid ✓"
-                        : "Unverified"
-                      : drawerBooking.paymentStatus === "failed"
-                        ? "Failed"
-                        : "Pending"}
-                  </span>
-                </div>
-              </div>
-              <div className="adm-drawer-hero-meta tnum">
-                <span>
-                  <Icon name="calendar" size={14} /> {formatDisplayDate(drawerBooking.date)} ·{" "}
-                  {drawerBooking.time || "Flexible"}
-                </span>
-                {drawerBooking.createdAt && (
-                  <time title={formatAbsoluteTime(drawerBooking.createdAt)}>
-                    Placed {formatRelativeTime(drawerBooking.createdAt)}
-                  </time>
-                )}
-              </div>
+            <div className="booking-drawer-summary">
+              <div><small>Status</small><b>{formatBookingStatus(drawerBooking.status)}</b></div>
+              <div><small>Schedule</small><b>{formatDisplayDate(drawerBooking.date)} · {drawerBooking.time || "Flexible"}</b></div>
+              <div><small>Total payable</small><b className="tnum">{formatINRFull(drawerBooking.price)}</b></div>
+              <div><small>Payment</small><b>{drawerBooking.paymentStatus === "paid" ? "Paid" : drawerBooking.paymentStatus === "failed" ? "Failed" : "Unpaid"}</b></div>
             </div>
+            {drawerBooking.status === "completed" && parseItemDate(drawerBooking.date) && parseItemDate(drawerBooking.date)!.getTime() > Date.now() && <div className="booking-drawer-alert" role="status">Completed before scheduled slot</div>}
 
             {/* Workflow Status */}
             <div className="adm-detail-block has-picker">
@@ -1137,7 +1085,7 @@ export function BookingsScreen({
                   aria-label="Update booking status"
                   controlSize="compact"
                   value={drawerBooking.status}
-                  disabled={busyAction}
+                  disabled={busyAction || drawerBooking.status === "completed" || drawerBooking.status === "cancelled"}
                   onChange={(e) =>
                     requestStatusChange(
                       [drawerBooking._id],
@@ -1145,7 +1093,7 @@ export function BookingsScreen({
                     )
                   }
                 >
-                  {STATUS_LIST.map((st) => (
+                  {STATUS_LIST.filter((st) => (drawerBooking.status === "pending" && ["assigned", "cancelled"].includes(st)) || (drawerBooking.status === "assigned" && ["completed", "cancelled"].includes(st))).map((st) => (
                     <option key={st} value={st}>
                       Set {formatBookingStatus(st)}
                     </option>
@@ -1182,7 +1130,7 @@ export function BookingsScreen({
                 </div>
               </div>
 
-              <Combobox
+                <Combobox
                 key={drawerBooking._id}
                 label="Assign or change technician"
                 disabled={
@@ -1298,21 +1246,6 @@ export function BookingsScreen({
               booking={drawerBooking}
               services={services}
               products={products}
-              busyExternal={busyAction}
-              onVerifyLegacyPayment={async (nextStatus) => {
-                setBusyAction(true);
-                try {
-                  await verifyAdminBookingPayment(drawerBooking._id, {
-                    paymentStatus: nextStatus,
-                  });
-                  onNotify(nextStatus === "paid" ? "Payment verified." : "Payment marked pending.");
-                  await onRefresh();
-                } catch (err) {
-                  onNotify(err instanceof Error ? err.message : "Failed to update payment", true);
-                } finally {
-                  setBusyAction(false);
-                }
-              }}
               onCopyReference={async (val) => {
                 await copyTextToClipboard(val);
                 onNotify("Payment reference copied.");
