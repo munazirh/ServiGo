@@ -18,11 +18,11 @@ import { formatDisplayDate } from "../../utils/date";
 const SUPPORT_FAQS = [
   {
     q: "How do I track technician arrival?",
-    a: "As soon as a technician is assigned or accepts your job, your booking stepper updates live and you get their direct phone number to coordinate arrival.",
+    a: "As soon as a technician is assigned or accepts your job, your booking stepper updates automatically and you get their direct phone number to coordinate arrival.",
   },
   {
     q: "What if the technician finds extra part costs?",
-    a: "Labor & diagnostic check are fixed upfront. Spare parts are quoted cleanly before any replacement begins.",
+    a: "Labor & diagnostic check are fixed upfront. Any spare part or extra work is sent to your booking for approval before replacement begins.",
   },
   ...(BUSINESS_CONFIG.verifiedClaims.showWarrantyClaim
     ? [
@@ -35,6 +35,25 @@ const SUPPORT_FAQS = [
   {
     q: "What are the support desk hours?",
     a: `Our ${BUSINESS_CONFIG.city} operations team is reachable ${BUSINESS_CONFIG.supportHours}.`,
+  },
+];
+
+const MORE_HELP_ARTICLES = [
+  {
+    q: "How online UPI & Razorpay payment confirmation works",
+    a: "Once you complete checkout, our server confirms the payment status with Razorpay automatically. If you closed checkout early or switched apps, you can re-open payment or check status anytime inside your booking detail page.",
+  },
+  {
+    q: "Cancelling or changing a scheduled doorstep visit",
+    a: "You can cancel any pending or assigned booking from My Bookings with a quick reason. If you need a different time slot, cancel and rebook the preferred window in two taps.",
+  },
+  {
+    q: "How ServiGo verifies technicians & home visit safety",
+    a: "Every technician on ServiGo completes identity verification, skill screening, and city-area onboarding before receiving job assignments.",
+  },
+  {
+    q: "Understanding Cash on Visit confirmation & digital invoices",
+    a: "When paying cash at the doorstep, confirm the amount handed over right inside your booking screen so your digital payment summary marks settled cleanly.",
   },
 ];
 
@@ -63,6 +82,7 @@ export function CustomerSupport({
   const [submitting, setSubmitting] = useState(false);
   const [faqSearch, setFaqSearch] = useState("");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [showMoreArticles, setShowMoreArticles] = useState(false);
 
   useEffect(() => {
     if (prelinkedBooking) {
@@ -72,11 +92,15 @@ export function CustomerSupport({
     }
   }, [prelinkedBooking]);
 
+  const allArticles = useMemo(() => [...SUPPORT_FAQS, ...MORE_HELP_ARTICLES], []);
+
   const filteredFaqs = useMemo(() => {
     const q = faqSearch.trim().toLowerCase();
-    if (!q) return SUPPORT_FAQS;
-    return SUPPORT_FAQS.filter((f) => `${f.q} ${f.a}`.toLowerCase().includes(q));
-  }, [faqSearch]);
+    if (!q) {
+      return showMoreArticles ? allArticles : SUPPORT_FAQS;
+    }
+    return allArticles.filter((f) => `${f.q} ${f.a}`.toLowerCase().includes(q));
+  }, [faqSearch, showMoreArticles, allArticles]);
 
   const handleSubmitTicket = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,25 +145,29 @@ export function CustomerSupport({
         </div>
       </div>
 
-      {/* Instant Contact Strip */}
-      <div className="cust-grid-2">
-        <div className="cust-card">
-          <b>Call Helpline</b>
-          <p>Speak directly with our local dispatch desk ({BUSINESS_CONFIG.supportHours}).</p>
+      {/* Instant Contact Strip (1 row, 2 balanced columns) */}
+      <div className="cust-support-contact-grid">
+        <div className="cust-card cust-contact-card">
+          <div className="cust-contact-copy">
+            <b>Call Helpline</b>
+            <small>{BUSINESS_CONFIG.supportHours}</small>
+          </div>
           <a href={`tel:${BUSINESS_CONFIG.helplineTel}`} className="cust-btn cust-btn-primary">
-            <Icon name="phone" size={16} /> {BUSINESS_CONFIG.helplineDisplay}
+            <Icon name="phone" size={16} /> <span>{BUSINESS_CONFIG.helplineDisplay}</span>
           </a>
         </div>
-        <div className="cust-card">
-          <b>WhatsApp Desk</b>
-          <p>Share photos of an appliance fault for faster assistance.</p>
+        <div className="cust-card cust-contact-card">
+          <div className="cust-contact-copy">
+            <b>WhatsApp Desk</b>
+            <small>Share fault photos for quick help</small>
+          </div>
           <a
             href={`https://wa.me/${BUSINESS_CONFIG.whatsappNumber}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="cust-btn cust-btn-secondary"
+            className="cust-btn cust-btn-whatsapp"
           >
-            Message on WhatsApp →
+            <Icon name="whatsapp" size={17} /> <span>WhatsApp support</span>
           </a>
         </div>
       </div>
@@ -308,6 +336,19 @@ export function CustomerSupport({
             </div>
           ))}
         </div>
+        {!faqSearch.trim() && (
+          <div className="cust-support-more-row">
+            <button
+              type="button"
+              className="cust-btn cust-btn-secondary"
+              onClick={() => setShowMoreArticles((prev) => !prev)}
+            >
+              {showMoreArticles
+                ? "Show fewer articles"
+                : `More help articles (${MORE_HELP_ARTICLES.length})`}
+            </button>
+          </div>
+        )}
       </section>
     </section>
   );

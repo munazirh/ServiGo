@@ -77,7 +77,8 @@ function buildGearPath(
   return pts.join(" ");
 }
 
-const BRAND_8_GEAR = buildGearPath(8, 22, 16.4, 8.2);
+const BRAND_8_GEAR = buildGearPath(8, 19.5, 14.5, 6.8);
+const ACCENT_6_GEAR = buildGearPath(6, 11.2, 8.1, 3.6);
 
 const SIZE_PX: Record<"sm" | "md" | "lg", number> = {
   sm: 16,
@@ -146,68 +147,64 @@ export function GearLoader({
       <svg
         width={px}
         height={px}
-        viewBox="-32 -32 64 64"
+        viewBox="-30 -30 68 64"
         fill="none"
         aria-hidden="true"
         className="sg-gear-svg"
       >
         <defs>
-          <linearGradient id={gradId} x1="-22" y1="-22" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+          <linearGradient id={gradId} x1="-20" y1="-20" x2="20" y2="20" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="var(--sg-gear-hi, #0a6c5b)" />
             <stop offset="100%" stopColor="var(--sg-gear-lo, #073d35)" />
           </linearGradient>
         </defs>
 
-        {/* Precision outer orbital lime accent ring */}
-        <circle
-          cx="0"
-          cy="0"
-          r="27"
-          className="sg-orbit-track"
-          strokeWidth={size === "sm" ? "4" : "2.4"}
-        />
-        {!done && (
-          <circle
-            cx="0"
-            cy="0"
-            r="27"
-            className="sg-orbit-arc"
-            strokeWidth={size === "sm" ? "4.4" : "3"}
-            strokeDasharray="48 122"
-            strokeLinecap="round"
-          />
-        )}
-
-        {/* Precision 8-tooth geometric ServiGo gear */}
-        <g className={done ? "sg-gear-static" : "sg-gear-cw"}>
-          <path
-            d={BRAND_8_GEAR}
-            fill={`url(#${gradId})`}
-            stroke="var(--sg-gear-stroke, #073d35)"
-            strokeWidth={size === "sm" ? "1.6" : "1.2"}
-            strokeLinejoin="round"
-            fillRule="evenodd"
-          />
-          <circle
-            cx="0"
-            cy="0"
-            r="12.2"
-            className="sg-gear-bevel"
-            strokeWidth={size === "sm" ? "1.2" : "1"}
-          />
+        {/* Primary 8-tooth ServiGo gear (centered slightly left-up) */}
+        <g transform="translate(-5, -2)">
+          <g className={done ? "sg-gear-static" : "sg-gear-cw"}>
+            <path
+              d={BRAND_8_GEAR}
+              fill={`url(#${gradId})`}
+              stroke="var(--sg-gear-stroke, #073d35)"
+              strokeWidth={size === "sm" ? "1.4" : "1.1"}
+              strokeLinejoin="round"
+              fillRule="evenodd"
+            />
+            <circle
+              cx="0"
+              cy="0"
+              r="10.4"
+              className="sg-gear-bevel"
+              strokeWidth={size === "sm" ? "1.1" : "0.9"}
+            />
+          </g>
+          {done ? (
+            <path
+              d="M-4.6,0.4 L-1.4,3.6 L5.2,-3.4"
+              className="sg-gear-check"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : (
+            <circle cx="0" cy="0" r={size === "sm" ? "2.6" : "3"} className="sg-hub-dot" />
+          )}
         </g>
 
-        {/* Hub highlight / completion check glyph */}
-        {done ? (
-          <path
-            d="M-5.2,0.4 L-1.6,4 L5.8,-3.8"
-            className="sg-gear-check"
-            strokeWidth="3.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ) : (
-          <circle cx="0" cy="0" r={size === "sm" ? "3.2" : "3.6"} className="sg-hub-dot" />
+        {/* Interlocking counter-rotating 6-tooth lime accent gear */}
+        {!done && (
+          <g transform="translate(19.5, 13.5)">
+            <g className="sg-gear-ccw">
+              <path
+                d={ACCENT_6_GEAR}
+                className="sg-gear-lime"
+                strokeWidth={size === "sm" ? "1.2" : "1"}
+                strokeLinejoin="round"
+                fillRule="evenodd"
+              />
+            </g>
+            <circle cx="0" cy="0" r="2" className="sg-lime-hub" />
+          </g>
         )}
       </svg>
     </span>
@@ -249,10 +246,10 @@ export function GearLoader({
 
   if (resolvedVariant === "overlay") {
     return (
-      <div className={`sg-boot-overlay tone-${tone}`} role="status" aria-live="polite">
-        <div className="sg-loader-card is-compact">
+      <div className="sg-overlay-float" role="status" aria-live="polite">
+        <div className="sg-overlay-pill tone-dark">
           {mark}
-          {statusText && <span className="sg-loader-label">{statusText}</span>}
+          <span className="sg-overlay-pill-text">{statusText || "Working..."}</span>
         </div>
       </div>
     );

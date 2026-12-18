@@ -53,6 +53,21 @@
   animation: sgGearRotate 2.8s linear infinite;
 }
 
+.sg-gear-ccw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sgOrbitSweep 2.1s linear infinite;
+}
+
+.sg-gear-lime {
+  fill: var(--lime);
+  stroke: var(--brand-dark);
+}
+
+.sg-lime-hub {
+  fill: var(--brand-dark);
+}
+
 .sg-gear-static {
   transform: scale(1.04);
   transition: transform 200ms ease-out;
@@ -147,6 +162,41 @@
 .sg-loader-card.is-compact {
   padding: 22px 26px;
   max-width: 280px;
+}
+
+.sg-overlay-float {
+  position: fixed;
+  top: 16px;
+  left: 0;
+  right: 0;
+  z-index: var(--z-loader);
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.sg-overlay-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  background: var(--brand-dark);
+  border: 1px solid rgba(217, 241, 77, 0.36);
+  box-shadow: 0 14px 30px rgba(7, 61, 53, 0.24);
+  max-width: 340px;
+}
+
+.sg-overlay-pill-text {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sg-loader-brand-title,
@@ -350,6 +400,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sg-gear-cw,
+  .sg-gear-ccw,
   .sg-orbit-arc {
     animation: sgPulse 1.8s ease-in-out infinite;
   }

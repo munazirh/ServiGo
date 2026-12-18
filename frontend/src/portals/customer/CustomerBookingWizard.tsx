@@ -8,6 +8,7 @@ import {
   abandonRazorpayPayment,
   createBooking,
   createBookingOnlinePayment,
+  failLedgerPayment,
   fetchPaymentsConfig,
   verifyLedgerPayment,
 } from "../../shared/services/api";
@@ -307,6 +308,7 @@ export function CustomerBookingWizard({
   const [furthestStep, setFurthestStep] = useState(1);
 
   useEffect(() => {
+    if (!open || !user) return;
     let active = true;
     void fetchPaymentsConfig()
       .then((cfg) => {
@@ -321,7 +323,7 @@ export function CustomerBookingWizard({
     return () => {
       active = false;
     };
-  }, []);
+  }, [open, user]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [confirmedBooking, setConfirmedBooking] = useState<BookingItem | null>(null);
@@ -834,6 +836,7 @@ export function CustomerBookingWizard({
           },
         });
         if ("cancelled" in outcome) {
+          await failLedgerPayment(order.payment.id, outcome.reason).catch(() => {});
           throw new Error(outcome.reason || "Online checkout was cancelled.");
         }
         const verified = await verifyLedgerPayment(order.payment.id, outcome);

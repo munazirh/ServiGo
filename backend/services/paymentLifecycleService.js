@@ -169,11 +169,13 @@ async function sendReceiptNonFatal({ booking, payment }) {
   }
 }
 
-async function buildBookingPaymentSummary(bookingId, viewerRole = "customer") {
+async function buildBookingPaymentSummary(bookingId, viewerRole = "customer", preloadedBooking = null) {
   const [booking, payments] = await Promise.all([
-    Booking.findById(bookingId)
-      .select("user technician status serviceName price paymentMethod paymentStatus paymentVerificationMethod paymentReference paymentVerifiedAt paymentState dueVersion finalAmountConfirmedAt charges totals")
-      .lean(),
+    preloadedBooking
+      ? Promise.resolve(preloadedBooking)
+      : Booking.findById(bookingId)
+          .select("user technician status serviceName price paymentMethod paymentStatus paymentVerificationMethod paymentReference paymentVerifiedAt paymentState dueVersion finalAmountConfirmedAt charges totals")
+          .lean(),
     Payment.find({ booking: bookingId }).sort({ createdAt: -1 }).lean(),
   ]);
   if (!booking) return null;

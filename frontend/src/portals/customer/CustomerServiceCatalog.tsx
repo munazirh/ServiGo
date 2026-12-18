@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Icon, LazyImage } from "../../components/Icons";
 import { ThemedSelect } from "../../components/ThemedSelect";
 import { CardsSkeleton } from "../../components/loading";
@@ -15,6 +15,7 @@ interface CustomerServiceCatalogProps {
   loading: boolean;
   selectedService: ServiceItem | null;
   activeCategory: string;
+  initialSearch?: string;
   onCategoryChange: (cat: string) => void;
   onSelectService: (srv: ServiceItem | null) => void;
   onBook: (serviceId: string) => void;
@@ -48,12 +49,16 @@ export function CustomerServiceCatalog({
   loading,
   selectedService,
   activeCategory,
+  initialSearch = "",
   onCategoryChange,
   onSelectService,
   onBook,
   onBackHome,
 }: CustomerServiceCatalogProps) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
+  useEffect(() => {
+    setSearch(initialSearch);
+  }, [initialSearch]);
   const [sortBy, setSortBy] = useState<"default" | "price-asc" | "price-desc" | "eta">(
     "default"
   );
@@ -168,6 +173,14 @@ export function CustomerServiceCatalog({
 
   return (
     <section aria-label="Service catalog">
+      <nav className="cust-breadcrumb" aria-label="Breadcrumb">
+        <button type="button" className="cust-breadcrumb-link" onClick={onBackHome}>
+          Home
+        </button>
+        <span aria-hidden="true">›</span>
+        <span>All services</span>
+      </nav>
+
       <div className="cust-section-head">
         <div>
           <h2>Explore Home Services</h2>
@@ -178,7 +191,7 @@ export function CustomerServiceCatalog({
         </button>
       </div>
 
-      <div className="cust-form-grid cust-form-grid-2">
+      <div className="cust-form-grid cust-form-grid-2 cust-catalog-controls">
         <div className="cust-field">
           <label htmlFor="cust-cat-search">Search catalog</label>
           <input

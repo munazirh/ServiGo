@@ -21,14 +21,24 @@ function formatCustomerPaymentLabel(booking: BookingItem): string {
   if (booking.paymentState === "refunded") return "Refunded";
   if (booking.paymentState === "on_hold") return "Payment under review";
   if (booking.paymentState === "partially_paid") return "Partially paid · balance due";
-  if (booking.paymentStatus === "paid" || booking.paymentState === "paid") {
+  if (
+    booking.paymentStatus === "paid" ||
+    booking.paymentState === "paid" ||
+    booking.paymentState === "overpaid"
+  ) {
     return COPY.customerPaymentStatus.paid;
   }
-  if (booking.paymentStatus === "failed") return "Payment failed · retry available";
+  if (booking.paymentStatus === "failed") return "Payment cancelled · retry available";
   if (booking.paymentMethod === "cash") {
     return COPY.customerPaymentStatus.cash;
   }
-  if (booking.razorpayOrderId) return "Awaiting Razorpay payment";
+  if (
+    booking.razorpayOrderId ||
+    booking.paymentVerificationMethod === "razorpay" ||
+    booking.paymentState === "unpaid"
+  ) {
+    return "Awaiting online payment";
+  }
   return COPY.customerPaymentStatus.confirming;
 }
 
@@ -50,7 +60,7 @@ export function CustomerBookings({
   bookings,
   loading,
   selectedBookingId,
-  isLiveConnected = false,
+  isLiveConnected: _isLiveConnected = false,
   onSelectBooking,
   onRefresh,
   onBookAgain,
@@ -166,10 +176,19 @@ export function CustomerBookings({
   const renderStepper = (b: BookingItem) => {
     if (b.status === "cancelled") {
       return (
-        <div className="cust-stepper">
-          <div className="cust-step-node is-done">Booked</div>
-          <div className="cust-step-node is-cancelled">Cancelled</div>
-          <div className="cust-step-node">Closed</div>
+        <div className="cust-stepper" aria-label="Booking progress">
+          <div className="cust-step-node is-done">
+            <span className="cust-step-num">1</span>
+            <span>Booked</span>
+          </div>
+          <div className="cust-step-node is-cancelled">
+            <span className="cust-step-num">×</span>
+            <span>Cancelled</span>
+          </div>
+          <div className="cust-step-node">
+            <span className="cust-step-num">3</span>
+            <span>Closed</span>
+          </div>
         </div>
       );
     }
@@ -178,21 +197,28 @@ export function CustomerBookings({
     const step3Done = b.status === "completed";
     const step2Label =
       b.technicianAction === "accepted"
-        ? "Tech confirmed"
+        ? "Tech Confirmed"
         : b.technician
-          ? "Tech assigned"
-          : "Assigning tech";
+          ? "Tech Assigned"
+          : "Assigning Tech";
 
     return (
       <div className="cust-stepper" aria-label="Booking progress">
         <div className={`cust-step-node ${step1Done ? "is-done" : ""}`}>
-          1. Booked
+          <span className="cust-step-num">1</span>
+          <span>Booked</span>
         </div>
-        <div className={`cust-step-node ${step2Done ? "is-done" : ""}`}>
-          2. {step2Label}
+        <div
+          className={`cust-step-node ${
+            step2Done ? "is-done" : "is-current"
+          }`}
+        >
+          <span className="cust-step-num">2</span>
+          <span>{step2Label}</span>
         </div>
         <div className={`cust-step-node ${step3Done ? "is-done" : ""}`}>
-          3. Completed
+          <span className="cust-step-num">3</span>
+          <span>Completed</span>
         </div>
       </div>
     );
@@ -440,11 +466,8 @@ export function CustomerBookings({
       <div className="cust-section-head">
         <div>
           <h2>My Bookings</h2>
-          <p>Track live technician assignment and view invoices</p>
+          <p>Track technician assignment and view invoices</p>
         </div>
-        <span className={`cust-live-dot ${isLiveConnected ? "is-live" : ""}`}>
-          {isLiveConnected ? "Live" : "Sync"}
-        </span>
       </div>
 
       <div className="cust-tab-row" role="tablist" aria-label="Booking status tabs">

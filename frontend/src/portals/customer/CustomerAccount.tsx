@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "../../components/Icons";
+import { PhoneInput } from "../../components/PhoneInput";
 import { ConfirmDialog, EmptyState } from "../../components/ui";
+import { BUSINESS_CONFIG } from "../../config/business";
+import { updateCurrentUserProfile } from "../../shared/services/api";
 import type { AuthUser, SavedAddress } from "../../types";
 import { getInitials } from "../../utils/catalog";
 import { getSavedAddresses, saveAddressesList } from "../../utils/session";
@@ -9,8 +12,7 @@ const SOUND_PREF_KEY = "servigo-notif-sound";
 
 interface CustomerAccountProps {
   user: AuthUser;
-  unreadNotifications: number;
-  onOpenNotifications: () => void;
+  onUserUpdated?: (user: AuthUser) => void;
   onOpenSupport: () => void;
   onLogout: () => void;
   onNotify: (msg: string, isError?: boolean) => void;
@@ -18,59 +20,150 @@ interface CustomerAccountProps {
 
 export function CustomerAccount({
   user,
-  unreadNotifications,
-  onOpenNotifications,
+  onUserUpdated,
   onOpenSupport,
   onLogout,
   onNotify,
 }: CustomerAccountProps) {
   const [addresses, setAddresses] = useState<SavedAddress[]>(() => getSavedAddresses());
   const [addingAddr, setAddingAddr] = useState(false);
+  const [editingAddrId, setEditingAddrId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(
     () => localStorage.getItem(SOUND_PREF_KEY) === "true"
   );
 
+  // Profile editor state
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileName, setProfileName] = useState(user.name || "");
+  const [profileEmail, setProfileEmail] = useState(user.email || "");
+  const [profilePhone, setProfilePhone] = useState((user.phone || "").replace(/\D/g, "").slice(-10));
+  const [profileErr, setProfileErr] = useState("");
+
+  useEffect(() => {
+    setProfileName(user.name || "");
+    setProfileEmail(user.email || "");
+    setProfilePhone((user.phone || "").replace(/\D/g, "").slice(-10));
+  }, [user]);
+
+  // Saved address form state
   const [label, setLabel] = useState("Home");
-  const fullName = user.name || "";
-  const phone = user.phone || "";
   const [line1, setLine1] = useState("");
-  const [city, setCity] = useState("Godda");
-  const [stateName, setStateName] = useState("Jharkhand");
-  const [pincode, setPincode] = useState("814133");
+  const [city, setCity] = useState(BUSINESS_CONFIG.city);
+  const [stateName, setStateName] = useState(BUSINESS_CONFIG.state);
+  const [pincode, setPincode] = useState(BUSINESS_CONFIG.defaultPincode);
 
   const persistAddrs = (next: SavedAddress[]) => {
     saveAddressesList(next);
     setAddresses(next);
   };
 
-  const handleAddAddress = (e: React.FormEvent) => {
+  const resetAddrForm = () => {
+    setLabel("Home");
+    setLine1("");
+    setCity(BUSINESS_CONFIG.city);
+    setStateName(BUSINESS_CONFIG.state);
+    setPincode(BUSINESS_CONFIG.defaultPincode);
+    setEditingAddrId(null);
+    setAddingAddr(false);
+  };
+
+  const startEditAddress = (addr: SavedAddress) => {
+    setEditingAddrId(addr.id);
+    setLabel(addr.label);
+    setLine1(addr.addressLine1);
+    setCity(addr.city);
+    setStateName(addr.state);
+    setPincode(addr.pincode);
+    setAddingAddr(true);
+  };
+
+  const handleSaveAddress = (e: React.FormEvent) => {
     e.preventDefault();
     if (!line1.trim() || !/^\d{6}$/.test(pincode.trim())) {
       onNotify("Enter a valid street address and 6-digit pincode.", true);
       return;
     }
+    if (editingAddrId) {
+      const updated = addresses.map((a) =>
+        a.id === editingAddrId
+          ? {
+              ...a,
+              label: label.trim() || "Home",
+              fullName: user.name,
+              phone: user.phone || "",
+              addressLine1: line1.trim(),
+              city: city.trim() || BUSINESS_CONFIG.city,
+              state: stateName.trim() || BUSINESS_CONFIG.state,
+              pincode: pincode.trim(),
+            }
+          : a
+      );
+      persistAddrs(updated);
+      resetAddrForm();
+      onNotify("Address updated.");
+      return;
+    }
     const created: SavedAddress = {
       id: `addr-${Date.now()}`,
       label: label.trim() || "Home",
-      fullName: fullName.trim() || user.name,
-      phone: phone.trim() || user.phone || "",
+      fullName: user.name,
+      phone: user.phone || "",
       addressLine1: line1.trim(),
-      city: city.trim() || "Godda",
-      state: stateName.trim() || "Jharkhand",
+      city: city.trim() || BUSINESS_CONFIG.city,
+      state: stateName.trim() || BUSINESS_CONFIG.state,
       pincode: pincode.trim(),
       isDefault: addresses.length === 0,
     };
     persistAddrs([created, ...addresses]);
-    setLine1("");
-    setAddingAddr(false);
+    resetAddrForm();
     onNotify("Address saved.");
   };
 
   const handleSetDefault = (id: string) => {
     persistAddrs(addresses.map((a) => ({ ...a, isDefault: a.id === id })));
     onNotify("Default address updated.");
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProfileErr("");
+    const cleanName = profileName.trim();
+    const cleanEmail = profileEmail.trim().toLowerCase();
+    const cleanPhone = profilePhone.replace(/\D/g, "").slice(-10);
+
+    if (cleanName.length < 2) {
+      setProfileErr("Enter your full name (at least 2 characters).");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setProfileErr("Enter a valid email address.");
+      return;
+    }
+    if (cleanPhone.length !== 10) {
+      setProfileErr("Enter a valid 10-digit mobile number.");
+      return;
+    }
+
+    try {
+      setSavingProfile(true);
+      const res = await updateCurrentUserProfile({
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+      });
+      onUserUpdated?.(res.user);
+      setEditingProfile(false);
+      onNotify("Profile updated.");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not update profile.";
+      setProfileErr(msg);
+      onNotify(msg, true);
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const toggleSound = () => {
@@ -82,27 +175,100 @@ export function CustomerAccount({
 
   return (
     <section aria-label="Customer account">
-      {/* Profile Hero Card */}
-      <article className="cust-card">
-        <div className="cust-section-head">
-          <div className="cust-top-actions">
-            <span className="cust-brand-mark">{getInitials(user.name)}</span>
-            <div>
+      {/* Attractive Consumer Profile Hero */}
+      <article className="cust-account-hero">
+        <div className="cust-account-hero-main">
+          <span className="cust-account-avatar">{getInitials(user.name)}</span>
+          <div className="cust-account-identity">
+            <div className="cust-account-name-row">
               <h2>{user.name}</h2>
-              <small className="cust-tnum">
-                {user.email} {user.phone ? `· ${user.phone}` : ""}
-              </small>
+              <span className="cust-account-badge">Verified member</span>
+            </div>
+            <div className="cust-account-meta cust-tnum">
+              <span>{user.email}</span>
+              {user.phone && <span>· {user.phone}</span>}
             </div>
           </div>
-          <button
-            type="button"
-            className="cust-btn cust-btn-secondary"
-            onClick={onOpenNotifications}
-          >
-            <Icon name="bell" size={16} /> Notifications ({unreadNotifications})
-          </button>
         </div>
+        <button
+          type="button"
+          className="cust-btn cust-btn-lime"
+          onClick={() => {
+            setProfileErr("");
+            setEditingProfile((v) => !v);
+          }}
+        >
+          {editingProfile ? "Close editor" : "Edit profile"}
+        </button>
       </article>
+
+      {/* Personal Information Editor */}
+      {editingProfile && (
+        <article className="cust-card cust-section">
+          <div className="cust-section-head">
+            <div>
+              <h3>Update personal details</h3>
+              <p>Keep your name, contact number, and booking receipt email up to date</p>
+            </div>
+          </div>
+          <form className="cust-form-grid" onSubmit={(e) => void handleSaveProfile(e)}>
+            <div className="cust-form-grid cust-form-grid-2">
+              <div className="cust-field">
+                <label htmlFor="ca-prof-name">Full name</label>
+                <input
+                  id="ca-prof-name"
+                  className="cust-input"
+                  value={profileName}
+                  onChange={(e) => setProfileName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="cust-field">
+                <label htmlFor="ca-prof-email">Email address</label>
+                <input
+                  id="ca-prof-email"
+                  type="email"
+                  className="cust-input"
+                  value={profileEmail}
+                  onChange={(e) => setProfileEmail(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+            <div className="cust-field">
+              <PhoneInput
+                id="ca-prof-phone"
+                label="Mobile number"
+                value={profilePhone}
+                onChange={setProfilePhone}
+                required
+              />
+            </div>
+            {profileErr && (
+              <p className="cust-inline-err" role="alert">
+                {profileErr}
+              </p>
+            )}
+            <div className="cust-chip-row">
+              <button
+                type="submit"
+                className="cust-btn cust-btn-primary"
+                disabled={savingProfile}
+              >
+                {savingProfile ? "Saving..." : "Save changes"}
+              </button>
+              <button
+                type="button"
+                className="cust-btn cust-btn-secondary"
+                onClick={() => setEditingProfile(false)}
+                disabled={savingProfile}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </article>
+      )}
 
       <div className="cust-section cust-grid-2">
         {/* Saved Addresses */}
@@ -110,19 +276,26 @@ export function CustomerAccount({
           <div className="cust-section-head">
             <div>
               <h3>Saved addresses</h3>
-              <p>Pre-filled automatically when you book a technician</p>
+              <p>Manage Home, Office, or family visit addresses</p>
             </div>
             <button
               type="button"
               className="cust-btn cust-btn-secondary"
-              onClick={() => setAddingAddr((v) => !v)}
+              onClick={() => {
+                if (addingAddr) {
+                  resetAddrForm();
+                } else {
+                  setEditingAddrId(null);
+                  setAddingAddr(true);
+                }
+              }}
             >
-              {addingAddr ? "Cancel" : "+ Add"}
+              {addingAddr ? "Cancel" : "+ Add address"}
             </button>
           </div>
 
           {addingAddr && (
-            <form className="cust-form-grid" onSubmit={handleAddAddress}>
+            <form className="cust-form-grid" onSubmit={handleSaveAddress}>
               <div className="cust-form-grid cust-form-grid-2">
                 <div className="cust-field">
                   <label htmlFor="ca-lbl">Label</label>
@@ -177,7 +350,7 @@ export function CustomerAccount({
                 </div>
               </div>
               <button type="submit" className="cust-btn cust-btn-primary">
-                Save address
+                {editingAddrId ? "Update address" : "Save address"}
               </button>
             </form>
           )}
@@ -191,12 +364,20 @@ export function CustomerAccount({
           ) : (
             <div className="cust-form-grid">
               {addresses.map((addr) => (
-                <div className="cust-card" key={addr.id}>
+                <div className="cust-addr-item" key={addr.id}>
                   <div className="cust-section-head">
                     <b>
-                      {addr.label} {addr.isDefault ? "· Default" : ""}
+                      {addr.label}{" "}
+                      {addr.isDefault && <span className="cust-default-pill">Default</span>}
                     </b>
                     <div className="cust-chip-row">
+                      <button
+                        type="button"
+                        className="cust-link-btn"
+                        onClick={() => startEditAddress(addr)}
+                      >
+                        Edit
+                      </button>
                       {!addr.isDefault && (
                         <button
                           type="button"
@@ -225,14 +406,35 @@ export function CustomerAccount({
           )}
         </article>
 
-        {/* Preferences & Session */}
+        {/* Preferences & Account Actions */}
         <article className="cust-card">
-          <h3>Preferences &amp; safety</h3>
-          <div className="cust-card">
+          <h3>Account details &amp; preferences</h3>
+          <div className="cust-summary-card">
+            <div className="cust-summary-row">
+              <span>Name</span>
+              <b>{user.name}</b>
+            </div>
+            <div className="cust-summary-row">
+              <span>Email</span>
+              <b className="cust-tnum">{user.email}</b>
+            </div>
+            <div className="cust-summary-row">
+              <span>Phone</span>
+              <b className="cust-tnum">{user.phone || "Not added"}</b>
+            </div>
+            <div className="cust-summary-row">
+              <span>Service city</span>
+              <b>
+                {BUSINESS_CONFIG.city}, {BUSINESS_CONFIG.state}
+              </b>
+            </div>
+          </div>
+
+          <div className="cust-addr-item">
             <div className="cust-section-head">
               <div>
-                <b>Live update alert tone</b>
-                <p>Soft sound chime on incoming booking updates (off by default)</p>
+                <b>Live update chime</b>
+                <p>Soft sound for incoming technician alerts</p>
               </div>
               <button
                 type="button"
@@ -244,11 +446,6 @@ export function CustomerAccount({
                 {soundEnabled ? "On" : "Off"}
               </button>
             </div>
-          </div>
-
-          <div className="cust-card">
-            <b>Payments</b>
-            <p>UPI Instant Pay, Card, and Cash on Visit are supported at checkout.</p>
           </div>
 
           <div className="cust-chip-row">
@@ -274,7 +471,6 @@ export function CustomerAccount({
         <ConfirmDialog
           open={Boolean(deleteId)}
           title="Remove saved address?"
-          message="You can add it back anytime."
           confirmLabel="Remove"
           danger
           onCancel={() => setDeleteId(null)}
@@ -290,7 +486,6 @@ export function CustomerAccount({
         <ConfirmDialog
           open={confirmLogout}
           title="Sign out of ServiGo?"
-          message="Your saved booking drafts and addresses stay ready on this device."
           confirmLabel="Sign out"
           danger
           onCancel={() => setConfirmLogout(false)}

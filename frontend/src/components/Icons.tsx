@@ -23,7 +23,8 @@ export type IconName =
   | "ticket"
   | "tools"
   | "user"
-  | "wallet";
+  | "wallet"
+  | "whatsapp";
 
 const paths: Record<IconName, React.ReactNode> = {
   arrow: <path d="M5 12h14M14 7l5 5-5 5" />,
@@ -102,6 +103,12 @@ const paths: Record<IconName, React.ReactNode> = {
     <>
       <path d="M3 6h16a2 2 0 0 1 2 2v11H5a2 2 0 0 1-2-2V6Zm0 0 13-3v3" />
       <path d="M16 12h5v4h-5a2 2 0 0 1 0-4Z" />
+    </>
+  ),
+  whatsapp: (
+    <>
+      <path d="M21 11.5a8.5 8.5 0 0 1-12.5 7.5L3 20.5l1.6-5.2A8.5 8.5 0 1 1 21 11.5Z" />
+      <path d="M9.2 8.7c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.7 1.6c.1.2.1.4 0 .6l-.4.5c-.1.1-.1.3 0 .5.4.8 1.2 1.6 2 2 .2.1.4.1.5 0l.6-.4c.2-.1.4-.1.6 0l1.5.7c.3.1.4.3.4.5v.5c0 .5-.4 1-.9 1.2-.8.3-2.3.1-4.1-.9-1.9-1.1-3.3-2.9-3.9-4.5-.3-.8-.2-1.6.3-2.3Z" />
     </>
   ),
 };

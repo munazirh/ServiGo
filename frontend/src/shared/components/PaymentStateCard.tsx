@@ -40,10 +40,10 @@ export function PaymentHoldBanner({
       <div className="sg-pay-banner sg-pay-banner-success" role="status">
         <div className="sg-pay-banner-head">
           <Icon name="check" size={18} />
-          <strong>Payment confirmed ({formatInrPaise(payment.amountPaise)})</strong>
+          <strong>Payment confirmed · Payment successful ({formatInrPaise(payment.amountPaise)})</strong>
         </div>
         <p className="sg-pay-banner-sub">
-          {payment.razorpay?.paymentId ? `Ref: ${payment.razorpay.paymentId}` : "Verified on booking ledger"}
+          {payment.razorpay?.paymentId ? `Ref: ${payment.razorpay.paymentId}` : "Verified on your booking ledger"}
         </p>
       </div>
     );
@@ -54,10 +54,13 @@ export function PaymentHoldBanner({
       <div className="sg-pay-banner sg-pay-banner-error" role="alert">
         <div className="sg-pay-banner-head">
           <Icon name="close" size={18} />
-          <strong>Payment {payment.status === "cancelled" ? "cancelled" : "not completed"}</strong>
+          <strong>{payment.status === "cancelled" ? "Payment cancelled" : "Payment failed"}</strong>
         </div>
         <p className="sg-pay-banner-sub">
-          {payment.failureReason || "No money was captured on your booking ledger. You can retry online or pay cash."}
+          {payment.failureReason ||
+            (payment.status === "cancelled"
+              ? "Checkout was closed before completion. No money was deducted."
+              : "No money was captured on your booking ledger. You can retry online or pay cash.")}
         </p>
         {onRetry && (
           <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={onRetry}>
@@ -90,7 +93,36 @@ export function PaymentHoldBanner({
     );
   }
 
-  if (payment.status !== "verifying" && payment.status !== "pending") {
+  if (payment.status === "pending") {
+    return (
+      <div className="sg-pay-banner sg-pay-banner-pending" role="status">
+        <div className="sg-pay-banner-head">
+          <Icon name="wallet" size={18} />
+          <strong>Awaiting online payment ({formatInrPaise(payment.amountPaise)})</strong>
+        </div>
+        <p className="sg-pay-banner-sub">
+          Complete your online checkout below or pay cash on visit when the technician arrives.
+        </p>
+        <div className="sg-pay-banner-actions">
+          {onRetry && (
+            <button type="button" className="ui-btn ui-btn-primary ui-btn-sm" onClick={onRetry}>
+              Pay now online
+            </button>
+          )}
+          <button
+            type="button"
+            className="ui-btn ui-btn-secondary ui-btn-sm"
+            disabled={rechecking}
+            onClick={onRecheck}
+          >
+            {rechecking ? "Checking..." : "Check status"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (payment.status !== "verifying") {
     return null;
   }
 

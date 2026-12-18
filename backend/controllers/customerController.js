@@ -318,3 +318,72 @@ exports.resetPassword = asyncHandler(async (req, res) => {
     message: "Password updated successfully. Please sign in with your new password.",
   });
 });
+
+exports.updateMe = asyncHandler(async (req, res) => {
+  const user = await Customer.findById(req.user.id).select("-password");
+  if (!user) {
+    throw new AppError(401, "USER_NOT_FOUND", "Account no longer exists.");
+  }
+
+  const updates = {};
+  if (typeof req.body.name === "string" && req.body.name.trim()) {
+    updates.name = req.body.name.trim();
+  }
+  if (typeof req.body.email === "string" && req.body.email.trim()) {
+    const nextEmail = req.body.email.trim().toLowerCase();
+    if (nextEmail !== String(user.email || "").toLowerCase()) {
+      const taken = await Customer.findOne({ _id: { $ne: user._id }, email: nextEmail })
+        .select("_id")
+        .lean();
+      if (taken) {
+        throw new AppError(409, "EMAIL_IN_USE", "This email is already linked to another account.");
+      }
+      updates.email = nextEmail;
+    }
+  }
+  if (typeof req.body.phone === "string" && req.body.phone.trim()) {
+    const nextPhone = normalizePhone(req.body.phone);
+    if (!isValidIndianPhone(nextPhone)) {
+      throw new AppError(
+        400,
+        "INVALID_PHONE",
+        "Phone must be 10 digits or +91 followed by 10 digits"
+      );
+    }
+    if (nextPhone !== user.phone) {
+      const takenPhone = await Customer.findOne({
+        _id: { $ne: user._id },
+        $or: [{ phone: nextPhone }, { phone: toLegacy10Digit(nextPhone) }],
+      })
+        .select("_id")
+        .lean();
+      if (takenPhone) {
+        throw new AppError(409, "PHONE_IN_USE", "This phone number is already linked to another account.");
+      }
+      updates.phone = nextPhone;
+    }
+  }
+
+  const before = { name: user.name, email: user.email, phone: user.phone };
+  Object.assign(user, updates);
+  await user.save();
+
+  await recordAudit({
+    req,
+    action: "customer.profile_updated",
+    entity: "user",
+    entityId: user._id,
+    before,
+    after: { name: user.name, email: user.email, phone: user.phone },
+  });
+
+  const normalizedRole =
+    user.role === "technician" || user.role === "support" || user.role === "admin"
+      ? user.role
+      : "customer";
+
+  res.json({
+    user: sanitizeUser(user.toObject()),
+    role: normalizedRole,
+  });
+});

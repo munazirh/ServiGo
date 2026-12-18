@@ -34,6 +34,8 @@ const ADMIN_USER = {
 };
 
 async function installMockSession(page: Page, user: typeof CUSTOMER_USER | typeof TECH_USER | typeof ADMIN_USER) {
+  await page.route("**/socket.io/**", (route) => route.abort());
+  await page.routeWebSocket("**/socket.io/**", (ws) => ws.close());
   await page.addInitScript((u) => {
     localStorage.setItem("token", "mock.jwt.token.value");
     localStorage.setItem("user", JSON.stringify(u));

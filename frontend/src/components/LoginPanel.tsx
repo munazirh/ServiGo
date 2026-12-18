@@ -32,7 +32,7 @@ type ForgotStep = "email" | "otp" | "password" | "done";
 function LoginIcon({
   type,
 }: {
-  type: "mail" | "lock" | "eye" | "arrow" | "shield" | "user" | "phone";
+  type: "mail" | "lock" | "eye" | "eyeOff" | "arrow" | "shield" | "user" | "phone";
 }) {
   const paths = {
     mail: (
@@ -51,6 +51,14 @@ function LoginIcon({
       <>
         <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />
         <circle cx="12" cy="12" r="3" />
+      </>
+    ),
+    eyeOff: (
+      <>
+        <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6 0-10-7-10-7a18.4 18.4 0 0 1 5.06-5.94" />
+        <path d="M9.9 4.24A10.8 10.8 0 0 1 12 4c6 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19" />
+        <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+        <path d="M2 2l20 20" />
       </>
     ),
     arrow: <path d="M5 12h14M14 7l5 5-5 5" />,
@@ -214,6 +222,7 @@ export default function LoginPanel({
   const [identifier, setIdentifier] = useState(() => getRememberedIdentifier());
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -856,7 +865,7 @@ export default function LoginPanel({
                       aria-pressed={showPassword}
                       onClick={() => setShowPassword(!showPassword)}
                     >
-                      <LoginIcon type="eye" />
+                      <LoginIcon type={showPassword ? "eyeOff" : "eye"} />
                     </button>
                   </div>
 
@@ -866,7 +875,7 @@ export default function LoginPanel({
                     <input
                       id="reset-confirm-password"
                       name="confirm-new-password"
-                      type={showPassword ? "text" : "password"}
+                      type={showConfirmPassword ? "text" : "password"}
                       autoComplete="new-password"
                       minLength={8}
                       value={resetConfirmPassword}
@@ -874,6 +883,14 @@ export default function LoginPanel({
                       placeholder={COPY.placeholders.passwordConfirm}
                       required
                     />
+                    <button
+                      type="button"
+                      aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                      aria-pressed={showConfirmPassword}
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    >
+                      <LoginIcon type={showConfirmPassword ? "eyeOff" : "eye"} />
+                    </button>
                   </div>
 
                   <div className="password-strength">
@@ -983,6 +1000,14 @@ export default function LoginPanel({
                         placeholder={COPY.placeholders.passwordMin8}
                         required
                       />
+                      <button
+                        type="button"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        aria-pressed={showPassword}
+                        onClick={() => setShowPassword(!showPassword)}
+                      >
+                        <LoginIcon type={showPassword ? "eyeOff" : "eye"} />
+                      </button>
                     </div>
                   </div>
                   <div>
@@ -992,7 +1017,7 @@ export default function LoginPanel({
                       <input
                         id="reg-confirm"
                         name="confirm-password"
-                        type={showPassword ? "text" : "password"}
+                        type={showConfirmPassword ? "text" : "password"}
                         autoComplete="new-password"
                         minLength={8}
                         value={confirmPassword}
@@ -1000,6 +1025,14 @@ export default function LoginPanel({
                         placeholder={COPY.placeholders.passwordConfirm}
                         required
                       />
+                      <button
+                        type="button"
+                        aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                        aria-pressed={showConfirmPassword}
+                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      >
+                        <LoginIcon type={showConfirmPassword ? "eyeOff" : "eye"} />
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1111,7 +1144,7 @@ export default function LoginPanel({
                     aria-label={showPassword ? "Hide password" : "Show password"}
                     aria-pressed={showPassword}
                   >
-                    <LoginIcon type="eye" />
+                    <LoginIcon type={showPassword ? "eyeOff" : "eye"} />
                   </button>
                 </div>
 

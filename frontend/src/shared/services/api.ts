@@ -75,6 +75,22 @@ export async function fetchCurrentUser(): Promise<{ user: AuthUser; role: Role }
   };
 }
 
+export async function updateCurrentUserProfile(payload: {
+  name?: string;
+  email?: string;
+  phone?: string;
+}): Promise<{ user: AuthUser; role: Role }> {
+  const raw = await apiRequest<{ user: AuthUser; role: Role }>("/customer/me", {
+    method: "PATCH",
+    auth: true,
+    body: JSON.stringify(payload),
+  });
+  return validateApiResponse(MeResponseSchema, raw, "updated profile") as unknown as {
+    user: AuthUser;
+    role: Role;
+  };
+}
+
 export function fetchNotificationsPaginated(
   page = 1,
   limit = 25,
@@ -154,6 +170,12 @@ function getEndpointActionLabel(endpoint: string, method: string): string {
   const upper = method.toUpperCase();
   if (endpoint.includes("login")) return "Signing you in safely";
   if (endpoint.includes("register")) return "Creating your account";
+  if (endpoint.includes("/payments/") || endpoint.includes("payments/")) {
+    if (endpoint.includes("/recheck")) return "Checking payment status";
+    if (endpoint.includes("/verify")) return "Verifying your payment";
+    if (endpoint.includes("/online")) return "Opening secure payment";
+    return "Updating payment status";
+  }
   if (endpoint.includes("booking")) {
     return upper === "GET" ? "Checking your bookings" : "Confirming your booking";
   }
@@ -264,10 +286,10 @@ export async function apiRequest<T>(
 
   const slowTimer = window.setTimeout(() => {
     if (activeRequestsCount > 0) {
-      currentActivityLabel = "Waking up ServiGo servers · Almost ready";
+      currentActivityLabel = "Connecting to ServiGo servers · Almost ready";
       emitActivity();
     }
-  }, 2800);
+  }, 6500);
 
   try {
     const headers: Record<string, string> = {
