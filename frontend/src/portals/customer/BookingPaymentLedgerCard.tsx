@@ -282,8 +282,8 @@ export function BookingPaymentLedgerCard({
         </div>
       ))}
 
-      {/* Active online verification / failure banner */}
-      {latestOnline && latestOnline.status !== "succeeded" && (
+      {/* Active online verification / success / failure banner */}
+      {latestOnline && (
         <PaymentHoldBanner
           payment={latestOnline}
           rechecking={busyId === `recheck-${latestOnline.id}`}
@@ -307,10 +307,20 @@ export function BookingPaymentLedgerCard({
         />
       )}
 
+      {!latestOnline && summary.paymentState === "paid" && (
+        <div className="sg-pay-banner sg-pay-banner-success" role="status">
+          <div className="sg-pay-banner-head">
+            <Icon name="check" size={18} />
+            <strong>Payment successful ({inrFromPaise(summary.totals.paidPaise)})</strong>
+          </div>
+          <p className="sg-pay-banner-sub">Settled in full on your booking ledger.</p>
+        </div>
+      )}
+
       {/* Itemized Price & Payment Ledger */}
       <div className="cust-card sg-ledger-card">
         <div className="cust-section-head">
-          <div>
+          <div className="sg-ledger-head-copy">
             <b>Price &amp; payment breakdown</b>
             <small>
               {summary.paymentState === "paid"

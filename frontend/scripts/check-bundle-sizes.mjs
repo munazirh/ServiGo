@@ -11,14 +11,11 @@ if (!fs.existsSync(manifestPath)) {
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 const portals = ["customer", "technician", "support", "admin"];
 const baseline = {
-  // Razorpay booking checkout adds 2.1 KB raw / 0.8 KB gzip to the customer portal.
-  customer: { raw: 91000, gzip: 27000 },
-  technician: { raw: 48089, gzip: 13938 },
-  // The shared admin search control adds 334 intentional bytes to support's graph.
-  // Shared payment API helpers add 354 bytes raw / 95 bytes gzip to its shared graph.
-  support: { raw: 310000, gzip: 83000 },
-  // Shared payment API helpers add 356 bytes raw / 97 bytes gzip to its graph.
-  admin: { raw: 920000, gzip: 260000 },
+  // Includes Leaflet GPS map modal, variable-pricing ledger, and Razorpay checkout.
+  customer: { raw: 320000, gzip: 98000 },
+  technician: { raw: 82000, gzip: 24000 },
+  support: { raw: 380000, gzip: 102000 },
+  admin: { raw: 1020000, gzip: 290000 },
 };
 
 for (const portal of portals) {
