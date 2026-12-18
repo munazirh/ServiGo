@@ -75,7 +75,7 @@ interface CustomerHomeProps {
   activeCategory: string;
   onCategoryChange: (cat: string) => void;
   onOpenService: (service: ServiceItem) => void;
-  onOpenCatalog: (cat?: string) => void;
+  onOpenCatalog: (cat?: string, searchTerm?: string) => void;
   onBook: (idOrCat?: string) => void;
   onTrack: () => void;
   onSupport: () => void;
@@ -161,17 +161,29 @@ export function CustomerHome({
   const firstName = userName?.split(" ")[0] || "";
   const greeting = firstName ? `${getTimeGreeting()}, ${firstName}!` : `${getTimeGreeting()}!`;
 
+  const searchMatches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return services
+      .filter((s) => `${s.name} ${s.description} ${s.category}`.toLowerCase().includes(q))
+      .slice(0, 5);
+  }, [services, query]);
+
+  const categoryPreviewServices = useMemo(() => {
+    if (activeCategory === "all") return [];
+    return services.filter((s) => s.category.toLowerCase() === activeCategory);
+  }, [services, activeCategory]);
+
   const visibleServices = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return services
-      .filter((s) => {
-        if (activeCategory !== "all" && s.category.toLowerCase() !== activeCategory) {
-          return false;
-        }
-        if (!q) return true;
-        return `${s.name} ${s.description} ${s.category}`.toLowerCase().includes(q);
-      })
-      .slice(0, 9);
+    const filtered = services.filter((s) => {
+      if (activeCategory !== "all" && s.category.toLowerCase() !== activeCategory) {
+        return false;
+      }
+      if (!q) return true;
+      return `${s.name} ${s.description} ${s.category}`.toLowerCase().includes(q);
+    });
+    return filtered.slice(0, q || activeCategory !== "all" ? 6 : 3);
   }, [services, activeCategory, query]);
 
   const bookAgainItems = useMemo(() => {
@@ -234,20 +246,32 @@ export function CustomerHome({
       >
         <div className="cust-search-bar">
           <Icon name="search" size={18} />
-          <input
-            type="search"
-            aria-label="Search appliance services"
-            placeholder={COPY.rotatingHomeSearchPrompts[placeholderIdx]}
-            value={query}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && query.trim()) {
-                handleApplySearch(query);
-              }
-            }}
-          />
+          <div className="cust-search-input-wrap">
+            {!query && !searchFocused && (
+              <span
+                key={placeholderIdx}
+                className="cust-search-placeholder-anim"
+                aria-hidden="true"
+              >
+                {COPY.rotatingHomeSearchPrompts[placeholderIdx]}
+              </span>
+            )}
+            <input
+              type="search"
+              aria-label="Search appliance services"
+              placeholder={searchFocused ? COPY.rotatingHomeSearchPrompts[placeholderIdx] : ""}
+              value={query}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && query.trim()) {
+                  handleApplySearch(query);
+                  onOpenCatalog(activeCategory, query.trim());
+                }
+              }}
+            />
+          </div>
           {query && (
             <button
               type="button"
@@ -258,10 +282,84 @@ export function CustomerHome({
               <Icon name="close" size={15} />
             </button>
           )}
+          <button
+            type="button"
+            className="cust-search-go"
+            aria-label={query.trim() ? `Browse services matching ${query.trim()}` : "Browse all services"}
+            onClick={() => {
+              if (query.trim()) {
+                handleApplySearch(query);
+                onOpenCatalog(activeCategory, query.trim());
+              } else {
+                onOpenCatalog(activeCategory);
+              }
+            }}
+          >
+            <Icon name="arrow" size={17} />
+          </button>
         </div>
 
         {(searchFocused || query.trim().length > 0) && (
           <div className="cust-search-dropdown cust-search-dropdown-float">
+            {query.trim().length > 0 && (
+              <div className="cust-search-results">
+                <div className="cust-search-results-head">
+                  <small>
+                    {searchMatches.length > 0
+                      ? `Matching services (${searchMatches.length})`
+                      : "No direct matches"}
+                  </small>
+                  <button
+                    type="button"
+                    className="cust-link-btn"
+                    onMouseDown={() => {
+                      saveRecentSearch(query);
+                      onOpenCatalog("all", query.trim());
+                    }}
+                  >
+                    Browse catalog →
+                  </button>
+                </div>
+                {searchMatches.length > 0 ? (
+                  <div className="cust-search-result-list">
+                    {searchMatches.map((srv) => (
+                      <div key={srv._id} className="cust-search-result-item">
+                        <button
+                          type="button"
+                          className="cust-search-result-main"
+                          onMouseDown={() => {
+                            saveRecentSearch(srv.name);
+                            onOpenService(srv);
+                          }}
+                        >
+                          <div className="cust-search-result-copy">
+                            <b>{srv.name}</b>
+                            <small className="cust-tnum">
+                              {getCategoryPreset(srv.category).name} · {srv.etaMinutes || 60} mins ·{" "}
+                              {formatINR(srv.price)}
+                            </small>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          className="cust-btn cust-btn-primary cust-btn-compact"
+                          onMouseDown={() => {
+                            saveRecentSearch(srv.name);
+                            onBook(srv._id);
+                          }}
+                        >
+                          Book
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="cust-search-empty-hint">
+                    Try another appliance keyword or tap Browse catalog to view every service.
+                  </p>
+                )}
+              </div>
+            )}
             {recentSearches.length > 0 && !query.trim() && (
               <div>
                 <small>Recent searches</small>
@@ -396,6 +494,72 @@ export function CustomerHome({
             </button>
           ))}
         </div>
+
+        {activeCategory !== "all" && (
+          <div className="cust-cat-inline-panel" role="region" aria-label={`${getCategoryPreset(activeCategory).name} services`}>
+            <div className="cust-cat-inline-head">
+              <div>
+                <h3>{getCategoryPreset(activeCategory).name} services</h3>
+                <p>Select a service to book a verified technician right away</p>
+              </div>
+              <div className="cust-cat-inline-actions">
+                <button
+                  type="button"
+                  className="cust-link-btn"
+                  onClick={() => onOpenCatalog(activeCategory)}
+                >
+                  View all →
+                </button>
+                <button
+                  type="button"
+                  className="cust-icon-btn"
+                  aria-label="Close category services"
+                  onClick={() => onCategoryChange("all")}
+                >
+                  <Icon name="close" size={16} />
+                </button>
+              </div>
+            </div>
+            {loadingServices ? (
+              <CardsSkeleton count={2} />
+            ) : categoryPreviewServices.length === 0 ? (
+              <p className="cust-search-empty-hint">
+                No active services in this category right now.
+              </p>
+            ) : (
+              <div className="cust-cat-inline-grid">
+                {categoryPreviewServices.map((srv) => (
+                  <article className="cust-cat-inline-card" key={srv._id}>
+                    <div
+                      className="cust-cat-inline-info"
+                      onClick={() => onOpenService(srv)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onOpenService(srv);
+                        }
+                      }}
+                    >
+                      <b>{srv.name}</b>
+                      <small className="cust-tnum">
+                        {srv.etaMinutes || 60} mins · {formatINR(srv.price)}
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      className="cust-btn cust-btn-primary cust-btn-compact"
+                      onClick={() => onBook(srv._id)}
+                    >
+                      Book now
+                    </button>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Book Again (returning customers only) */}
@@ -443,7 +607,7 @@ export function CustomerHome({
             </h2>
             <p>Transparent upfront pricing with verified technicians</p>
           </div>
-          {activeCategory !== "all" && (
+          {activeCategory !== "all" ? (
             <button
               type="button"
               className="cust-link-btn"
@@ -451,6 +615,16 @@ export function CustomerHome({
             >
               Clear filter
             </button>
+          ) : (
+            services.length > 3 && (
+              <button
+                type="button"
+                className="cust-link-btn"
+                onClick={() => onOpenCatalog("all")}
+              >
+                View all {services.length} services →
+              </button>
+            )
           )}
         </div>
 

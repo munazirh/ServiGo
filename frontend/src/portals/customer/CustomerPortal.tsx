@@ -45,6 +45,7 @@ interface CustomerPortalProps {
   onNotificationsUpdated: (items: NotificationItem[]) => void;
   onRefreshServices: () => Promise<void> | void;
   onRefreshRoleData: () => Promise<void> | void;
+  onUserUpdated?: (user: SessionState["user"]) => void;
   onRequireLogin: (intent?: { type: "book"; idOrCat?: string } | { type: "screen"; screen: string }) => void;
   onLogout: () => void;
   onNotify: (msg: string, isError?: boolean) => void;
@@ -67,6 +68,7 @@ export default function CustomerPortal({
   onNotificationsUpdated,
   onRefreshServices,
   onRefreshRoleData,
+  onUserUpdated,
   onRequireLogin,
   onLogout,
   onNotify,
@@ -74,6 +76,7 @@ export default function CustomerPortal({
   const { route, navigate } = useHashRoute("customer");
   const { isLive: socketLive, markNotificationReadSocket, markAllReadSocket } = useSocket();
   const [activeCategory, setActiveCategory] = useState("all");
+  const [catalogSearch, setCatalogSearch] = useState("");
   const [notifOpen, setNotifOpen] = useState(false);
   const [wizardState, setWizardState] = useState<{
     open: boolean;
@@ -189,12 +192,16 @@ export default function CustomerPortal({
           loading={loadingServices}
           selectedService={selectedService}
           activeCategory={activeCategory}
+          initialSearch={catalogSearch}
           onCategoryChange={setActiveCategory}
           onSelectService={(srv) =>
             srv ? navigate("services", srv._id) : navigate("services")
           }
           onBook={(srvId) => handleOpenBook(srvId)}
-          onBackHome={() => navigate("home")}
+          onBackHome={() => {
+            setCatalogSearch("");
+            navigate("home");
+          }}
         />
       );
     }
@@ -289,8 +296,7 @@ export default function CustomerPortal({
       return (
         <CustomerAccount
           user={session.user}
-          unreadNotifications={unreadCount}
-          onOpenNotifications={() => setNotifOpen(true)}
+          onUserUpdated={onUserUpdated}
           onOpenSupport={() => navigate("support")}
           onLogout={onLogout}
           onNotify={onNotify}
@@ -309,8 +315,9 @@ export default function CustomerPortal({
         activeCategory={activeCategory}
         onCategoryChange={setActiveCategory}
         onOpenService={(srv) => navigate("services", srv._id)}
-        onOpenCatalog={(cat) => {
+        onOpenCatalog={(cat, searchTerm) => {
           if (cat) setActiveCategory(cat);
+          setCatalogSearch(searchTerm || "");
           navigate("services");
         }}
         onBook={(idOrCat) => handleOpenBook(idOrCat)}
@@ -407,7 +414,10 @@ export default function CustomerPortal({
                   type="button"
                   className="cust-icon-btn"
                   aria-label="Notifications"
-                  onClick={() => setNotifOpen(true)}
+                  onClick={() => {
+                    setNotifOpen(true);
+                    void onRefreshRoleData();
+                  }}
                 >
                   <Icon name="bell" size={19} />
                   {unreadCount > 0 && (

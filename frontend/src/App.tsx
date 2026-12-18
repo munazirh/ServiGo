@@ -580,6 +580,10 @@ export default function App() {
         onNotificationsUpdated={setNotifications}
         onRefreshServices={loadPublicCatalog}
         onRefreshRoleData={loadRoleData}
+        onUserUpdated={(updatedUser) => {
+          if (!session) return;
+          setSession(saveAuthSession(session.token, updatedUser));
+        }}
         onRequireLogin={(intent) => {
           setPendingIntent(intent || null);
           setLoginOpen(true);

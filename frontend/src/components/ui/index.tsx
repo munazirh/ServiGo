@@ -341,7 +341,7 @@ export function ConfirmDialog({
 }: {
   open: boolean;
   title: string;
-  message: string;
+  message?: string;
   confirmLabel?: string;
   danger?: boolean;
   busy?: boolean;
@@ -354,7 +354,7 @@ export function ConfirmDialog({
     <NativeDialog open={open} onClose={onCancel} labelledBy={titleId} className="center-modal">
       <div className="ui-confirm-sheet">
         <h3 id={titleId}>{title}</h3>
-        <p>{message}</p>
+        {message && <p>{message}</p>}
         {children}
         <div className="ui-confirm-actions">
           <Button variant="secondary" onClick={onCancel} disabled={busy}>
