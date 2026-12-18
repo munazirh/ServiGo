@@ -72,13 +72,15 @@ router.get(
   auth,
   validate({ params: z.object({ id: objectIdSchema }) }),
   asyncHandler(async (req, res) => {
-    const booking = await Booking.findById(req.params.id).select("user technician assignedTechnician").lean();
+    const booking = await Booking.findById(req.params.id)
+      .select("user technician assignedTechnician status serviceName price paymentMethod paymentStatus paymentVerificationMethod paymentReference paymentVerifiedAt paymentState dueVersion finalAmountConfirmedAt charges totals")
+      .lean();
     if (!booking) {
       throw new AppError(404, "BOOKING_NOT_FOUND", "Booking not found.");
     }
     assertBookingParticipant(booking, req.user);
 
-    const summary = await buildBookingPaymentSummary(req.params.id, req.user.role);
+    const summary = await buildBookingPaymentSummary(req.params.id, req.user.role, booking);
     res.json(summary);
   })
 );

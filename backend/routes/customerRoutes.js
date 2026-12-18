@@ -29,6 +29,16 @@ const resetSchema = z.object({
   newPassword: z.string().min(1).max(128),
 });
 
+const updateProfileSchema = z
+  .object({
+    name: z.string().trim().min(2, "Name must be at least 2 characters").max(80).optional(),
+    email: z.string().trim().email("Enter a valid email address").max(120).optional(),
+    phone: indianPhoneSchema.optional(),
+  })
+  .refine((data) => Boolean(data.name || data.email || data.phone), {
+    message: "Provide name, email, or phone to update.",
+  });
+
 router.post("/customer/register", authLimiter, validate({ body: registerSchema }), customerController.register);
 router.post("/technician/register", customerController.registerTechnician);
 router.post("/customer/login", authLimiter, validate({ body: loginSchema }), customerController.login);
@@ -65,6 +75,13 @@ router.get(
       role: req.user.role,
     });
   })
+);
+
+router.patch(
+  "/customer/me",
+  auth,
+  validate({ body: updateProfileSchema }),
+  customerController.updateMe
 );
 
 module.exports = router;

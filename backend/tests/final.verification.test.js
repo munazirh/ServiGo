@@ -883,4 +883,60 @@ describe("Final Verification Pass (Items 1-10)", () => {
     expect(listedCustomerBk.technician).toBeFalsy();
     expect(listedCustomerBk.status).toBe("pending");
   });
+
+  it("PATCH /api/customer/me updates customer name, email, and normalized phone while enforcing conflict checks", async () => {
+    const emailA = "prof.upd.a@servigo.local";
+    const emailB = "prof.upd.b@servigo.local";
+    const regA = await request(app).post("/api/customer/register").send({
+      name: "Profile Old Name",
+      email: emailA,
+      phone: "9444000011",
+      password: "ProfilePass123!",
+    });
+    expect(regA.status).toBe(201);
+    const codeA = sentOtpEmails.find((m) => m.to === emailA)?.text.match(/\b(\d{6})\b/)?.[1];
+    const verA = await request(app).post("/api/auth/otp/verify").send({
+      email: emailA,
+      purpose: "signup_verify",
+      code: codeA,
+    });
+    expect(verA.status).toBe(200);
+    const tokA = verA.body.token;
+
+    const regB = await request(app).post("/api/customer/register").send({
+      name: "Profile Second",
+      email: emailB,
+      phone: "9444000022",
+      password: "ProfilePass123!",
+    });
+    expect(regB.status).toBe(201);
+
+    // Update name, email, and phone
+    const upd = await request(app)
+      .patch("/api/customer/me")
+      .set("Authorization", `Bearer ${tokA}`)
+      .send({
+        name: "Profile Updated Name",
+        email: "prof.upd.new@servigo.local",
+        phone: "9444000033",
+      });
+    expect(upd.status).toBe(200);
+    expect(upd.body.user.name).toBe("Profile Updated Name");
+    expect(upd.body.user.email).toBe("prof.upd.new@servigo.local");
+    expect(upd.body.user.phone).toBe("+919444000033");
+
+    // Duplicate phone conflict returns 409
+    const dupPhone = await request(app)
+      .patch("/api/customer/me")
+      .set("Authorization", `Bearer ${tokA}`)
+      .send({ phone: "9444000022" });
+    expect(dupPhone.status).toBe(409);
+
+    // Duplicate email conflict returns 409
+    const dupEmail = await request(app)
+      .patch("/api/customer/me")
+      .set("Authorization", `Bearer ${tokA}`)
+      .send({ email: emailB });
+    expect(dupEmail.status).toBe(409);
+  });
 });
