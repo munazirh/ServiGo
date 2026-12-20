@@ -46,64 +46,6 @@ function loadRazorpayCheckout(): Promise<void> {
   });
 }
 
-/**
- * Razorpay's hosted checkout is normally viewport-sized on mobile. If an
- * embedded webview reports a narrow checkout iframe, expand only that hosted
- * iframe to the visual viewport so the payment options remain usable.
- */
-function fitRazorpayFrameToMobileViewport(): () => void {
-  if (typeof window === "undefined" || window.innerWidth >= 768) {
-    return () => {};
-  }
-
-  const applyViewportFit = () => {
-    const vw = Math.round(window.visualViewport?.width || window.innerWidth);
-    const vh = Math.round(window.visualViewport?.height || window.innerHeight);
-
-    const container = document.querySelector<HTMLElement>(".razorpay-container");
-    if (container) {
-      container.style.position = "fixed";
-      container.style.inset = "0px";
-      container.style.width = `${vw}px`;
-      container.style.maxWidth = "100vw";
-      container.style.height = `${vh}px`;
-      container.style.overflowX = "hidden";
-    }
-
-    const frame = document.querySelector<HTMLIFrameElement>(
-      "iframe.razorpay-checkout-frame"
-    );
-    if (!frame) return;
-
-    frame.style.position = "fixed";
-    frame.style.left = "0px";
-    frame.style.right = "0px";
-    frame.style.top = "0px";
-    frame.style.width = `${vw}px`;
-    frame.style.minWidth = `${vw}px`;
-    frame.style.maxWidth = `${vw}px`;
-    frame.style.height = `${vh}px`;
-    frame.style.margin = "0";
-    frame.style.transform = "none";
-    frame.style.boxSizing = "border-box";
-  };
-
-  applyViewportFit();
-  const observer = new MutationObserver(() => applyViewportFit());
-  observer.observe(document.body, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["style", "class"],
-  });
-  window.addEventListener("resize", applyViewportFit);
-
-  return () => {
-    observer.disconnect();
-    window.removeEventListener("resize", applyViewportFit);
-  };
-}
-
 export async function payBookingWithRazorpay(
   booking: BookingItem,
   onOrderPrepared?: (orderId: string) => void
@@ -115,15 +57,9 @@ export async function payBookingWithRazorpay(
 
   return new Promise((resolve, reject) => {
     let settled = false;
-    let stopViewportFit = () => {};
-    const cleanupFit = () => {
-      stopViewportFit();
-      stopViewportFit = () => {};
-    };
     const fail = (reason: Error) => {
       if (settled) return;
       settled = true;
-      cleanupFit();
       reject(reason);
     };
     const checkout = new window.Razorpay!({
@@ -144,7 +80,6 @@ export async function payBookingWithRazorpay(
           .then(({ booking: verified }) => {
             if (settled) return;
             settled = true;
-            cleanupFit();
             resolve(verified);
           })
           .catch((error: unknown) => fail(error instanceof Error ? error : new Error("Payment verification failed. Refresh your bookings to check status.")));
@@ -157,7 +92,6 @@ export async function payBookingWithRazorpay(
       fail(new Error(response.error?.description || "Payment failed. Your booking is saved as awaiting payment; please retry."));
     });
     checkout.open();
-    stopViewportFit = fitRazorpayFrameToMobileViewport();
   });
 }
 
@@ -182,11 +116,6 @@ export async function openRazorpayCheckoutSheet(input: {
 
   return new Promise((resolve) => {
     let settled = false;
-    let stopViewportFit = () => {};
-    const cleanupFit = () => {
-      stopViewportFit();
-      stopViewportFit = () => {};
-    };
     const checkout = new window.Razorpay!({
       key: input.keyId,
       amount: input.amountPaise,
@@ -207,7 +136,6 @@ export async function openRazorpayCheckoutSheet(input: {
       }) => {
         if (settled) return;
         settled = true;
-        cleanupFit();
         resolve({
           razorpay_order_id: response.razorpay_order_id || input.orderId,
           razorpay_payment_id: response.razorpay_payment_id,
@@ -218,7 +146,6 @@ export async function openRazorpayCheckoutSheet(input: {
         ondismiss: () => {
           if (settled) return;
           settled = true;
-          cleanupFit();
           resolve({ cancelled: true, reason: "Checkout dismissed before completion." });
         },
       },
@@ -226,13 +153,11 @@ export async function openRazorpayCheckoutSheet(input: {
     checkout.on?.("payment.failed", (evt: { error?: { description?: string } }) => {
       if (settled) return;
       settled = true;
-      cleanupFit();
       resolve({
         cancelled: true,
         reason: evt?.error?.description || "Payment was declined at Razorpay.",
       });
     });
     checkout.open();
-    stopViewportFit = fitRazorpayFrameToMobileViewport();
   });
 }
