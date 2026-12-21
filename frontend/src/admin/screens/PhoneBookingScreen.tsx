@@ -15,7 +15,7 @@ import {
   TextInput,
 } from "../components/FormControls";
 import type { AdminNavParams, AdminRoute } from "../types";
-import { formatDisplayDate, formatINRFull } from "../utils/format";
+import { formatDisplayDate, formatINR } from "../utils/format";
 
 interface PhoneBookingScreenProps {
   services: ServiceItem[];
@@ -45,7 +45,7 @@ export function PhoneBookingScreen({
     () =>
       activeServices.map((s) => ({
         value: s._id,
-        label: `${s.name} — ${formatINRFull(s.price)}`,
+        label: `${s.name} — ${formatINR(s.price)}`,
         sublabel: `${s.category.toUpperCase()} · ${s.etaMinutes || 45} min`,
         keywords: `${s.name} ${s.category} ${s.description || ""}`,
       })),
@@ -258,7 +258,7 @@ export function PhoneBookingScreen({
                     <li key={b._id}>
                       <span>{b.serviceName}</span>
                       <small className="tnum">
-                        {formatDisplayDate(b.date)} · {formatINRFull(b.price)} · {b.status}
+                        {formatDisplayDate(b.date)} · {formatINR(b.price)} · {b.status}
                       </small>
                     </li>
                   ))}
@@ -378,7 +378,7 @@ export function PhoneBookingScreen({
               <div className="adm-price-preview">
                 <span>Estimated charge</span>
                 <strong className="tnum">
-                  {chosenService ? formatINRFull(chosenService.price) : "—"}
+                  {chosenService ? formatINR(chosenService.price) : "—"}
                 </strong>
               </div>
             </div>

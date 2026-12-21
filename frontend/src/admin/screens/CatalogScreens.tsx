@@ -25,7 +25,7 @@ import {
 import { ImageUploader } from "../components/ImageUploader";
 import { adminApi } from "../services/adminApiClient";
 import type { AdminNavParams } from "../types";
-import { formatINRFull } from "../utils/format";
+import { formatINR } from "../utils/format";
 
 // ==================== SERVICES SCREEN ====================
 interface ServicesScreenProps {
@@ -461,7 +461,7 @@ export function ServicesScreen({
                           setQuickPrice(String(srv.price));
                         }}
                       >
-                        {formatINRFull(srv.price)} · Edit price
+                        {formatINR(srv.price)} · Edit price
                       </button>
                     )}
                     <button
@@ -518,7 +518,7 @@ export function ServicesScreen({
                     </td>
                     <td>{srv.category}</td>
                     <td>{srv.etaMinutes || 45} min</td>
-                    <td>{formatINRFull(srv.price)}</td>
+                    <td>{formatINR(srv.price)}</td>
                     <td>
                       <button
                         type="button"
@@ -1014,7 +1014,7 @@ export function ProductsScreen({
                   <h4>{prod.name}</h4>
                   <p>{prod.description || "Genuine appliance spare or kit."}</p>
                   <div className="adm-cat-price-row tnum">
-                    <strong className="adm-sku-price">{formatINRFull(prod.price)}</strong>
+                    <strong className="adm-sku-price">{formatINR(prod.price)}</strong>
                     <div className="adm-stock-stepper">
                       <button
                         type="button"
@@ -1078,7 +1078,7 @@ export function ProductsScreen({
                       <b>{prod.name}</b>
                     </td>
                     <td>{prod.category}</td>
-                    <td>{formatINRFull(prod.price)}</td>
+                    <td>{formatINR(prod.price)}</td>
                     <td>
                       <span
                         className={`adm-status-pill ${

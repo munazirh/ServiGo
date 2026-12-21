@@ -42,8 +42,8 @@ import {
   formatAbsoluteTime,
   formatDayAxisLabel,
   formatDisplayDate,
-  formatINRCompact,
-  formatINRFull,
+  formatCompact,
+  formatINR,
   formatRelativeTime,
   isWithinWindow,
   parseItemDate,
@@ -194,7 +194,7 @@ function ChartTooltipBox({
           <span className="adm-tt-name">{entry.name}:</span>
           <strong className="tnum">
             {isMoney
-              ? formatINRFull(Number(entry.value || 0))
+              ? formatINR(Number(entry.value || 0))
               : Number(entry.value || 0).toLocaleString("en-IN")}
           </strong>
         </div>
@@ -609,7 +609,7 @@ export function DashboardScreen({
         id: `bk-${b._id}`,
         kind: "booking",
         title: `${b.serviceName} (${formatBookingStatus(b.status)})`,
-        detail: `${b.location || "Customer location"} · ${formatINRFull(b.price || 0)}`,
+        detail: `${b.location || "Customer location"} · ${formatINR(b.price || 0)}`,
         timestamp: ts,
         route: "bookings",
         targetId: b._id,
@@ -710,7 +710,7 @@ export function DashboardScreen({
   const heroCountVal = serverDashboard?.totals?.bookings ?? metrics.cntCurr;
   const heroHeadline =
     heroMetric === "revenue"
-      ? formatINRCompact(heroRevenueVal)
+      ? formatCompact(heroRevenueVal)
       : heroCountVal.toLocaleString("en-IN");
   const pendingDuesVal =
     serverDashboard?.totals?.pendingDues ??
@@ -723,7 +723,7 @@ export function DashboardScreen({
 
   const heroTooltip =
     heroMetric === "revenue"
-      ? `Completed value: ${formatINRFull(heroRevenueVal)} · Collected (verified): ${formatINRFull(collectedVerifiedVal)} · Pending dues: ${formatINRFull(pendingDuesVal)}${cashWithTechVal > 0 ? ` · Cash with techs: ${formatINRFull(cashWithTechVal)}` : ""}${refundedVal > 0 ? ` · Refunded: ${formatINRFull(refundedVal)}` : ""}${markedPaidUnverifiedVal > 0 ? ` · Marked paid (unverified): ${formatINRFull(markedPaidUnverifiedVal)}` : ""}`
+      ? `Completed value: ${formatINR(heroRevenueVal)} · Collected (verified): ${formatINR(collectedVerifiedVal)} · Pending dues: ${formatINR(pendingDuesVal)}${cashWithTechVal > 0 ? ` · Cash with techs: ${formatINR(cashWithTechVal)}` : ""}${refundedVal > 0 ? ` · Refunded: ${formatINR(refundedVal)}` : ""}${markedPaidUnverifiedVal > 0 ? ` · Marked paid (unverified): ${formatINR(markedPaidUnverifiedVal)}` : ""}`
       : `${heroCountVal} bookings (${windowInfo.label})`;
   const heroDelta = heroMetric === "revenue" ? metrics.revDelta : metrics.cntDelta;
 
@@ -772,7 +772,7 @@ export function DashboardScreen({
         delta={dateRange.compare ? heroDelta : undefined}
         subtitle={
           heroMetric === "revenue"
-            ? `Collected (verified): ${formatINRFull(collectedVerifiedVal)} · Pending dues: ${formatINRFull(pendingDuesVal)}${cashWithTechVal > 0 ? ` · Tech cash: ${formatINRFull(cashWithTechVal)}` : ""}${markedPaidUnverifiedVal > 0 ? ` · Marked paid (unverified): ${formatINRFull(markedPaidUnverifiedVal)}` : ""}`
+            ? `Collected (verified): ${formatINR(collectedVerifiedVal)} · Pending dues: ${formatINR(pendingDuesVal)}${cashWithTechVal > 0 ? ` · Tech cash: ${formatINR(cashWithTechVal)}` : ""}${markedPaidUnverifiedVal > 0 ? ` · Marked paid (unverified): ${formatINR(markedPaidUnverifiedVal)}` : ""}`
             : dateRange.compare
               ? `${windowInfo.label} (lime) compared against previous period (soft line)`
               : `${windowInfo.label} · ${currentBookings.length} total orders`
@@ -871,7 +871,7 @@ export function DashboardScreen({
                   axisLine={false}
                   tickLine={false}
                   tickFormatter={(v) =>
-                    heroMetric === "revenue" ? formatINRCompact(Number(v)) : String(v)
+                    heroMetric === "revenue" ? formatCompact(Number(v)) : String(v)
                   }
                 />
                 <Tooltip
@@ -999,8 +999,8 @@ export function DashboardScreen({
             )}
           </div>
           <div className="adm-kpi-val-row">
-            <strong className="adm-kpi-val tnum" title={formatINRFull(metrics.aovCurr)}>
-              {formatINRCompact(animAov)}
+            <strong className="adm-kpi-val tnum" title={formatINR(metrics.aovCurr)}>
+              {formatCompact(animAov)}
             </strong>
             <div className="adm-spark-box">
               <MiniSparkline
@@ -1210,8 +1210,8 @@ export function DashboardScreen({
                 <div className="adm-cat-row" key={cat.category}>
                   <div className="adm-funnel-meta">
                     <span>{cat.category}</span>
-                    <strong className="tnum" title={formatINRFull(cat.revenue)}>
-                      {formatINRCompact(cat.revenue)} · {cat.sharePct}%
+                    <strong className="tnum" title={formatINR(cat.revenue)}>
+                      {formatCompact(cat.revenue)} · {cat.sharePct}%
                     </strong>
                   </div>
                   <progress
@@ -1259,7 +1259,7 @@ export function DashboardScreen({
                     </button>
                     <small className="tnum">
                       {formatDisplayDate(bk.date)} {bk.time ? `· ${bk.time}` : ""} ·{" "}
-                      {bk.location || "Godda"} · {formatINRFull(bk.price || 0)}
+                      {bk.location || "Godda"} · {formatINR(bk.price || 0)}
                     </small>
                   </div>
                   <SelectInput

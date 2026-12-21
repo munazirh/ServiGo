@@ -25,7 +25,7 @@ process.env.EMAIL_USER = "";
 process.env.EMAIL_PASS = "";
 
 const { assertLocalMongoUri, describeMongoTarget, connectDatabase, closeDatabase } = require("../../config/db");
-const { createApp } = require("../app");
+const { createApp } = require("../../app");
 const { initSocketServer } = require("../../services/socketServer");
 const { seedTestFixtures, getSeedPasswords } = require("../dev/seed-test-fixtures");
 const Customer = require("../../models/Customer");

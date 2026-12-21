@@ -11,7 +11,7 @@ import {
   copyTextToClipboard,
   formatAbsoluteTime,
   formatDisplayDate,
-  formatINRFull,
+  formatINR,
   formatRelativeTime,
 } from "../utils/format";
 
@@ -362,7 +362,7 @@ export function TicketsScreen({
                             <span>Schedule</span>
                             <span className="tnum">
                               {formatDisplayDate(linkedBooking.date)} ·{" "}
-                              {formatINRFull(linkedBooking.price)}
+                              {formatINR(linkedBooking.price)}
                             </span>
                           </div>
                           <button

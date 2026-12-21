@@ -23,7 +23,7 @@ import {
   TextInput,
 } from "../components/FormControls";
 import type { AdminNavParams } from "../types";
-import { copyTextToClipboard, formatINRFull } from "../utils/format";
+import { copyTextToClipboard, formatINR } from "../utils/format";
 
 interface TechniciansScreenProps {
   providers: AuthUser[];
@@ -438,7 +438,7 @@ export function TechniciansScreen({
                   </div>
                   <div>
                     <small>Earnings</small>
-                    <b>{formatINRFull(stats.earnings)}</b>
+                    <b>{formatINR(stats.earnings)}</b>
                   </div>
                 </div>
 
@@ -503,7 +503,7 @@ export function TechniciansScreen({
                       </td>
                       <td>{(tech.technicianProfile?.skills || []).join(", ") || "—"}</td>
                       <td>{stats.jobsDone}</td>
-                      <td>{formatINRFull(stats.earnings)}</td>
+                      <td>{formatINR(stats.earnings)}</td>
                       <td>
                         <span
                           className={`adm-status-pill st-${
@@ -562,7 +562,7 @@ export function TechniciansScreen({
                   </div>
                   <div className="adm-mc-foot tnum">
                     <span>
-                      {stats.jobsDone} jobs · {formatINRFull(stats.earnings)}
+                      {stats.jobsDone} jobs · {formatINR(stats.earnings)}
                     </span>
                     <button
                       type="button"
@@ -689,7 +689,7 @@ export function TechniciansScreen({
                     <span>Jobs &amp; earnings</span>
                     <span className="tnum">
                       {stats.jobsDone} done · {stats.activeJobs} active ·{" "}
-                      {formatINRFull(stats.earnings)}
+                      {formatINR(stats.earnings)}
                     </span>
                   </div>
                   <div className="adm-kv-row">

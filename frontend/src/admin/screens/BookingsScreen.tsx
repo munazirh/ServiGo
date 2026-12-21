@@ -39,7 +39,7 @@ import {
   copyTextToClipboard,
   exportRowsToCsv,
   formatDisplayDate,
-  formatINRFull,
+  formatINR,
   isWithinWindow,
   parseItemDate,
   resolveDateWindow,
@@ -503,7 +503,7 @@ export function BookingsScreen({
           const b = info.row.original;
           return (
             <div className="adm-cell-main tnum">
-              <b>{formatINRFull(b.price || 0)}</b>
+              <b>{formatINR(b.price || 0)}</b>
               <small>{b.razorpayOrderId ? `Razorpay · ${(b.razorpayMethod || b.paymentMethod).toUpperCase()}` : b.paymentMethod.toUpperCase()}</small>
             </div>
           );
@@ -814,7 +814,7 @@ export function BookingsScreen({
                   </div>
                   <div className="adm-mc-meta tnum">
                     <span>{cust.name}</span>
-                    <span>{formatDisplayDate(b.date)} · {formatINRFull(b.price)}</span>
+                    <span>{formatDisplayDate(b.date)} · {formatINR(b.price)}</span>
                   </div>
                   <div className="adm-card-quick-row">
                     {cust.phone && (
@@ -941,7 +941,7 @@ export function BookingsScreen({
                           <div className="adm-kanban-meta">
                             <span>{cust.name}</span>
                             <span className="tnum">
-                              {formatDisplayDate(b.date)} · {formatINRFull(b.price)}
+                              {formatDisplayDate(b.date)} · {formatINR(b.price)}
                             </span>
                           </div>
                           <div className="adm-kanban-foot">
@@ -1015,7 +1015,7 @@ export function BookingsScreen({
                           {cust.name} · {b.technician?.name || "Unassigned"}
                         </small>
                       </span>
-                      <span className="tnum">{formatINRFull(b.price)}</span>
+                      <span className="tnum">{formatINR(b.price)}</span>
                       <span className={`adm-status-pill st-${b.status}`}>
                         {formatBookingStatus(b.status)}
                       </span>
@@ -1053,7 +1053,7 @@ export function BookingsScreen({
             <div className="booking-drawer-summary">
               <div><small>Status</small><b>{formatBookingStatus(drawerBooking.status)}</b></div>
               <div><small>Schedule</small><b>{formatDisplayDate(drawerBooking.date)} · {drawerBooking.time || "Flexible"}</b></div>
-              <div><small>Total payable</small><b className="tnum">{formatINRFull(drawerBooking.price)}</b></div>
+              <div><small>Total payable</small><b className="tnum">{formatINR(drawerBooking.price)}</b></div>
               <div><small>Payment</small><b>{drawerBooking.paymentStatus === "paid" ? "Paid" : drawerBooking.paymentStatus === "failed" ? "Failed" : "Unpaid"}</b></div>
             </div>
             {drawerBooking.status === "completed" && parseItemDate(drawerBooking.date) && parseItemDate(drawerBooking.date)!.getTime() > Date.now() && <div className="booking-drawer-alert" role="status">Completed before scheduled slot</div>}

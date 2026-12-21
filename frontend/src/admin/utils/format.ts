@@ -8,8 +8,6 @@ export function formatINR(amount: number): string {
   return `₹${Math.round(safe).toLocaleString("en-IN")}`;
 }
 
-export const formatINRFull = formatINR;
-
 export function formatCompact(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   const abs = Math.abs(safe);
@@ -22,8 +20,6 @@ export function formatCompact(amount: number): string {
   }
   return formatINR(safe);
 }
-
-export const formatINRCompact = formatCompact;
 
 export function formatPercent(value: number, total?: number): string {
   if (total !== undefined) {

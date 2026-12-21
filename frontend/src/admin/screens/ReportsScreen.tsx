@@ -28,8 +28,8 @@ import {
   exportRowsToCsv,
   formatDayAxisLabel,
   formatDisplayDate,
-  formatINRCompact,
-  formatINRFull,
+  formatCompact,
+  formatINR,
   isWithinWindow,
   parseItemDate,
   resolveDateWindow,
@@ -74,7 +74,7 @@ function ReportTooltip({
           <span>{entry.name}:</span>
           <strong className="tnum">
             {isMoney
-              ? formatINRFull(Number(entry.value || 0))
+              ? formatINR(Number(entry.value || 0))
               : `${Number(entry.value || 0).toLocaleString("en-IN")}${suffix}`}
           </strong>
         </div>
@@ -506,32 +506,32 @@ export function ReportsScreen({
             <div className="adm-kpi-mini">
               <span>Completed value</span>
               <strong className="num">
-                {formatINRFull(reportQuery.data.summary.completedValue || 0)}
+                {formatINR(reportQuery.data.summary.completedValue || 0)}
               </strong>
             </div>
             <div className="adm-kpi-mini">
               <span>Collected (verified)</span>
               <strong className="num">
-                {formatINRFull(reportQuery.data.summary.collectedVerified || 0)}
+                {formatINR(reportQuery.data.summary.collectedVerified || 0)}
               </strong>
             </div>
             <div className="adm-kpi-mini">
               <span>Pending dues</span>
               <strong className="num">
-                {formatINRFull(reportQuery.data.summary.pendingDues || 0)}
+                {formatINR(reportQuery.data.summary.pendingDues || 0)}
               </strong>
             </div>
             <div className="adm-kpi-mini">
               <span>Cash with technicians</span>
               <strong className="num">
-                {formatINRFull(reportQuery.data.summary.cashWithTechnicians || 0)}
+                {formatINR(reportQuery.data.summary.cashWithTechnicians || 0)}
               </strong>
             </div>
             {(reportQuery.data.summary.refundedRevenue || 0) > 0 && (
               <div className="adm-kpi-mini">
                 <span>Refunded</span>
                 <strong className="num">
-                  {formatINRFull(reportQuery.data.summary.refundedRevenue || 0)}
+                  {formatINR(reportQuery.data.summary.refundedRevenue || 0)}
                 </strong>
               </div>
             )}
@@ -541,8 +541,8 @@ export function ReportsScreen({
           <ChartCard
             title="Scheduled order value trajectory"
             subtitle="Includes completed & active bookings; verified collections tracked separately per booking"
-            headline={formatINRCompact(revenueSummary.curr)}
-            headlineTooltip={formatINRFull(revenueSummary.curr)}
+            headline={formatCompact(revenueSummary.curr)}
+            headlineTooltip={formatINR(revenueSummary.curr)}
             delta={dateRange.compare ? revenueSummary.delta : undefined}
             isEmpty={bucketSeries.length === 0}
             tableColumns={[
@@ -575,7 +575,7 @@ export function ReportsScreen({
                     <YAxis
                       width={52}
                       tick={{ fontSize: 12, fontFamily: "var(--font-num)" }}
-                      tickFormatter={(v) => formatINRCompact(Number(v))}
+                      tickFormatter={(v) => formatCompact(Number(v))}
                     />
                     <Tooltip content={<ReportTooltip isMoney />} />
                     {dateRange.compare && (
@@ -647,7 +647,7 @@ export function ReportsScreen({
                   <li key={p.name} className="adm-legend-row tnum">
                     <span>{p.name}</span>
                     <strong>
-                      {p.value} {p.value === 1 ? "order" : "orders"} · {formatINRFull(p.amount)}
+                      {p.value} {p.value === 1 ? "order" : "orders"} · {formatINR(p.amount)}
                     </strong>
                   </li>
                 ))}
@@ -677,7 +677,7 @@ export function ReportsScreen({
                 <BarChart data={byCategory}>
                   <CartesianGrid stroke="#e7ecea" vertical={false} />
                   <XAxis dataKey="name" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} />
-                  <YAxis width={52} tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} tickFormatter={(v) => formatINRCompact(Number(v))} />
+                  <YAxis width={52} tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} tickFormatter={(v) => formatCompact(Number(v))} />
                   <Tooltip content={<ReportTooltip isMoney />} />
                   <Bar dataKey="revenue" name="Revenue" fill="#0a6c5b" radius={[6, 6, 0, 0]} isAnimationActive={false} />
                 </BarChart>
@@ -706,7 +706,7 @@ export function ReportsScreen({
               <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
                 <BarChart data={topServices} layout="vertical" margin={{ left: 16 }}>
                   <CartesianGrid stroke="#e7ecea" horizontal={false} />
-                  <XAxis type="number" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} tickFormatter={(v) => formatINRCompact(Number(v))} />
+                  <XAxis type="number" tick={{ fontSize: 12, fontFamily: "var(--font-num)" }} tickFormatter={(v) => formatCompact(Number(v))} />
                   <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 12 }} />
                   <Tooltip content={<ReportTooltip isMoney />} />
                   <Bar dataKey="revenue" name="Revenue" fill="#0e7490" radius={[0, 6, 6, 0]} isAnimationActive={false} />
@@ -827,7 +827,7 @@ export function ReportsScreen({
                       <tr key={a.area}>
                         <td>{a.area}</td>
                         <td>{a.orders}</td>
-                        <td>{formatINRFull(a.revenue)}</td>
+                        <td>{formatINR(a.revenue)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -978,7 +978,7 @@ export function ReportsScreen({
                         </td>
                         <td>{t.completionPct}%</td>
                         <td>{t.avgRating}</td>
-                        <td>{formatINRFull(t.earnings)}</td>
+                        <td>{formatINR(t.earnings)}</td>
                       </tr>
                     ))}
                   </tbody>

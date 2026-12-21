@@ -12,7 +12,7 @@ import { validateStrongPasswordClient } from "../../utils/passwordPolicy";
 import { AdminEmptyCard } from "../components/ErrorBoundary";
 import { SearchField, TextInput } from "../components/FormControls";
 import type { AdminNavParams, AdminRoute } from "../types";
-import { copyTextToClipboard, formatDisplayDate, formatINRFull } from "../utils/format";
+import { copyTextToClipboard, formatDisplayDate, formatINR } from "../utils/format";
 
 function getUid(u: AuthUser): string {
   return u._id || u.id || u.email;
@@ -290,7 +290,7 @@ export function CustomersScreen({
                         )}
                       </td>
                       <td className="adm-col-num">{m.orders.length}</td>
-                      <td className="adm-col-num">{formatINRFull(m.spend)}</td>
+                      <td className="adm-col-num">{formatINR(m.spend)}</td>
                       <td className="adm-col-end">
                         <span
                           className={`adm-status-pill ${
@@ -337,7 +337,7 @@ export function CustomersScreen({
                   </div>
                   <div className="adm-mc-foot tnum">
                     <span>
-                      {m.orders.length} orders · {formatINRFull(m.spend)}
+                      {m.orders.length} orders · {formatINR(m.spend)}
                     </span>
                     <button
                       type="button"
@@ -434,7 +434,7 @@ export function CustomersScreen({
               </div>
               <div className="adm-mini-stat">
                 <small>Lifetime spend</small>
-                <b>{formatINRFull(selectedData.spend)}</b>
+                <b>{formatINR(selectedData.spend)}</b>
               </div>
               <div className="adm-mini-stat">
                 <small>Support tickets</small>
@@ -490,7 +490,7 @@ export function CustomersScreen({
                         {b.serviceName}
                       </button>
                       <small className="tnum">
-                        {formatDisplayDate(b.date)} · {formatINRFull(b.price)} · {b.status}
+                        {formatDisplayDate(b.date)} · {formatINR(b.price)} · {b.status}
                       </small>
                     </li>
                   ))}
